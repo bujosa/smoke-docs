@@ -1,0 +1,40 @@
+<div align="center">
+
+# ✦ Aether Documentation
+
+**Official guides, language specification, AI-Agent Protocol reference, and interactive documentation site for Aether (`.ae`).**
+
+[![Docs Version](https://img.shields.io/badge/docs-v0.2-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Compiler](https://img.shields.io/badge/compiler-bujosa%2Faether-f97316?style=flat-square)](https://github.com/bujosa/aether)
+[![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-10b981?style=flat-square)](https://github.com/bujosa/aether-todo)
+
+[Compiler Repo](https://github.com/bujosa/aether) · [Todo App Showcase](https://github.com/bujosa/aether-todo)
+
+</div>
+
+---
+
+## Documentation Index
+
+| # | Guide | Summary |
+|---|---|---|
+| 01 | [Getting Started](guides/01-getting-started.md) | Build the compiler and launch your first full-stack `.ae` app in 2 minutes |
+| 02 | [Language Guide](guides/02-language-guide.md) | `model`, `service`, `view`, `route`, `fn`, `test`, `Option`/`Result`, `match`, contracts |
+| 03 | [Effects & Boundaries](guides/03-effects-and-boundaries.md) | Explicit capabilities (`uses [...]`) and static Server/Web/Mobile enforcement |
+| 04 | [UI Component Catalog](guides/04-ui-components.md) | Declarative components compiling to both Web DOM and React Native / Expo |
+| 05 | [AI-Agent Protocol](guides/05-ai-agent-protocol.md) | `aether spec`, `--json` diagnostics, `aether fix`, anti-habit healing, `outline` |
+| 06 | [CLI Reference](guides/06-cli-reference.md) | Complete CLI commands, flags, exit codes, and JSON payloads |
+| 07 | [Roadmap](guides/07-roadmap.md) | Evolution from v0.2 to v1.0 (Live Queries, SQLite, Modules, MCP, WASM) |
+
+---
+
+## Interactive Documentation Website
+
+This repository also includes a zero-dependency interactive docs site in [`index.html`](index.html) (ready for **GitHub Pages**, **Vercel**, or **Cloudflare Pages**).
+
+To preview locally:
+
+```bash
+python3 -m http.server 4173
+# Open http://localhost:4173
+```

@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether Docs — AI-Agent-First Full-Stack Language</title>
+  <style>
+    :root {
+      --bg: #050811;
+      --sidebar: #090e1c;
+      --surface: rgba(15, 21, 36, 0.85);
+      --border: rgba(148, 163, 184, 0.15);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-2: #8b5cf6;
+      --success: #10b981;
+      --code-bg: #0b1020;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(820px 420px at 25% -8%, rgba(99, 102, 241, 0.18), transparent 60%),
+        radial-gradient(640px 380px at 90% 0%, rgba(16, 185, 129, 0.1), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      -webkit-font-smoothing: antialiased;
+    }
+    aside {
+      width: 270px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-right: 1px solid var(--border);
+      padding: 24px 18px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fff;
+      font-size: 0.95rem;
+    }
+    .version {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.16);
+      color: #c7d2fe;
+      border: 1px solid rgba(129, 140, 248, 0.3);
+      margin-left: auto;
+    }
+    .search {
+      width: 100%;
+      background: #060a14;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .search:focus { border-color: var(--accent); }
+    nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin: 10px 8px 4px;
+      font-weight: 700;
+    }
+    .nav-btn {
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 9px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: all 0.15s ease;
+    }
+    .nav-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+    .nav-btn.active {
+      color: #fff;
+      background: rgba(99, 102, 241, 0.16);
+      border-color: rgba(129, 140, 248, 0.32);
+    }
+    .sidebar-links {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.84rem;
+    }
+    .sidebar-links a { color: var(--muted); text-decoration: none; }
+    .sidebar-links a:hover { color: #c7d2fe; }
+    main {
+      flex: 1;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 48px 40px 80px;
+    }
+    .pill {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(129, 140, 248, 0.3);
+      color: #c7d2fe;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: 2.35rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      background: linear-gradient(120deg, #fff 15%, #c7d2fe 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    h2 { margin: 32px 0 12px; font-size: 1.32rem; letter-spacing: -0.02em; }
+    p, li { color: #cbd5e1; line-height: 1.68; font-size: 0.96rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin: 22px 0;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .card h3 { margin: 0 0 6px; font-size: 0.98rem; color: #fff; }
+    .card p { margin: 0; font-size: 0.86rem; color: var(--muted); }
+    .code-wrap { position: relative; margin: 16px 0; }
+    pre {
+      margin: 0;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 16px 18px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86rem;
+      line-height: 1.6;
+      color: #e2e8f0;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: rgba(99, 102, 241, 0.14);
+      color: #c7d2fe;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.86em;
+    }
+    pre code { background: transparent; color: inherit; padding: 0; }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { color: #fff; border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: #94a3b8; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    @media (max-width: 820px) {
+      body { flex-direction: column; }
+      aside { width: 100%; height: auto; position: static; }
+      main { padding: 28px 20px 60px; }
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <div class="brand-icon">✦</div>
+      <span>Aether Docs</span>
+      <span class="version">v0.2</span>
+    </div>
+    <input id="search" class="search" type="search" placeholder="Search docs..." />
+    <nav id="nav"></nav>
+    <div class="sidebar-links">
+      <a href="https://github.com/bujosa/aether" target="_blank">↗ Compiler (bujosa/aether)</a>
+      <a href="https://github.com/bujosa/aether-todo" target="_blank">↗ Todo App (bujosa/aether-todo)</a>
+    </div>
+  </aside>
+  <main id="content"></main>
+
+  <script>
+    const PAGES = [
+      {
+        id: "overview",
+        group: "Introduction",
+        title: "Overview & Quick Start",
+        pill: "Aether v0.2 · Full-Stack AI-First Language",
+        html: `
+          <h1>Aether Programming Language</h1>
+          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles a single clean source file into a <strong>Backend HTTP + RPC server</strong> (Node/Bun), a <strong>Reactive Web App</strong> (DOM + CSS), and a <strong>Mobile App</strong> (React Native / Expo).</p>
+          <div class="grid">
+            <div class="card"><h3>Zero Function Coloring</h3><p>Call backend RPC services directly without writing <code>async</code>, <code>await</code>, or <code>fetch</code>.</p></div>
+            <div class="card"><h3>Explicit Effects</h3><p><code>uses [db.write, net]</code> enforces server/client security statically at compile time.</p></div>
+            <div class="card"><h3>AI-Agent Protocol</h3><p><code>aether spec</code>, <code>check --json</code>, <code>outline --json</code>, and deterministic <code>aether fix</code>.</p></div>
+            <div class="card"><h3>Millisecond Loops</h3><p>Pure Rust compiler checks in ~1ms, runs inline tests in ~1ms, builds 3 targets in ~2ms.</p></div>
+          </div>
+          <h2>Quick Start</h2>
+          <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>git clone git@github.com:bujosa/aether.git
+cd aether
+cargo build --release
+
+./target/release/aether spec
+./target/release/aether check apps/todo.ae --json
+./target/release/aether test apps/todo.ae --json
+./target/release/aether dev apps/todo.ae --port 3123</code></pre></div>
+        `
+      },
+      {
+        id: "language",
+        group: "Core Language",
+        title: "Syntax, Models & Services",
+        pill: "Core Language",
+        html: `
+          <h1>Syntax, Models &amp; Services</h1>
+          <p>Aether enforces one canonical syntax: <code>let</code> / <code>let mut</code>, <code>fn</code>, strict <code>==</code>/<code>!=</code>, and <code>Option</code>/<code>Result</code> instead of <code>null</code>.</p>
+          <h2>Shared Models with Constraints</h2>
+          <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>model Todo {
+  id: String
+  title: String where len(title) &gt;= 1
+  priority: String = "Media"
+  done: Bool = false
+}</code></pre></div>
+          <h2>Backend RPC Services &amp; Contracts</h2>
+          <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>service Todos {
+  fn create(title: String, priority: String) -&gt; Result&lt;Todo, String&gt;
+    uses [db.write, net]
+    requires len(title.trim()) &gt; 0
+  {
+    let todo = Todo(id: uid(), title: title.trim(), priority: priority, done: false)
+    db.insert("Todo", todo)
+    ok(todo)
+  }
+}</code></pre></div>
+          <p>Every service method is automatically exposed at <code>POST /_aether/rpc/&lt;Service&gt;/&lt;method&gt;</code> and callable as a normal typed function from any <code>view</code>.</p>
+        `
+      },
+      {
+        id: "effects",
+        group: "Core Language",
+        title: "Effects & Boundaries",
+        pill: "Capability Safety",
+        html: `
+          <h1>Effects &amp; Platform Boundaries</h1>
+          <p>Every side effect is explicit via <code>uses [...]</code>. The compiler statically guarantees server capabilities never leak into Web or Mobile views.</p>
+          <table>
+            <thead><tr><th>Realm</th><th>Capabilities</th><th>Allowed In</th></tr></thead>
+            <tbody>
+              <tr><td>Server-Only</td><td><code>db.read</code>, <code>db.write</code>, <code>fs.*</code>, <code>env</code>, <code>secrets</code>, <code>auth.*</code></td><td><code>service</code>, server <code>fn</code></td></tr>
+              <tr><td>Client-Only</td><td><code>ui</code>, <code>storage.local</code></td><td><code>view</code></td></tr>
+              <tr><td>Mobile-Only</td><td><code>device.camera</code>, <code>device.gps</code>, <code>device.haptics</code>, <code>device.push</code></td><td><code>view</code> (mobile)</td></tr>
+              <tr><td>Universal</td><td><code>net</code>, <code>time</code>, <code>rand</code>, <code>log</code></td><td>Anywhere</td></tr>
+            </tbody>
+          </table>
+          <p>Violating a server/client boundary produces <code>E0301</code> or <code>E0302</code> immediately during <code>aether check</code>.</p>
+        `
+      },
+      {
+        id: "ui",
+        group: "UI & Multi-Target",
+        title: "UI Component Catalog",
+        pill: "Web DOM + React Native / Expo",
+        html: `
+          <h1>Declarative UI Components</h1>
+          <p>Write one <code>render { ... }</code> tree inside a <code>view</code> and compile to both Web DOM and React Native / Expo.</p>
+          <table>
+            <thead><tr><th>Component</th><th>Props</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>Page</code></td><td><code>title</code></td><td>Responsive page container</td></tr>
+              <tr><td><code>Column</code> / <code>Row</code></td><td><code>gap</code>, <code>padding</code>, <code>align</code>, <code>justify</code></td><td>Flexbox layout containers</td></tr>
+              <tr><td><code>Card</code></td><td><code>padding</code>, <code>variant</code> (<code>default|elevated|item</code>)</td><td>Glassmorphic elevated surface</td></tr>
+              <tr><td><code>Stat</code></td><td><code>label</code>, <code>value</code>, <code>tone</code></td><td>KPI tile with colored status dot</td></tr>
+              <tr><td><code>ProgressBar</code></td><td><code>value</code>, <code>max</code>, <code>label</code></td><td>Animated gradient progress bar</td></tr>
+              <tr><td><code>Input</code> / <code>Select</code></td><td><code>value: bind x</code>, <code>placeholder</code>, <code>on_submit</code>, <code>options</code></td><td>Two-way reactive form controls</td></tr>
+              <tr><td><code>Button</code> / <code>Checkbox</code></td><td><code>label</code>, <code>variant</code>, <code>active</code>, <code>on_click</code> / <code>checked</code>, <code>on_change</code></td><td>Interactive controls</td></tr>
+              <tr><td><code>Badge</code> / <code>Banner</code> / <code>EmptyState</code></td><td><code>text</code>, <code>tone</code>, <code>title</code>, <code>subtitle</code></td><td>Status pills, alerts, empty states</td></tr>
+            </tbody>
+          </table>
+        `
+      },
+      {
+        id: "agents",
+        group: "AI Agents",
+        title: "AI-Agent Protocol & Auto-Fix",
+        pill: "Built for LLMs",
+        html: `
+          <h1>AI-Agent Compiler Protocol</h1>
+          <p>Aether eliminates LLM cold-start friction through four compiler-native primitives:</p>
+          <ul>
+            <li><strong><code>aether spec</code></strong> — ~1,000-token single-page language reference any agent can load in one command.</li>
+            <li><strong><code>aether outline --json</code></strong> — Token-cheap semantic map of models, RPC paths, views, states, and line ranges.</li>
+            <li><strong><code>aether check --json</code></strong> — Structured errors with exact byte/line spans and deterministic <code>suggested_fixes</code>.</li>
+            <li><strong><code>aether fix --json</code></strong> — Automatically heals missing <code>uses [...]</code> annotations, typos, and JS/Python habits (<code>const</code>, <code>function</code>, <code>async</code>/<code>await</code>, <code>===</code>, <code>null</code>).</li>
+          </ul>
+          <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code># Recommended AI-Agent Verification Loop
+aether check app.ae --json
+aether fix app.ae --json
+aether test app.ae --json
+aether build app.ae --target all --out dist --json</code></pre></div>
+        `
+      },
+      {
+        id: "cli",
+        group: "Reference",
+        title: "CLI & Error Codes",
+        pill: "Reference",
+        html: `
+          <h1>CLI &amp; Error Codes</h1>
+          <table>
+            <thead><tr><th>Command</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>aether spec</code></td><td>Print 1-page AI-agent spec</td></tr>
+              <tr><td><code>aether check &lt;file&gt; [--json]</code></td><td>Verify types, effects, and boundaries</td></tr>
+              <tr><td><code>aether fix &lt;file&gt; [--json]</code></td><td>Apply deterministic compiler auto-fixes</td></tr>
+              <tr><td><code>aether outline &lt;file&gt; [--json]</code></td><td>Print compact symbol &amp; RPC outline</td></tr>
+              <tr><td><code>aether test &lt;file&gt; [--json]</code></td><td>Execute inline tests with isolated DBs</td></tr>
+              <tr><td><code>aether build &lt;file&gt; --target all</code></td><td>Emit Backend + Web + Mobile targets</td></tr>
+              <tr><td><code>aether dev &lt;file&gt; --port 3123</code></td><td>Build and run live full-stack server</td></tr>
+            </tbody>
+          </table>
+          <h2>Error Codes</h2>
+          <table>
+            <thead><tr><th>Range</th><th>Category</th><th>Details</th></tr></thead>
+            <tbody>
+              <tr><td><code>E0030–E0034</code></td><td><code>ai-habit</code></td><td>Auto-heals <code>const</code>, <code>var</code>, <code>function</code>, <code>async</code>/<code>await</code>, <code>===</code>, <code>null</code></td></tr>
+              <tr><td><code>E0100–E0108</code></td><td><code>semantic</code></td><td>Duplicates, unknown types/idents/routes, invalid <code>bind</code>, model constructors</td></tr>
+              <tr><td><code>E0201</code></td><td><code>effect</code></td><td>Missing <code>uses [...]</code> capability (with auto-fix patch)</td></tr>
+              <tr><td><code>E0301–E0302</code></td><td><code>boundary</code></td><td>Server/Client isolation violation</td></tr>
+              <tr><td><code>W0101</code></td><td><code>exhaustiveness</code></td><td>Non-exhaustive <code>match</code> on <code>Result</code>/<code>Option</code></td></tr>
+            </tbody>
+          </table>
+        `
+      }
+    ];
+
+    const navEl = document.getElementById("nav");
+    const contentEl = document.getElementById("content");
+    const searchEl = document.getElementById("search");
+    let currentId = "overview";
+
+    function renderNav(filter = "") {
+      const q = filter.trim().toLowerCase();
+      const filtered = PAGES.filter(p => !q || p.title.toLowerCase().includes(q) || p.html.toLowerCase().includes(q));
+      let html = "";
+      let lastGroup = "";
+      for (const p of filtered) {
+        if (p.group !== lastGroup) {
+          html += `<div class="nav-label">${p.group}</div>`;
+          lastGroup = p.group;
+        }
+        html += `<button class="nav-btn ${p.id === currentId ? "active" : ""}" data-id="${p.id}">${p.title}</button>`;
+      }
+      navEl.innerHTML = html || `<div class="nav-label">No matching docs</div>`;
+      navEl.querySelectorAll(".nav-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          currentId = btn.dataset.id;
+          renderPage();
+          renderNav(searchEl.value);
+        });
+      });
+    }
+
+    function renderPage() {
+      const page = PAGES.find(p => p.id === currentId) || PAGES[0];
+      contentEl.innerHTML = `<span class="pill">${page.pill}</span>${page.html}`;
+      contentEl.querySelectorAll(".copy-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const code = btn.nextElementSibling.innerText;
+          navigator.clipboard?.writeText(code);
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+        });
+      });
+    }
+
+    searchEl.addEventListener("input", () => renderNav(searchEl.value));
+    renderNav();
+    renderPage();
+  </script>
+</body>
+</html>
