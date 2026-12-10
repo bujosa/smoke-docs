@@ -4,7 +4,7 @@
 
 **Official guides, language specification, AI-Agent Protocol reference, and interactive documentation site for Aether (`.ae`).**
 
-[![Docs Version](https://img.shields.io/badge/docs-v0.2-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Docs Version](https://img.shields.io/badge/docs-v0.3-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
 [![Compiler](https://img.shields.io/badge/compiler-bujosa%2Faether-f97316?style=flat-square)](https://github.com/bujosa/aether)
 [![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-10b981?style=flat-square)](https://github.com/bujosa/aether-todo)
 
@@ -24,7 +24,8 @@
 | 04 | [UI Component Catalog](guides/04-ui-components.md) | Declarative components compiling to both Web DOM and React Native / Expo |
 | 05 | [AI-Agent Protocol](guides/05-ai-agent-protocol.md) | `aether spec`, `--json` diagnostics, `aether fix`, anti-habit healing, `outline` |
 | 06 | [CLI Reference](guides/06-cli-reference.md) | Complete CLI commands, flags, exit codes, and JSON payloads |
-| 07 | [Roadmap](guides/07-roadmap.md) | Evolution from v0.2 to v1.0 (Live Queries, SQLite, Modules, MCP, WASM) |
+| 07 | [Roadmap](guides/07-roadmap.md) | Evolution from v0.3 to v1.0 (Live Queries, SQLite, Modules, MCP, WASM) |
+| 08 | [v0.3 Release Notes](guides/08-v03-release-notes.md) | Gradual type checker, `enum` + exhaustive `match`, composable views, real `?` + `.ok_or()` |
 
 ---
 
