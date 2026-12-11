@@ -212,7 +212,7 @@
     <div class="brand">
       <div class="brand-icon">✦</div>
       <span>Aether Docs</span>
-      <span class="version">v0.5</span>
+      <span class="version">v0.6</span>
     </div>
     <input id="search" class="search" type="search" placeholder="Search docs..." />
     <nav id="nav"></nav>
@@ -229,15 +229,15 @@
         id: "overview",
         group: "Introduction",
         title: "Overview & Quick Start",
-        pill: "Aether v0.5 · Production-Ready Full-Stack AI-First Language",
+        pill: "Aether v0.6 · Real-Time, Queryable & AI-Native Full-Stack Language",
         html: `
           <h1>Aether Programming Language</h1>
-          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles modular <code>.ae</code> files into a <strong>Backend HTTP + Validated RPC + Relational SQLite + HMAC Auth server</strong> (Node/Bun), a <strong>Reactive Web App</strong> (DOM + SPA Router + CSS), and a <strong>Mobile App</strong> (React Native / Expo).</p>
+          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles modular <code>.ae</code> files into a <strong>Backend HTTP + Validated RPC + Live SSE + Indexed SQLite + HMAC Auth server</strong> (Node/Bun), a <strong>Reactive Web App</strong> (DOM + <code>on_live</code> SSE + SPA Router + CSS), and a <strong>Mobile App</strong> (React Native / Expo).</p>
           <div class="grid">
-            <div class="card"><h3>Relational SQLite + ACID</h3><p>One table per <code>model</code>, schema evolution, parameterized <code>db.where</code>, and <code>db.transaction</code> with automatic rollback on <code>Err</code> / <code>?</code>.</p></div>
-            <div class="card"><h3>Real Interop</h3><p><code>env.get</code>, <code>net.get</code>/<code>net.post</code> (+ <code>net.mock</code>), <code>json.decode</code>, and effect-tracked <code>extern fn</code> FFI across Server, Web &amp; Mobile.</p></div>
-            <div class="card"><h3>LSP, VS Code &amp; Live HMR</h3><p>Zero-dep <code>aether lsp</code>, <code>editors/vscode/</code>, <code>aether new</code>, and live file-watching <code>aether dev</code> with SSE hot-reload.</p></div>
-            <div class="card"><h3>Stateful Views, Link &amp; Modules</h3><p><code>Slot()</code> children, <code>Link</code>/<code>Textarea</code>/<code>Spinner</code>, layout tokens (<code>E0137</code>), and <code>import ... as</code> / selective imports.</p></div>
+            <div class="card"><h3>Real-Time Live SSE</h3><p>Declarative <code>on_live [Model1, Model2] { ... }</code> hooks subscribe to transaction-safe <code>/_aether/events</code> SSE streams with auto-reconnect and unmount cleanup.</p></div>
+            <div class="card"><h3>Indexed &amp; Rich SQLite Queries</h3><p><code>@index</code>/<code>@unique</code> model fields, ACID <code>db.transaction</code>, and statically typed <code>_gt</code>, <code>_contains</code>, <code>_in</code>, <code>order_by</code>, <code>limit</code>, and <code>offset</code>.</p></div>
+            <div class="card"><h3>Native MCP + Formatter + Full LSP</h3><p>Zero-dep <code>aether mcp</code> (8 tools incl. <code>aether_symbol</code>), canonical <code>aether fmt</code>, and full LSP completion, outline &amp; formatting in <code>editors/vscode/</code>.</p></div>
+            <div class="card"><h3>Real Interop &amp; Live HMR</h3><p><code>env.get</code>, <code>net.get</code>/<code>net.post</code> (+ <code>net.mock</code>), <code>json.decode</code>, <code>extern fn</code> FFI, <code>aether new</code>, and live file-watching <code>aether dev</code>.</p></div>
           </div>
           <h2>Quick Start</h2>
           <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>git clone git@github.com:bujosa/aether.git
@@ -357,12 +357,14 @@ aether build app.ae --target all --out dist --json</code></pre></div>
               <tr><td><code>aether spec</code></td><td>Print 1-page AI-agent spec</td></tr>
               <tr><td><code>aether check &lt;file&gt; [--json]</code></td><td>Verify types, effects, and boundaries</td></tr>
               <tr><td><code>aether fix &lt;file&gt; [--json]</code></td><td>Apply deterministic compiler auto-fixes</td></tr>
+              <tr><td><code>aether fmt &lt;file&gt; [--write|--check]</code></td><td>Canonical 2-space comment-preserving formatter</td></tr>
               <tr><td><code>aether outline &lt;file&gt; [--json]</code></td><td>Print compact symbol &amp; RPC outline</td></tr>
               <tr><td><code>aether test &lt;file&gt; [--json]</code></td><td>Execute inline tests with isolated DBs</td></tr>
               <tr><td><code>aether build &lt;file&gt; --target all</code></td><td>Emit Backend + Web + Mobile targets</td></tr>
               <tr><td><code>aether dev &lt;file&gt; --port 3123</code></td><td>Live-reloading full-stack dev server (watcher + <code>.env</code> + SSE HMR)</td></tr>
               <tr><td><code>aether new &lt;name&gt; [--template ...]</code></td><td>Scaffold <code>fullstack</code>, <code>api</code>, or <code>minimal</code> project</td></tr>
-              <tr><td><code>aether lsp</code></td><td>Start stdio Language Server Protocol for VS Code / editors</td></tr>
+              <tr><td><code>aether lsp</code></td><td>Stdio LSP (diagnostics, hover, definition, completion, outline, format)</td></tr>
+              <tr><td><code>aether mcp</code></td><td>Stdio Model Context Protocol server (8 structured AI-agent tools)</td></tr>
             </tbody>
           </table>
           <h2>Error Codes</h2>

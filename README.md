@@ -4,7 +4,7 @@
 
 **Official guides, language specification, AI-Agent Protocol reference, and interactive documentation site for Aether (`.ae`).**
 
-[![Docs Version](https://img.shields.io/badge/docs-v0.5-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Docs Version](https://img.shields.io/badge/docs-v0.6-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
 [![Compiler](https://img.shields.io/badge/compiler-bujosa%2Faether-f97316?style=flat-square)](https://github.com/bujosa/aether)
 [![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-10b981?style=flat-square)](https://github.com/bujosa/aether-todo)
 
@@ -28,6 +28,7 @@
 | 08 | [v0.3 Release Notes](guides/08-v03-release-notes.md) | Gradual type checker, `enum` + exhaustive `match`, composable views, real `?` + `.ok_or()` |
 | 09 | [v0.4 Release Notes](guides/09-v04-release-notes.md) | Multi-file `import`, `match`/`if let` in `render`, stateful components + `Slot()`, multi-route router, SQLite WAL, HMAC-SHA256 Auth |
 | 10 | [v0.5 Release Notes](guides/10-v05-release-notes.md) | Relational SQLite + `db.where` + ACID `db.transaction`, `env`/`net`/`json`/`extern`, `aether lsp` + VS Code, live HMR `aether dev`, `aether new`, `Link`/`Textarea`/`Spinner`, module aliases |
+| 11 | [v0.6 Release Notes](guides/11-v06-release-notes.md) | Real-time `on_live` SSE reactivity, `@index`/`@unique` & rich SQLite queries (`_gt`/`_contains`/`_in`/`order_by`/`limit`/`offset`), native `aether mcp` server, `aether fmt`, and LSP completion/outline/formatting |
 
 ---
 
