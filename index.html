@@ -3,431 +3,1133 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aether Docs — AI-Agent-First Full-Stack Language</title>
+  <title>Aether (.ae) v0.9 — AI-Agent-First Full-Stack Language</title>
+  <meta name="description" content="Official v0.9 documentation for Aether (.ae): zero-dependency Rust compiler targeting Backend (REST/OpenAPI/SQLite/Gzip/ETag/Cron/SSE), Reactive Web, and Mobile (Expo)." />
   <style>
     :root {
-      --bg: #050811;
-      --sidebar: #090e1c;
-      --surface: rgba(15, 21, 36, 0.85);
-      --border: rgba(148, 163, 184, 0.15);
-      --text: #f8fafc;
+      --bg: #070910;
+      --bg-elev: #0d111d;
+      --bg-card: rgba(17, 23, 38, 0.78);
+      --bg-code: #080b14;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(129, 140, 248, 0.42);
+      --text: #e2e8f0;
+      --text-strong: #f8fafc;
       --muted: #94a3b8;
-      --accent: #6366f1;
-      --accent-2: #8b5cf6;
-      --success: #10b981;
-      --code-bg: #0b1020;
+      --accent: #818cf8;
+      --accent-2: #34d399;
+      --accent-3: #38bdf8;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius: 14px;
+      --sidebar-w: 278px;
+      --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
     }
-    * { box-sizing: border-box; }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; color-scheme: dark; }
+
     body {
-      margin: 0;
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: var(--sans);
       background:
-        radial-gradient(820px 420px at 25% -8%, rgba(99, 102, 241, 0.18), transparent 60%),
-        radial-gradient(640px 380px at 90% 0%, rgba(16, 185, 129, 0.1), transparent 55%),
+        radial-gradient(900px 520px at 14% -8%, rgba(99, 102, 241, 0.18), transparent 62%),
+        radial-gradient(760px 480px at 92% 6%, rgba(16, 185, 129, 0.11), transparent 60%),
         var(--bg);
       color: var(--text);
+      line-height: 1.64;
       min-height: 100vh;
       display: flex;
       -webkit-font-smoothing: antialiased;
     }
+
+    /* Sidebar */
     aside {
-      width: 270px;
-      flex-shrink: 0;
-      background: var(--sidebar);
+      width: var(--sidebar-w);
+      position: fixed;
+      inset: 0 auto 0 0;
+      background: rgba(9, 12, 22, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
       border-right: 1px solid var(--border);
-      padding: 24px 18px;
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      padding: 20px 16px;
+      z-index: 40;
+      overflow-y: auto;
+      transition: transform 0.22s ease;
     }
+
     .brand {
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 10px;
-      font-weight: 800;
-      font-size: 1.15rem;
-      letter-spacing: -0.02em;
+      padding: 2px 6px 14px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
     }
-    .brand-icon {
-      width: 30px;
-      height: 30px;
-      border-radius: 9px;
-      display: grid;
-      place-items: center;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      color: #fff;
-      font-size: 0.95rem;
+    .brand-left { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 30px; height: 30px; border-radius: 9px;
+      background: linear-gradient(135deg, #6366f1, #10b981);
+      display: grid; place-items: center;
+      color: #fff; font-weight: 800; font-size: 16px;
+      box-shadow: 0 0 24px rgba(99, 102, 241, 0.45);
     }
-    .version {
-      font-size: 0.72rem;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(99, 102, 241, 0.16);
+    .brand-name { font-weight: 800; font-size: 16px; color: var(--text-strong); letter-spacing: -0.02em; }
+    .ver-pill {
+      font-size: 11px; font-weight: 700; font-family: var(--mono);
+      padding: 2px 8px; border-radius: 999px;
+      background: rgba(99, 102, 241, 0.18);
+      border: 1px solid rgba(129, 140, 248, 0.35);
       color: #c7d2fe;
-      border: 1px solid rgba(129, 140, 248, 0.3);
-      margin-left: auto;
     }
-    .search {
+
+    .search-trigger {
       width: 100%;
-      background: #060a14;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.85);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
+      color: var(--muted); font-size: 13px;
+      cursor: pointer; margin-bottom: 14px;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+    .search-trigger:hover { border-color: var(--border-hi); color: var(--text); background: rgba(30, 41, 59, 0.6); }
+    .kbd {
+      font-family: var(--mono); font-size: 11px;
+      padding: 2px 6px; border-radius: 6px;
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid rgba(148, 163, 184, 0.22);
       color: var(--text);
-      font-size: 0.88rem;
-      outline: none;
     }
-    .search:focus { border-color: var(--accent); }
-    nav { display: flex; flex-direction: column; gap: 4px; }
-    .nav-label {
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: #64748b;
-      margin: 10px 8px 4px;
-      font-weight: 700;
-    }
+
+    .nav-group { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #64748b; padding: 10px 10px 5px; }
+    nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
     .nav-btn {
-      text-align: left;
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--muted);
-      padding: 9px 12px;
-      border-radius: 10px;
-      cursor: pointer;
-      font-size: 0.9rem;
-      font-weight: 500;
-      transition: all 0.15s ease;
+      width: 100%; text-align: left; border: 1px solid transparent;
+      background: transparent; color: var(--muted);
+      padding: 8px 11px; border-radius: 9px;
+      font-size: 13.5px; font-weight: 500; cursor: pointer;
+      display: flex; align-items: center; gap: 9px;
+      transition: all 0.14s ease;
     }
-    .nav-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+    .nav-btn:hover { background: rgba(148, 163, 184, 0.08); color: var(--text-strong); }
     .nav-btn.active {
-      color: #fff;
-      background: rgba(99, 102, 241, 0.16);
+      background: linear-gradient(90deg, rgba(99, 102, 241, 0.22), rgba(56, 189, 248, 0.08));
       border-color: rgba(129, 140, 248, 0.32);
+      color: var(--text-strong); font-weight: 600;
     }
-    .sidebar-links {
-      margin-top: auto;
-      padding-top: 14px;
+    .nav-num { font-family: var(--mono); font-size: 11px; color: #64748b; width: 18px; }
+    .nav-btn.active .nav-num { color: var(--accent); }
+
+    .sidebar-actions {
+      margin-top: 16px; padding-top: 14px;
       border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      font-size: 0.84rem;
+      display: flex; flex-direction: column; gap: 8px;
     }
-    .sidebar-links a { color: var(--muted); text-decoration: none; }
-    .sidebar-links a:hover { color: #c7d2fe; }
+    .btn-spec {
+      width: 100%; padding: 9px 12px; border-radius: 10px;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(56, 189, 248, 0.12));
+      color: #d1fae5; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px;
+      transition: transform 0.12s, border-color 0.15s, background 0.15s;
+    }
+    .btn-spec:hover { border-color: rgba(52, 211, 153, 0.7); background: rgba(16, 185, 129, 0.26); transform: translateY(-1px); }
+    .side-links { display: flex; gap: 6px; }
+    .side-link {
+      flex: 1; text-align: center; text-decoration: none;
+      font-size: 11.5px; font-weight: 600; padding: 6px 8px; border-radius: 8px;
+      background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border);
+      color: var(--muted); transition: color 0.15s, border-color 0.15s;
+    }
+    .side-link:hover { color: var(--text-strong); border-color: var(--border-hi); }
+
+    /* Mobile top bar */
+    .mobile-bar {
+      display: none; position: fixed; top: 0; left: 0; right: 0; height: 54px;
+      background: rgba(9, 12, 22, 0.94); backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 14px; align-items: center; justify-content: space-between;
+      z-index: 35;
+    }
+    .mobile-btn {
+      background: rgba(30, 41, 59, 0.7); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer;
+    }
+    .backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(2, 6, 23, 0.65); z-index: 38;
+    }
+    .backdrop.open { display: block; }
+
+    /* Main content */
     main {
+      margin-left: var(--sidebar-w);
       flex: 1;
-      max-width: 860px;
-      margin: 0 auto;
-      padding: 48px 40px 80px;
+      max-width: 980px;
+      padding: 40px 44px 72px;
     }
-    .pill {
-      display: inline-block;
-      font-size: 0.75rem;
-      font-weight: 600;
-      padding: 4px 11px;
-      border-radius: 999px;
-      background: rgba(99, 102, 241, 0.16);
-      border: 1px solid rgba(129, 140, 248, 0.3);
-      color: #c7d2fe;
-      margin-bottom: 12px;
+
+    section.doc-page { display: none; animation: fadeIn 0.16s ease; }
+    section.doc-page.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: var(--mono); font-size: 12px; font-weight: 600;
+      color: var(--accent-2);
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      padding: 4px 11px; border-radius: 999px;
+      margin-bottom: 14px;
     }
     h1 {
-      margin: 0 0 12px;
-      font-size: 2.35rem;
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      background: linear-gradient(120deg, #fff 15%, #c7d2fe 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 850; letter-spacing: -0.03em; line-height: 1.14;
+      color: var(--text-strong); margin-bottom: 12px;
     }
-    h2 { margin: 32px 0 12px; font-size: 1.32rem; letter-spacing: -0.02em; }
-    p, li { color: #cbd5e1; line-height: 1.68; font-size: 0.96rem; }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin: 22px 0;
+    .grad {
+      background: linear-gradient(110deg, #a5b4fc 0%, #38bdf8 52%, #34d399 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
     }
+    .lead { font-size: 16.5px; color: var(--muted); max-width: 740px; margin-bottom: 28px; }
+    h2 {
+      font-size: 20px; font-weight: 750; letter-spacing: -0.02em;
+      color: var(--text-strong); margin: 34px 0 12px;
+      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    h3 { font-size: 15.5px; font-weight: 700; color: var(--text-strong); margin: 20px 0 8px; }
+    p { margin-bottom: 12px; color: var(--text); }
+    ul { margin: 8px 0 16px 20px; }
+    li { margin-bottom: 6px; }
+    a { color: var(--accent-3); }
+
+    /* Cards & Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 16px 0 22px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 16px 0 22px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin: 16px 0 24px; }
+
     .card {
-      background: var(--surface);
+      background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: var(--radius);
+      padding: 18px 19px;
+      transition: border-color 0.16s, transform 0.16s;
+    }
+    .card:hover { border-color: var(--border-hi); }
+    .card-title { font-weight: 700; font-size: 14.5px; color: var(--text-strong); margin-bottom: 6px; display: flex; align-items: center; gap: 7px; }
+    .card p { font-size: 13.5px; color: var(--muted); margin-bottom: 0; }
+
+    .stat-card {
+      background: linear-gradient(180deg, rgba(20, 27, 45, 0.9), rgba(12, 16, 28, 0.9));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
       padding: 16px 18px;
     }
-    .card h3 { margin: 0 0 6px; font-size: 0.98rem; color: #fff; }
-    .card p { margin: 0; font-size: 0.86rem; color: var(--muted); }
-    .code-wrap { position: relative; margin: 16px 0; }
-    pre {
-      margin: 0;
-      background: var(--code-bg);
+    .stat-val { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; color: var(--text-strong); font-family: var(--mono); }
+    .stat-val.green { color: var(--accent-2); }
+    .stat-val.indigo { color: #a5b4fc; }
+    .stat-val.sky { color: var(--accent-3); }
+    .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+    /* Benchmark Bars */
+    .bench-row { margin-bottom: 14px; }
+    .bench-meta { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; font-family: var(--mono); }
+    .bench-track { height: 10px; border-radius: 999px; background: rgba(148, 163, 184, 0.12); overflow: hidden; position: relative; }
+    .bench-bar-min { height: 100%; background: linear-gradient(90deg, #6366f1, #38bdf8); border-radius: 999px; }
+    .bench-bar-gz { position: absolute; top: 0; left: 0; height: 100%; background: linear-gradient(90deg, #10b981, #34d399); border-radius: 999px; }
+
+    /* Callouts */
+    .callout {
+      border-radius: 12px; padding: 14px 17px; margin: 16px 0;
+      border: 1px solid rgba(129, 140, 248, 0.28);
+      background: rgba(99, 102, 241, 0.08);
+      font-size: 14px;
+    }
+    .callout.green { border-color: rgba(52, 211, 153, 0.3); background: rgba(16, 185, 129, 0.08); }
+    .callout strong { color: var(--text-strong); }
+
+    /* Inline code & Code blocks */
+    code {
+      font-family: var(--mono); font-size: 0.87em;
+      background: rgba(148, 163, 184, 0.12);
+      color: #e0e7ff;
+      padding: 2px 6px; border-radius: 6px;
+    }
+    .code-wrap {
+      position: relative;
+      margin: 14px 0 20px;
+      border-radius: 12px;
       border: 1px solid var(--border);
-      border-radius: 13px;
-      padding: 16px 18px;
-      overflow-x: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.86rem;
-      line-height: 1.6;
+      background: var(--bg-code);
+      overflow: hidden;
+    }
+    .code-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 13px;
+      background: rgba(15, 23, 42, 0.85);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+    }
+    .copy-btn {
+      background: rgba(148, 163, 184, 0.1); border: 1px solid var(--border);
+      color: var(--text); font-family: var(--mono); font-size: 11px;
+      padding: 3px 9px; border-radius: 6px; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .copy-btn:hover { background: rgba(99, 102, 241, 0.22); border-color: var(--border-hi); }
+    pre {
+      padding: 15px 17px; overflow-x: auto;
+      font-family: var(--mono); font-size: 13px; line-height: 1.58;
       color: #e2e8f0;
     }
-    code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      background: rgba(99, 102, 241, 0.14);
-      color: #c7d2fe;
-      padding: 2px 6px;
-      border-radius: 6px;
-      font-size: 0.86em;
+    pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+
+    /* Syntax highlight tokens */
+    .tok-kw { color: #c084fc; font-weight: 600; }
+    .tok-dec { color: #34d399; font-weight: 600; }
+    .tok-ty { color: #38bdf8; }
+    .tok-str { color: #fde68a; }
+    .tok-num { color: #fb923c; }
+    .tok-cm { color: #64748b; font-style: italic; }
+
+    /* Tables */
+    .tbl-wrap { overflow-x: auto; margin: 14px 0 22px; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: rgba(15, 23, 42, 0.85); color: var(--text-strong); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(148, 163, 184, 0.03); }
+
+    .badge {
+      display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 700;
+      padding: 2px 7px; border-radius: 6px;
+      background: rgba(99, 102, 241, 0.16); color: #c7d2fe;
+      border: 1px solid rgba(129, 140, 248, 0.25);
     }
-    pre code { background: transparent; color: inherit; padding: 0; }
-    .copy-btn {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 8px;
-      padding: 4px 10px;
-      font-size: 0.75rem;
-      cursor: pointer;
+    .badge.green { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(52, 211, 153, 0.28); }
+    .badge.sky { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.26); }
+    .badge.amber { background: rgba(251, 191, 36, 0.14); color: #fde68a; border-color: rgba(251, 191, 36, 0.28); }
+
+    /* Page footer nav */
+    .pager {
+      margin-top: 42px; padding-top: 20px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     }
-    .copy-btn:hover { color: #fff; border-color: var(--accent); }
-    table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.88rem; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-    th { color: #94a3b8; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em; }
-    @media (max-width: 820px) {
-      body { flex-direction: column; }
-      aside { width: 100%; height: auto; position: static; }
-      main { padding: 28px 20px 60px; }
+    .pager-btn {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 11px; padding: 11px 16px; color: var(--text);
+      cursor: pointer; font-size: 13.5px; font-weight: 600;
+      transition: border-color 0.15s, transform 0.12s;
+    }
+    .pager-btn:hover { border-color: var(--border-hi); transform: translateY(-1px); }
+
+    /* Search Modal */
+    .modal-bg {
+      display: none; position: fixed; inset: 0;
+      background: rgba(2, 6, 23, 0.74); backdrop-filter: blur(8px);
+      z-index: 80; align-items: flex-start; justify-content: center;
+      padding: 84px 16px 24px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 620px;
+      background: #0d1220; border: 1px solid var(--border-hi);
+      border-radius: 16px; overflow: hidden;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+    }
+    .modal-input-row { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .modal-input {
+      flex: 1; background: none; border: none; outline: none;
+      color: var(--text-strong); font-size: 15px; font-family: var(--sans);
+    }
+    .modal-results { max-height: 380px; overflow-y: auto; padding: 8px; }
+    .res-item {
+      width: 100%; text-align: left; background: none; border: 1px solid transparent;
+      border-radius: 10px; padding: 10px 12px; cursor: pointer;
+      display: block; color: var(--text);
+    }
+    .res-item:hover, .res-item.sel { background: rgba(99, 102, 241, 0.16); border-color: rgba(129, 140, 248, 0.3); }
+    .res-title { font-weight: 700; font-size: 13.5px; color: var(--text-strong); display: flex; justify-content: space-between; gap: 8px; }
+    .res-snip { font-size: 12.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Toast */
+    .toast {
+      position: fixed; right: 22px; bottom: 22px; z-index: 90;
+      background: #0f172a; border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #d1fae5; padding: 10px 16px; border-radius: 10px;
+      font-size: 13px; font-weight: 600;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      opacity: 0; transform: translateY(10px); pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 900px) {
+      .mobile-bar { display: flex; }
+      aside { transform: translateX(-100%); }
+      aside.open { transform: translateX(0); }
+      main { margin-left: 0; padding: 74px 18px 60px; }
     }
   </style>
 </head>
 <body>
-  <aside>
+
+  <!-- Mobile Top Bar -->
+  <div class="mobile-bar">
+    <button class="mobile-btn" id="menuToggle">☰ Menu</button>
+    <div style="font-weight:800;font-size:15px;">✦ Aether <span class="ver-pill">v0.9</span></div>
+    <button class="mobile-btn" id="mobileSearch">⌘K Search</button>
+  </div>
+  <div class="backdrop" id="backdrop"></div>
+
+  <!-- Sidebar -->
+  <aside id="sidebar">
     <div class="brand">
-      <div class="brand-icon">✦</div>
-      <span>Aether Docs</span>
-      <span class="version">v0.8</span>
+      <div class="brand-left">
+        <div class="brand-logo">✦</div>
+        <div class="brand-name">Aether</div>
+      </div>
+      <span class="ver-pill">v0.9.0</span>
     </div>
-    <input id="search" class="search" type="search" placeholder="Search docs..." />
-    <nav id="nav"></nav>
-    <div class="sidebar-links">
-      <a href="https://github.com/bujosa/aether" target="_blank">↗ Compiler (bujosa/aether)</a>
-      <a href="https://github.com/bujosa/aether-todo" target="_blank">↗ Todo App (bujosa/aether-todo)</a>
+
+    <button class="search-trigger" id="openSearch" aria-label="Search docs">
+      <span>Search docs, CLI, errors…</span>
+      <span class="kbd">⌘K</span>
+    </button>
+
+    <nav id="navList">
+      <div class="nav-group">Core Platform</div>
+      <button class="nav-btn active" data-sec="overview"><span class="nav-num">01</span>Overview &amp; Benchmarks</button>
+      <button class="nav-btn" data-sec="syntax"><span class="nav-num">02</span>Syntax, Types &amp; Stdlib</button>
+      <button class="nav-btn" data-sec="models"><span class="nav-num">03</span>Models, @ref &amp; SQLite</button>
+      <button class="nav-btn" data-sec="api"><span class="nav-num">04</span>REST, OpenAPI, Cache &amp; Cron</button>
+      <button class="nav-btn" data-sec="effects"><span class="nav-num">05</span>Effects, Auth &amp; Interop</button>
+      <div class="nav-group">UI &amp; AI Tooling</div>
+      <button class="nav-btn" data-sec="ui"><span class="nav-num">06</span>UI (31), SSE &amp; Mobile</button>
+      <button class="nav-btn" data-sec="agents"><span class="nav-num">07</span>AI Agents, Context &amp; MCP</button>
+      <button class="nav-btn" data-sec="cli"><span class="nav-num">08</span>CLI (14), Minify &amp; Errors</button>
+      <button class="nav-btn" data-sec="releases"><span class="nav-num">09</span>Release History (v0.3–v0.9)</button>
+    </nav>
+
+    <div class="sidebar-actions">
+      <button class="btn-spec" id="copySpecBtn">⚡ Copy AI Spec (v0.9)</button>
+      <div class="side-links">
+        <a class="side-link" href="llms.txt">llms.txt</a>
+        <a class="side-link" href="https://github.com/bujosa/aether" target="_blank" rel="noreferrer">GitHub</a>
+        <a class="side-link" href="https://github.com/bujosa/aether-todo" target="_blank" rel="noreferrer">Todo App</a>
+      </div>
     </div>
   </aside>
-  <main id="content"></main>
+
+  <!-- Main Content -->
+  <main>
+
+    <!-- 01 OVERVIEW -->
+    <section class="doc-page active" id="overview" data-title="Overview & Benchmarks">
+      <div class="eyebrow">✦ ZERO-DEPENDENCY RUST COMPILER · v0.9.0</div>
+      <h1>One Language for <span class="grad">Backend, Web, Mobile &amp; AI Agents</span></h1>
+      <p class="lead">
+        <strong>Aether (<code>.ae</code>)</strong> collapses SQL schemas, Foreign Keys, HTTP REST/Webhooks, OpenAPI 3.1,
+        rate limiting, auto-invalidating cache, Cron jobs, real-time SSE, Reactive Web DOM, and React Native / Expo into
+        <strong>one strongly-checked, AI-native language</strong> — with <strong>0 external Rust crates</strong> and
+        <strong>0 npm packages</strong> in generated Backend &amp; Web code.
+      </p>
+
+      <div class="grid-4">
+        <div class="stat-card"><div class="stat-val green">-88.3%</div><div class="stat-lbl">Web JS wire size (22.4 KB gz)</div></div>
+        <div class="stat-card"><div class="stat-val indigo">~1 ms</div><div class="stat-lbl">Check, context &amp; inline test speed</div></div>
+        <div class="stat-card"><div class="stat-val sky">10 Tools</div><div class="stat-lbl">Native zero-dep MCP server</div></div>
+        <div class="stat-card"><div class="stat-val">90 / 90</div><div class="stat-lbl">Tests passing on Bun &amp; Node 24</div></div>
+      </div>
+
+      <h2>Ultra-Optimization Benchmarks (<code>apps/shop.ae</code> — 4 Modules, 1,680L)</h2>
+      <p>Measured before and after the <code>v0.8.1</code> / <code>v0.9.0</code> optimization pass (routed-view deduplication, cross-target reachability tree-shaking, zero-dep <code>--minify</code>, and automatic <code>node:zlib</code> Gzip + ETag <code>304</code>):</p>
+
+      <div class="card" style="margin: 14px 0 22px;">
+        <div class="bench-row">
+          <div class="bench-meta"><span>web/app.js</span><span>191.5 KB → 116.3 KB min → <strong style="color:#34d399">22.4 KB gzip (-88.3%)</strong></span></div>
+          <div class="bench-track"><div class="bench-bar-min" style="width:60.7%"></div><div class="bench-bar-gz" style="width:11.7%"></div></div>
+        </div>
+        <div class="bench-row">
+          <div class="bench-meta"><span>web/styles.css</span><span>28.5 KB → 24.0 KB min → <strong style="color:#34d399">5.5 KB gzip (-80.9%)</strong></span></div>
+          <div class="bench-track"><div class="bench-bar-min" style="width:84.3%"></div><div class="bench-bar-gz" style="width:19.1%"></div></div>
+        </div>
+        <div class="bench-row">
+          <div class="bench-meta"><span>mobile/App.tsx</span><span>161.5 KB → <strong style="color:#38bdf8">133.0 KB (-17.6%)</strong></span></div>
+          <div class="bench-track"><div class="bench-bar-min" style="width:82.4%"></div></div>
+        </div>
+        <div class="bench-row" style="margin-bottom:0;">
+          <div class="bench-meta"><span>server/server.mjs</span><span>143.4 KB → <strong style="color:#38bdf8">128.4 KB (-10.5%)</strong></span></div>
+          <div class="bench-track"><div class="bench-bar-min" style="width:89.5%"></div></div>
+        </div>
+      </div>
+
+      <h2>Full-Stack Taste in 35 Lines</h2>
+      <div class="code-wrap">
+        <div class="code-head"><span>app.ae · Backend + SQLite FK + OpenAPI + Cache + Reactive Web + Expo Mobile</span><button class="copy-btn">Copy</button></div>
+        <pre><code class="lang-ae">model Task {
+  id: String
+  @index title: String where len(title) &gt;= 1
+  done: Bool = false
+}
+
+service Tasks {
+  @get "/api/tasks"
+  @cache 30
+  @rate_limit 120
+  fn list() -&gt; Result&lt;List&lt;Task&gt;, String&gt; uses [db.read] {
+    ok(db.all("Task"))
+  }
+
+  @post "/api/tasks"
+  fn create(title: String) -&gt; Result&lt;Task, String&gt; uses [db.write] requires len(title.trim()) &gt; 0 {
+    let t = Task(id: uid(), title: title.trim(), done: false)
+    db.insert("Task", t)
+    ok(t)
+  }
+}
+
+view TaskApp() uses [ui, net] {
+  state items: List&lt;Task&gt; = []
+  state draft: String = ""
+  on_mount { refresh() }
+  on_live [Task] { refresh() }
+
+  fn refresh() uses [net] {
+    match Tasks.list() { Ok(xs) =&gt; { items = xs } Err(_) =&gt; {} }
+  }
+  fn add() uses [net] {
+    match Tasks.create(draft) { Ok(_) =&gt; { draft = "" } Err(e) =&gt; { ui.toast(e, tone: "danger") } }
+  }
+
+  render {
+    Page(title: "Aether Tasks", theme: "focus") {
+      Column(gap: 16, width: "lg") {
+        Heading("Aether Tasks")
+        Row(gap: 8) {
+          Input(value: bind draft, placeholder: "Add task…", on_submit: add)
+          Button(label: "+ Add", on_click: add)
+        }
+        for t in items { Card(radius: "md") { Text(t.title, strike: t.done) } }
+      }
+    }
+  }
+}
+route "/" -&gt; TaskApp</code></pre>
+      </div>
+
+      <div class="grid-3">
+        <div class="card"><div class="card-title">⚡ AI-Agent First</div><p>Single-call <code>aether context</code> (~400 tokens), 10 MCP tools, <code>llms.txt</code>, and deterministic <code>aether fix</code>.</p></div>
+        <div class="card"><div class="card-title">🔒 Static Security</div><p>Impossible to leak <code>db.*</code>, <code>env</code>, or <code>secrets</code> to Web/Mobile (<code>E0301</code>) or <code>ui</code> to Server (<code>E0302</code>).</p></div>
+        <div class="card"><div class="card-title">🚀 Zero Dependencies</div><p>Pure Rust stdlib compiler + zero-npm Backend/Web outputs with SQLite WAL, OpenAPI 3.1, Gzip &amp; ETag.</p></div>
+      </div>
+    </section>
+
+    <!-- 02 SYNTAX -->
+    <section class="doc-page" id="syntax" data-title="Syntax, Types & Stdlib">
+      <div class="eyebrow">02 · CORE LANGUAGE</div>
+      <h1>Syntax, Gradual Types &amp; <span class="grad">Unified Stdlib</span></h1>
+      <p class="lead">One canonical way to write every construct — eliminating JS/TS ambiguity while healing LLM muscle memory automatically.</p>
+
+      <h2>Core Rules</h2>
+      <ul>
+        <li><code>let</code> (immutable, <code>E0115</code> on mutation) and <code>let mut</code> (explicit mutable) — never <code>const</code> or <code>var</code>.</li>
+        <li><strong>No <code>async</code>/<code>await</code>:</strong> transitive async call graphs are inferred automatically across Server, Web, and Mobile.</li>
+        <li><strong>No <code>null</code>/<code>undefined</code>:</strong> use <code>Option&lt;T&gt;</code> (<code>some(x)</code>/<code>None</code>) and <code>Result&lt;T, E&gt;</code> (<code>ok(x)</code>/<code>err(e)</code>) with exhaustive <code>match</code> (<code>E0120</code>), <code>if let</code>, <code>.unwrap_or(def)</code>, and <code>?</code> + <code>.ok_or("msg")</code>.</li>
+        <li><strong>Raw strings &amp; Maps:</strong> <code>r"..."</code>, <code>r#"{"a": 1}"#</code>, map literals <code>{ "k": v }</code> and empty <code>{:}</code>.</li>
+        <li><strong>Loops &amp; Ranges:</strong> <code>for i in 0..n</code>, inclusive <code>for i in 1..=5</code>, <code>while cond {}</code>, <code>break</code>, <code>continue</code> (<code>E0406</code>).</li>
+      </ul>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>syntax.ae · Enums, exhaustive match, raw strings, maps &amp; ?</span><button class="copy-btn">Copy</button></div>
+        <pre><code class="lang-ae">import "./models.ae"
+import { Product, Review as ItemReview } from "./models.ae"
+
+enum Status { Open, InProgress, Closed(String) }
+
+fn label(s: Status) -&gt; String {
+  match s {
+    Status.Open =&gt; "Open"
+    Status.InProgress =&gt; "Working"
+    Status.Closed(reason) =&gt; "Closed: {reason}"
+  }
+}
+
+fn summarize(nums: List&lt;Int&gt;) -&gt; Map&lt;String, Int&gt; {
+  let payload = r#"{"raw": true}"#
+  let mut total = 0
+  for n in 1..=5 { total += n }
+  { "total": total, "sum": nums.unique().sum() }
+}</code></pre>
+      </div>
+
+      <h2>Unified <code>snake_case</code> Standard Library</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Type / Module</th><th>Methods &amp; Builtins</th></tr></thead>
+          <tbody>
+            <tr><td><code>String</code></td><td><code>.len()</code>, <code>.is_empty()</code>, <code>.trim()</code>, <code>.to_lower()</code>, <code>.to_upper()</code>, <code>.contains(s)</code>, <code>.starts_with(s)</code>, <code>.ends_with(s)</code>, <code>.split(sep)</code>, <code>.chars()</code>, <code>.repeat(n)</code>, <code>.replace(a, b)</code>, <code>.slice(a, b)</code>, <code>.parse_int()</code>, <code>.parse_float()</code></td></tr>
+            <tr><td><code>List&lt;T&gt;</code></td><td><code>.len()</code>, <code>.is_empty()</code>, <code>.first()</code>, <code>.last()</code>, <code>.find(f)</code> (Option), <code>.contains(x)</code>, <code>.push(x)</code>, <code>.filter(f)</code>, <code>.map(f)</code>, <code>.flat_map(f)</code>, <code>.reduce(init, f)</code>, <code>.sum()</code>, <code>.unique()</code>, <code>.any(f)</code>, <code>.all(f)</code>, <code>.sorted(f)</code>, <code>.take(n)</code>, <code>.skip(n)</code>, <code>.reverse()</code>, <code>.join(sep)</code></td></tr>
+            <tr><td><code>Map&lt;K, V&gt;</code></td><td><code>m["k"]</code>, <code>.get(k)</code>, <code>.has(k)</code>, <code>.set(k, v)</code>, <code>.remove(k)</code>, <code>.keys()</code>, <code>.values()</code>, <code>.len()</code></td></tr>
+            <tr><td><code>Option</code> / <code>Result</code></td><td><code>.is_some()</code>, <code>.is_none()</code>, <code>.is_ok()</code>, <code>.is_err()</code>, <code>.unwrap()</code>, <code>.unwrap_or(def)</code>, <code>.ok_or(msg)</code></td></tr>
+            <tr><td>Universal</td><td><code>len</code>, <code>uid()</code>, <code>now()</code>, <code>print</code>, <code>floor</code>, <code>ceil</code>, <code>round</code>, <code>min</code>, <code>max</code>, <code>abs</code>, <code>time.wait</code>/<code>now</code>/<code>iso</code>, <code>rand.int</code>/<code>float</code>/<code>bool</code>/<code>uuid</code>/<code>pick</code>, <code>log.info</code>/<code>warn</code>/<code>error</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 03 MODELS & SQLITE -->
+    <section class="doc-page" id="models" data-title="Models, @ref & SQLite">
+      <div class="eyebrow">03 · DATA LAYER</div>
+      <h1>Relational SQLite, <span class="grad">@ref Foreign Keys</span> &amp; ACID Tx</h1>
+      <p class="lead">Every <code>model</code> generates a typed SQLite WAL table, automatic <code>ALTER TABLE</code> schema evolution, runtime decoders, and Foreign Key enforcement on both SQLite and JSON fallback.</p>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>models.ae · @ref(Model, cascade|restrict|set_null), @unique, @index &amp; where</span><button class="copy-btn">Copy</button></div>
+        <pre><code class="lang-ae">model Product {
+  id: String
+  @unique slug: String
+  @index category: String = "General"
+  price_cents: Int where price_cents &gt; 0
+  stock: Int = 0
+}
+
+model Review {
+  id: String
+  @ref(Product, cascade) @index product_id: String
+  rating: Int where rating &gt;= 1 &amp;&amp; rating &lt;= 5
+  comment: String = ""
+}
+
+service Inventory {
+  fn buy(product_id: String, qty: Int) -&gt; Result&lt;Product, String&gt; uses [db.read, db.write] {
+    db.transaction(() =&gt; {
+      let p = db.find("Product", product_id).ok_or("Product not found")?
+      if p.stock &lt; qty { return err("Out of stock") } // Automatic rollback!
+      let updated = db.patch("Product", product_id, stock: p.stock - qty).ok_or("Patch failed")?
+      ok(updated)
+    })
+  }
+}</code></pre>
+      </div>
+
+      <h2>Complete <code>db.*</code> API</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Operation</th><th>Effect</th><th>Behavior</th></tr></thead>
+          <tbody>
+            <tr><td><code>db.all("M")</code> / <code>db.find("M", id)</code> / <code>db.exists("M", id)</code></td><td><code>db.read</code></td><td>List all rows, lookup <code>Option&lt;M&gt;</code>, or fast boolean existence check.</td></tr>
+            <tr><td><code>db.where("M", ...)</code> / <code>db.first(...)</code> / <code>db.count(...)</code></td><td><code>db.read</code></td><td>Statically typed parameterized SQL filters: exact, <code>_gt</code>, <code>_gte</code>, <code>_lt</code>, <code>_lte</code>, <code>_ne</code>, <code>_contains</code>, <code>_in</code>, plus <code>order_by</code> (<code>"col"</code>/<code>"-col"</code>), <code>limit</code>, <code>offset</code>.</td></tr>
+            <tr><td><code>db.insert</code> / <code>db.upsert</code> / <code>db.update</code> / <code>db.patch</code></td><td><code>db.write</code></td><td>Enforces <code>@unique</code>, <code>@ref</code> FKs, and <code>where</code> constraints; invalidates <code>@cache</code>; emits live SSE on commit.</td></tr>
+            <tr><td><code>db.delete("M", id)</code> / <code>db.delete_where("M", ...)</code></td><td><code>db.write</code></td><td>Executes <code>restrict</code> / <code>cascade</code> / <code>set_null</code> FK actions across child tables.</td></tr>
+            <tr><td><code>db.transaction(() =&gt; { ... })</code></td><td><code>db.write</code></td><td><code>BEGIN IMMEDIATE</code> + nested <code>SAVEPOINT</code>s; rolls back on <code>Err</code> or <code>?</code> without emitting spurious SSE events.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 04 REST, OPENAPI, CACHE & CRON -->
+    <section class="doc-page" id="api" data-title="REST, OpenAPI, Cache & Cron">
+      <div class="eyebrow">04 · PRODUCTION API ENGINE</div>
+      <h1>REST, Webhooks, <span class="grad">OpenAPI 3.1</span>, Policies &amp; Cron</h1>
+      <p class="lead">Annotate <code>service</code> methods directly — no router boilerplate, no Express middleware chains, no manual Swagger YAML.</p>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>api.ae · REST + @cache + @rate_limit + Webhook HMAC + @every/@cron</span><button class="copy-btn">Copy</button></div>
+        <pre><code class="lang-ae">service Catalog {
+  @get "/api/products"
+  @cache 30
+  @rate_limit 120
+  fn list(category: String) -&gt; Result&lt;List&lt;Product&gt;, String&gt; uses [db.read] {
+    ok(db.where("Product", category: category, order_by: "-price_cents"))
+  }
+
+  @get "/api/products/:id"
+  @cache 60
+  fn get_one(id: String) -&gt; Result&lt;Product, String&gt; uses [db.read] {
+    db.find("Product", id).ok_or("Not found")
+  }
+
+  @post "/webhooks/stripe"
+  @rate_limit 60
+  fn stripe_webhook(body: String) -&gt; Result&lt;Bool, String&gt; uses [db.write, secrets] {
+    let sig = http.header("x-stripe-signature").unwrap_or("")
+    if !auth.timing_safe_eq(sig, auth.hmac_sha256("whsec_key", body)) {
+      return err("Invalid signature")
+    }
+    ok(true)
+  }
+
+  @every 60
+  fn heartbeat() uses [db.read, log] { log.info("Alive") }
+
+  @cron "0 9 * * *"
+  fn daily_digest() uses [db.read, log] { log.info("Digest sent") }
+}</code></pre>
+      </div>
+
+      <div class="grid-2">
+        <div class="card"><div class="card-title">📄 Auto OpenAPI 3.1 + Explorer</div><p>Every server exposes pre-gzipped <code>GET /_aether/openapi.json</code> (with ETag <code>304</code>) and zero-dep interactive <code>GET /_aether/docs</code>. Also via <code>aether openapi</code> &amp; MCP.</p></div>
+        <div class="card"><div class="card-title">⚡ DB-Invalidated <code>@cache N</code></div><p>Caches <code>GET</code> responses in memory for <code>N</code> seconds (<code>X-Aether-Cache: HIT|MISS</code>) and auto-flushes instantly on any committed <code>db.*</code> write.</p></div>
+        <div class="card"><div class="card-title">🛡️ Sliding <code>@rate_limit N</code></div><p>Per-IP 60-second sliding window with <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code>, and HTTP <code>429</code> + <code>Retry-After</code>.</p></div>
+        <div class="card"><div class="card-title">📦 Gzip + ETag + Security Headers</div><p>Automatic <code>node:zlib</code> Gzip (JSON ≥ 1 KB &amp; static assets), in-memory static cache with ETag <code>304</code>, <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: DENY</code>, and <code>AETHER_LOG=json</code>.</p></div>
+      </div>
+    </section>
+
+    <!-- 05 EFFECTS & INTEROP -->
+    <section class="doc-page" id="effects" data-title="Effects, Auth & Interop">
+      <div class="eyebrow">05 · CAPABILITY SECURITY</div>
+      <h1>Explicit Effects, <span class="grad">Auth &amp; External Interop</span></h1>
+      <p class="lead">Every side effect lives in the function signature. The compiler enforces boundaries statically and uses effects to tree-shake server code out of client bundles.</p>
+
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Realm</th><th>Effects</th><th>Compile-Time Guarantee</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge">Server-Only</span></td><td><code>db.read</code>, <code>db.write</code>, <code>fs.read</code>, <code>fs.write</code>, <code>env</code>, <code>secrets</code>, <code>auth.user</code>, <code>auth.admin</code></td><td>Rejected in <code>view</code> (<code>E0301</code>); stripped from Web &amp; Mobile builds.</td></tr>
+            <tr><td><span class="badge sky">Client-Only</span></td><td><code>ui</code>, <code>storage.local</code></td><td>Rejected in <code>service</code> (<code>E0302</code>); stripped from Server builds.</td></tr>
+            <tr><td><span class="badge green">Mobile-Only</span></td><td><code>device.camera</code>, <code>device.gps</code>, <code>device.haptics</code>, <code>device.push</code>, <code>device.biometrics</code></td><td>Native Expo runtime on Mobile; safe Web fallbacks.</td></tr>
+            <tr><td><span class="badge amber">Universal</span></td><td><code>net</code>, <code>time</code>, <code>rand</code>, <code>log</code></td><td>Available everywhere (<code>net</code> blocked &amp; mockable in <code>aether test</code>).</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>interop.ae · Auth, scrypt, sandboxed fs, env, net, json &amp; extern fn</span><button class="copy-btn">Copy</button></div>
+        <pre><code class="lang-ae">extern fn pdf_render(html: String) -&gt; Result&lt;String, String&gt; from "./lib/pdf.mjs" uses [fs.write]
+
+service Accounts {
+  fn register(email: String, pass: String) -&gt; Result&lt;String, String&gt; uses [db.write, secrets] {
+    let hash = auth.hash_password(pass) // scryptSync + salt
+    db.insert("User", User(id: uid(), email: email, pass_hash: hash, role: "user"))
+    ok(auth.issue_token(email, "user"))
+  }
+
+  fn sync_prices() -&gt; Result&lt;Rate, String&gt; uses [env, net, fs.write] {
+    let key = env.require("RATES_KEY")?
+    let raw = net.get("https://api.example.com/rate", headers: { "Authorization": "Bearer {key}" })?
+    fs.write_text("last-rate.json", raw)? // sandboxed under .aether-data/files/
+    json.decode("Rate", raw)
+  }
+}</code></pre>
+      </div>
+    </section>
+
+    <!-- 06 UI, SSE & MOBILE -->
+    <section class="doc-page" id="ui" data-title="UI (31), SSE & Mobile">
+      <div class="eyebrow">06 · REACTIVE WEB + EXPO MOBILE</div>
+      <h1>31 UI Primitives, <span class="grad">Live SSE &amp; Mobile Parity</span></h1>
+      <p class="lead">Write your UI once in <code>view</code>. Aether validates every tag, prop, route param, and layout token at compile time (<code>E0130</code>–<code>E0137</code>) and emits both zero-dep Web DOM and Expo TSX.</p>
+
+      <div class="grid-3">
+        <div class="card"><div class="card-title">Layout (8)</div><p><code>Page</code>, <code>Column</code>, <code>Row</code>, <code>Grid</code>, <code>Split</code>, <code>Card</code>, <code>Divider</code>, <code>Slot</code></p></div>
+        <div class="card"><div class="card-title">Display (17)</div><p><code>Heading</code>, <code>Subheading</code>, <code>Text</code>, <code>Badge</code>, <code>Stat</code>, <code>ProgressBar</code>, <code>Banner</code>, <code>EmptyState</code>, <code>Image</code>, <code>Price</code>, <code>SpecRow</code>, <code>Link</code>, <code>Spinner</code>, <code>Avatar</code>, <code>Table</code>, <code>Splash</code>, <code>Modal</code></p></div>
+        <div class="card"><div class="card-title">Controls (6)</div><p><code>Input(kind:)</code>, <code>Textarea</code>, <code>Select</code>, <code>Button</code>, <code>Checkbox</code>, <code>Tabs</code></p></div>
+      </div>
+
+      <div class="callout green">
+        <strong>Typed Layout Tokens (<code>E0137</code>):</strong>
+        <code>width</code> (<code>auto|full|sm|md|lg</code>) · <code>grow</code> (<code>Bool</code>) · <code>radius</code> (<code>none|sm|md|lg|full</code>) ·
+        <code>tone</code> (<code>neutral|accent|success|warning|danger|info|error</code>) · <code>hide_on</code> (<code>mobile|desktop</code>)
+      </div>
+
+      <div class="code-wrap">
+        <div class="code-head"><span>ui.ae · Stateful component + Slot() + on_live SSE + Tabs + Table + Mobile device.*</span><button class="copy-btn">Copy</button></div>
+        <pre><code class="lang-ae">view Shell(title: String) uses [ui] {
+  render {
+    Page(title: title, theme: "store") {
+      Column(gap: 16, width: "lg") { Heading(title); Slot() }
+    }
+  }
+}
+
+view Dashboard() uses [ui, net, device.haptics] {
+  state tab: String = "Overview"
+  state orders: List&lt;Order&gt; = []
+
+  on_mount { reload() }
+  on_live [Order] { reload() } // Transaction-safe GET /_aether/events SSE
+
+  fn reload() uses [net] {
+    match Orders.list() { Ok(xs) =&gt; { orders = xs } Err(_) =&gt; {} }
+  }
+  fn ping() uses [ui, device.haptics] {
+    device.haptics.impact("medium")
+    ui.toast("Synced!", tone: "success")
+  }
+
+  render {
+    Shell(title: "Operations") {
+      Tabs(items: ["Overview", "Orders"], active: tab, on_change: (t) =&gt; { tab = t })
+      match tab {
+        "Overview" =&gt; Row(gap: 12) {
+          Avatar(name: "Admin", size: "md", tone: "accent")
+          Button(label: "Haptic Sync", on_click: ping)
+        }
+        _ =&gt; Table(columns: ["ID", "Total"], rows: orders.map((o) =&gt; [o.id, "${o.total}"]))
+      }
+    }
+  }
+}
+route "/" -&gt; Dashboard</code></pre>
+      </div>
+    </section>
+
+    <!-- 07 AI AGENTS & MCP -->
+    <section class="doc-page" id="agents" data-title="AI Agents, Context & MCP">
+      <div class="eyebrow">07 · AI-AGENT PROTOCOL</div>
+      <h1>Built for <span class="grad">1-Shot Autonomous Agents</span></h1>
+      <p class="lead">Every design decision minimizes token burn, eliminates hallucinations, and gives agents deterministic, machine-applicable compiler feedback.</p>
+
+      <h2>Single-Call Context Engine (<code>v0.9</code>)</h2>
+      <p>Replace 4–6 exploration tool calls with one ~400-token snapshot via <code>aether context app.ae [--json]</code> or MCP <code>aether_context</code>:</p>
+      <div class="code-wrap">
+        <div class="code-head"><span>terminal · aether context apps/shop.ae (&lt;2.5 KB for 1,680L across 4 files!)</span><button class="copy-btn">Copy</button></div>
+        <pre><code class="lang-sh"># Aether Context: apps/shop.ae
+Files: apps/shop.ae (18L), apps/shop/models.ae (124L), apps/shop/store.ae (310L), ...
+Status: OK (0 errors)
+
+## Models
+- Product { id:String, @unique slug:String, @index category:String, price_cents:Int, ... }
+- Review { id:String, @ref(Product,cascade) @index product_id:String, rating:Int, ... }
+
+## Services
+- service Store:
+  - list_products(category:String) -&gt; Result&lt;List&lt;Product&gt;, String&gt; [GET /api/products · @cache 30 · @rate_limit 120 · uses [db.read]]
+  - create_review(input:Review) -&gt; Result&lt;Review, String&gt; [POST /api/reviews · uses [db.read,db.write]]
+
+## Views &amp; Routes
+- route "/" -&gt; ShopApp
+- route "/product/:id" -&gt; ProductPage
+- view ShopApp state:[products,cart,...] on_live:[Product,Review]</code></pre>
+      </div>
+
+      <h2>10 Native Zero-Dep MCP Tools (<code>aether mcp</code>)</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Tool</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td><code>aether_spec</code></td><td>Returns the compact ~1,000-token canonical <code>v0.9</code> language reference</td></tr>
+            <tr><td><code>aether_context</code> <span class="badge green">v0.9</span></td><td>Single-call ~400-token project snapshot (files, health, models, APIs, views, tests)</td></tr>
+            <tr><td><code>aether_check</code></td><td>Static diagnostics JSON with exact file/line spans &amp; <code>suggested_fixes</code></td></tr>
+            <tr><td><code>aether_fix</code></td><td>Deterministically applies safe auto-fixes across all imported modules</td></tr>
+            <tr><td><code>aether_outline</code></td><td>Token-compact JSON symbol graph (models, RPC/REST routes, views, effects)</td></tr>
+            <tr><td><code>aether_symbol</code></td><td>Reads exact signature &amp; source slice of one symbol without reading whole files</td></tr>
+            <tr><td><code>aether_test</code></td><td>Runs inline <code>test</code> blocks in isolated <code>:memory:</code> SQLite + mocked <code>net</code>/<code>env</code></td></tr>
+            <tr><td><code>aether_build</code></td><td>Compiles Backend/Web/Mobile targets (supports <code>minify: true</code>)</td></tr>
+            <tr><td><code>aether_fmt</code></td><td>Canonical 2-space comment-preserving formatter</td></tr>
+            <tr><td><code>aether_openapi</code></td><td>Generates full OpenAPI 3.1.0 JSON schema</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">
+        <strong>LLM Anti-Habit Self-Healing:</strong> If an agent accidentally writes <code>const</code>, <code>var</code>, <code>===</code>, <code>function</code>, <code>def</code>, <code>async</code>/<code>await</code>, <code>Enum::Variant</code>, <code>null</code>, omits a <code>uses [...]</code> capability, or misspells a UI prop, <code>aether fix</code> heals it deterministically in ~2 ms.
+      </div>
+    </section>
+
+    <!-- 08 CLI & ERRORS -->
+    <section class="doc-page" id="cli" data-title="CLI (14), Minify & Errors">
+      <div class="eyebrow">08 · TOOLING &amp; DIAGNOSTICS</div>
+      <h1>14 CLI Commands &amp; <span class="grad">Error Code Catalog</span></h1>
+      <p class="lead">Everything ships in one self-contained Rust binary built with LTO + strip.</p>
+
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Command</th><th>Speed</th><th>Description</th></tr></thead>
+          <tbody>
+            <tr><td><code>aether spec</code></td><td>&lt;1 ms</td><td>Prints ~1,000-token <code>v0.9</code> quick reference</td></tr>
+            <tr><td><code>aether context &lt;file&gt; [--json]</code></td><td>~1 ms</td><td>Single-call ~400-token multi-file project snapshot</td></tr>
+            <tr><td><code>aether check &lt;file&gt; [--json]</code></td><td>~1 ms</td><td>Full type, effect, FK, route, cron &amp; UI verification</td></tr>
+            <tr><td><code>aether fix &lt;file&gt; [--json]</code></td><td>~2 ms</td><td>Applies deterministic compiler auto-fixes across modules</td></tr>
+            <tr><td><code>aether fmt &lt;file&gt; [--write|--check]</code></td><td>&lt;1 ms</td><td>Canonical 2-space formatter preserving comments</td></tr>
+            <tr><td><code>aether outline &lt;file&gt; [--json]</code></td><td>~1 ms</td><td>Semantic map of models, services, views &amp; effects</td></tr>
+            <tr><td><code>aether openapi &lt;file&gt; [--out]</code></td><td>~1 ms</td><td>Generates OpenAPI 3.1.0 JSON schema</td></tr>
+            <tr><td><code>aether test &lt;file&gt; [--json]</code></td><td>~1 ms</td><td>Runs inline tests with isolated <code>:memory:</code> SQLite</td></tr>
+            <tr><td><code>aether build &lt;file&gt; --target all --out dist [--minify]</code></td><td>~2 ms</td><td>Tree-shaken + minified Backend, Web &amp; Expo Mobile bundles</td></tr>
+            <tr><td><code>aether dev &lt;file&gt; [--port 3000]</code></td><td>&lt;50 ms</td><td>Watcher + <code>.env</code> reload + SSE HMR + error overlay</td></tr>
+            <tr><td><code>aether new &lt;name&gt; [--template ...]</code></td><td>&lt;10 ms</td><td>Scaffolds <code>fullstack</code>, <code>api</code>, or <code>minimal</code> project</td></tr>
+            <tr><td><code>aether doctor [--json]</code></td><td>~20 ms</td><td>Checks Node, Bun, SQLite &amp; Expo environment health</td></tr>
+            <tr><td><code>aether lsp</code></td><td>&lt;2 ms</td><td>Zero-dep stdio LSP (hover, goto, completion, format, quick-fix)</td></tr>
+            <tr><td><code>aether mcp</code></td><td>&lt;2 ms</td><td>Zero-dep stdio MCP server (10 AI-agent tools)</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Diagnostic Error Codes</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>Code Range</th><th>Category</th><th>Key Checks</th></tr></thead>
+          <tbody>
+            <tr><td><code>E0001</code>–<code>E0039</code></td><td>Syntax &amp; Anti-Habits</td><td>Auto-fixable <code>const</code>/<code>===</code>/<code>await</code>/<code>::</code>/<code>null</code>, <code>E0021</code> extern syntax</td></tr>
+            <tr><td><code>E0040</code>–<code>E0045</code></td><td>Modules &amp; FFI</td><td><code>E0040</code> cycle, <code>E0041</code> missing file, <code>E0042</code> unknown export, <code>E0043</code> missing <code>.mjs</code>, <code>E0045</code> shadow</td></tr>
+            <tr><td><code>E0100</code>–<code>E0119</code></td><td>Types &amp; Models</td><td><code>E0100</code> duplicate decl/route, <code>E0102</code> arity/job params, <code>E0110</code>–<code>E0115</code> gradual types, <code>E0116</code> missing <code>id: String</code></td></tr>
+            <tr><td><code>E0120</code></td><td>Exhaustiveness</td><td>Non-exhaustive <code>match</code> on enum / <code>Option</code> / <code>Result</code> / <code>Bool</code></td></tr>
+            <tr><td><code>E0130</code>–<code>E0142</code></td><td>UI, Routes, Cron &amp; FKs</td><td><code>E0130</code>–<code>E0137</code> UI/tokens, <code>E0138</code> reserved <code>/_aether/</code>, <code>E0139</code> invalid cron, <code>E0140</code>–<code>E0141</code> <code>@ref</code> FKs, <code>E0142</code> <code>@cache</code>/<code>@rate_limit</code></td></tr>
+            <tr><td><code>E0201</code></td><td>Effects</td><td>Missing <code>uses [...]</code> capability (always auto-fixable)</td></tr>
+            <tr><td><code>E0301</code>–<code>E0308</code></td><td>Boundaries &amp; Async</td><td><code>E0301</code> server effect in client, <code>E0302</code> client effect in server, <code>E0304</code>–<code>E0306</code> async in pure/render/tx, <code>E0308</code> extern realm</td></tr>
+            <tr><td><code>E0401</code>–<code>E0406</code></td><td>Control Flow</td><td><code>E0401</code>–<code>E0404</code> <code>?</code> / <code>.ok_or()</code> rules, <code>E0406</code> <code>break</code>/<code>continue</code> outside loop</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 09 RELEASES -->
+    <section class="doc-page" id="releases" data-title="Release History (v0.3–v0.9)">
+      <div class="eyebrow">09 · CHANGELOG</div>
+      <h1>Release History <span class="grad">v0.3 → v0.9</span></h1>
+      <p class="lead">Every milestone ships zero-dependency with cross-runtime verification on Bun and Node 24.</p>
+
+      <div class="grid-2">
+        <div class="card"><div class="card-title"><span class="badge green">v0.9.0</span> AI-Agent Context Engine</div><p>Single-call ~400-token <code>aether context [--json]</code>, 10th MCP tool <code>aether_context</code>, <code>llms.txt</code>, and searchable zero-dep docs portal overhaul.</p></div>
+        <div class="card"><div class="card-title"><span class="badge green">v0.8.1</span> Ultra-Optimization Engine</div><p>Routed-view deduplication, cross-target reachability tree-shaking, <code>aether build --minify</code> (JS/CSS), automatic Gzip + ETag <code>304</code> + static cache (<strong>-88.3% wire Web JS</strong>).</p></div>
+        <div class="card"><div class="card-title"><span class="badge">v0.8.0</span> Production API Engine</div><p>Auto OpenAPI 3.1.0 (<code>/_aether/openapi.json</code> + <code>aether openapi</code>), zero-dep <code>/_aether/docs</code> Explorer, <code>@rate_limit</code>, DB-invalidated <code>@cache</code>, security headers, <code>AETHER_LOG=json</code> &amp; <code>aether doctor</code>.</p></div>
+        <div class="card"><div class="card-title"><span class="badge">v0.7.x</span> REST, Cron, FKs &amp; Stdlib</div><p>Declarative <code>@get</code>–<code>@delete</code> REST/Webhooks, <code>@every</code>/<code>@cron</code> jobs, <code>@ref</code> FKs (<code>restrict|cascade|set_null</code>), <code>db.exists/patch/delete_where</code>, <code>..=</code>, universal <code>log/rand/time</code>, webhook HMAC &amp; <code>http.header</code>.</p></div>
+        <div class="card"><div class="card-title"><span class="badge sky">v0.6.x</span> Live SSE, MCP &amp; Mobile Parity</div><p>Transaction-safe <code>on_live</code> SSE, <code>@index</code>/<code>@unique</code> rich SQL filters, native <code>aether mcp</code>, <code>aether fmt</code>, raw strings, maps, <code>while</code>, scrypt, sandboxed <code>fs</code>, Expo <code>device.*</code>, AsyncStorage, Toast &amp; <code>Tabs/Avatar/Table</code>.</p></div>
+        <div class="card"><div class="card-title"><span class="badge sky">v0.5.0</span> Relational SQLite, LSP &amp; HMR</div><p>Per-model SQLite tables + ACID <code>db.transaction</code>, <code>env/net/json/extern fn</code>, zero-dep <code>aether lsp</code> + VS Code extension, <code>aether dev</code> HMR, <code>aether new</code> &amp; layout tokens.</p></div>
+        <div class="card"><div class="card-title"><span class="badge amber">v0.4.0</span> Modules, Router &amp; Auth</div><p>Multi-file <code>import</code>, <code>match</code>/<code>if let</code> in <code>render</code>, stateful views + <code>Slot()</code>, multi-route SPA/Mobile router, SQLite WAL &amp; HMAC-SHA256 Bearer Auth.</p></div>
+        <div class="card"><div class="card-title"><span class="badge amber">v0.3.0</span> Types, Enums &amp; Real <code>?</code></div><p>Gradual type checker (<code>E0110</code>–<code>E0115</code>), typed <code>enum</code> + exhaustive <code>match</code> (<code>E0120</code>), composable views, and real <code>?</code> + <code>.ok_or()</code> propagation.</p></div>
+      </div>
+    </section>
+
+    <div class="pager" id="pager"></div>
+  </main>
+
+  <!-- Search Modal -->
+  <div class="modal-bg" id="searchModal" role="dialog" aria-modal="true" aria-label="Search documentation">
+    <div class="modal-box">
+      <div class="modal-input-row">
+        <span style="color:var(--accent);font-weight:700;">⌕</span>
+        <input class="modal-input" id="searchInput" type="text" placeholder="Search @ref, aether context, E0301, Table, @cache, MCP…" autocomplete="off" />
+        <span class="kbd">ESC</span>
+      </div>
+      <div class="modal-results" id="searchResults"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
 
   <script>
-    const PAGES = [
-      {
-        id: "overview",
-        group: "Introduction",
-        title: "Overview & Quick Start",
-        pill: "Aether v0.8 · OpenAPI 3.1, Rate Limit, Cache, Foreign Keys, REST/Webhooks & Mobile Parity",
-        html: `
-          <h1>Aether Programming Language</h1>
-          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles modular <code>.ae</code> files into a <strong>Production Backend (HTTP REST/Webhooks + Auto OpenAPI 3.1 + <code>/_aether/docs</code> + <code>@rate_limit</code> + <code>@cache</code> + Cron Jobs + Live SSE + Relational SQLite FKs + HMAC/scrypt Auth)</strong>, a <strong>Reactive Web App</strong>, and a <strong>First-Class Mobile App</strong> (React Native / Expo).</p>
-          <div class="grid">
-            <div class="card"><h3>Auto OpenAPI 3.1 &amp; API Explorer</h3><p>Every server automatically serves <code>/_aether/openapi.json</code> and an interactive zero-dep explorer at <code>/_aether/docs</code>, plus CLI <code>aether openapi</code> &amp; <code>aether doctor</code>.</p></div>
-            <div class="card"><h3>Declarative @rate_limit &amp; @cache</h3><p>Sliding-window per-IP <code>@rate_limit N</code> (<code>429</code> + <code>Retry-After</code>) and <code>@cache N</code> that auto-invalidates on every DB write.</p></div>
-            <div class="card"><h3>Relational @ref Foreign Keys</h3><p><code>@ref(Model, cascade|restrict|set_null)</code> enforced on both SQLite and JSON fallback, plus <code>db.exists</code>, <code>db.patch</code>, and <code>db.delete_where</code>.</p></div>
-            <div class="card"><h3>Complete Runtime &amp; AI Protocol</h3><p>Universal <code>log</code>/<code>rand</code>/<code>time</code>, <code>..=</code> ranges, HMAC webhook verification + <code>http.header()</code>, and 9 MCP tools via <code>aether mcp</code>.</p></div>
-          </div>
-          <h2>Quick Start</h2>
-          <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>git clone git@github.com:bujosa/aether.git
-cd aether
-cargo build --release
+    (function () {
+      const AI_SPEC = `# Aether (.ae) v0.9 — AI-Agent Quick Reference
+Compiles modular .ae files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI 3.1 + /_aether/docs + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + Router), and Mobile (React Native / Expo).
 
-./target/release/aether new my-app --template fullstack
-cd my-app
-../target/release/aether test app.ae
-../target/release/aether dev app.ae --port 3000</code></pre></div>
-        `
-      },
-      {
-        id: "language",
-        group: "Core Language",
-        title: "Syntax, Models & Services",
-        pill: "Core Language",
-        html: `
-          <h1>Syntax, Models &amp; Services</h1>
-          <p>Aether enforces one canonical syntax: <code>let</code> / <code>let mut</code>, <code>fn</code>, strict <code>==</code>/<code>!=</code>, and <code>Option</code>/<code>Result</code> instead of <code>null</code>.</p>
-          <h2>Shared Models with Constraints</h2>
-          <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>model Todo {
-  id: String
-  title: String where len(title) &gt;= 1
-  priority: String = "Media"
-  done: Bool = false
-}</code></pre></div>
-          <h2>Backend RPC Services &amp; Contracts</h2>
-          <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>service Todos {
-  fn create(title: String, priority: String) -&gt; Result&lt;Todo, String&gt;
-    uses [db.write, net]
-    requires len(title.trim()) &gt; 0
-  {
-    let todo = Todo(id: uid(), title: title.trim(), priority: priority, done: false)
-    db.insert("Todo", todo)
-    ok(todo)
-  }
-}</code></pre></div>
-          <p>Every service method is automatically exposed at <code>POST /_aether/rpc/&lt;Service&gt;/&lt;method&gt;</code> and callable as a normal typed function from any <code>view</code>.</p>
-        `
-      },
-      {
-        id: "effects",
-        group: "Core Language",
-        title: "Effects & Boundaries",
-        pill: "Capability Safety",
-        html: `
-          <h1>Effects &amp; Platform Boundaries</h1>
-          <p>Every side effect is explicit via <code>uses [...]</code>. The compiler statically guarantees server capabilities never leak into Web or Mobile views.</p>
-          <table>
-            <thead><tr><th>Realm</th><th>Capabilities</th><th>Allowed In</th></tr></thead>
-            <tbody>
-              <tr><td>Server-Only</td><td><code>db.read</code>, <code>db.write</code>, <code>fs.*</code>, <code>env</code>, <code>secrets</code>, <code>auth.*</code></td><td><code>service</code>, server <code>fn</code></td></tr>
-              <tr><td>Client-Only</td><td><code>ui</code>, <code>storage.local</code></td><td><code>view</code></td></tr>
-              <tr><td>Mobile-Only</td><td><code>device.camera</code>, <code>device.gps</code>, <code>device.haptics</code>, <code>device.push</code></td><td><code>view</code> (mobile)</td></tr>
-              <tr><td>Universal</td><td><code>net</code>, <code>time</code>, <code>rand</code>, <code>log</code></td><td>Anywhere</td></tr>
-            </tbody>
-          </table>
-          <p>Violating a server/client boundary produces <code>E0301</code> or <code>E0302</code> immediately during <code>aether check</code>.</p>
-        `
-      },
-      {
-        id: "ui",
-        group: "UI & Multi-Target",
-        title: "UI Component Catalog",
-        pill: "Web DOM + React Native / Expo",
-        html: `
-          <h1>Declarative UI Components</h1>
-          <p>Write one <code>render { ... }</code> tree inside a <code>view</code> and compile to both Web DOM and React Native / Expo.</p>
-          <table>
-            <thead><tr><th>Component</th><th>Props</th><th>Description</th></tr></thead>
-            <tbody>
-              <tr><td><code>Page</code> / <code>Grid</code> / <code>Split</code></td><td><code>title</code>, <code>theme</code>, <code>columns</code>, <code>gap</code></td><td>Responsive page, grid, and two-pane layouts</td></tr>
-              <tr><td><code>Column</code> / <code>Row</code> / <code>Slot</code></td><td><code>gap</code>, <code>padding</code>, <code>align</code>, <code>justify</code></td><td>Flexbox layouts and component children slots</td></tr>
-              <tr><td><code>Card</code> / <code>Splash</code> / <code>Modal</code></td><td><code>padding</code>, <code>variant</code>, <code>open</code>, <code>visible</code>, <code>on_close</code></td><td>Surfaces, splash screen, and accessible modal dialog</td></tr>
-              <tr><td><code>Image</code> / <code>Price</code> / <code>SpecRow</code></td><td><code>src</code>, <code>cents</code>, <code>label</code>, <code>value</code>, <code>on_click</code></td><td>Media, formatted prices, and spec rows</td></tr>
-              <tr><td><code>Stat</code></td><td><code>label</code>, <code>value</code>, <code>tone</code></td><td>KPI tile with colored status dot</td></tr>
-              <tr><td><code>ProgressBar</code></td><td><code>value</code>, <code>max</code>, <code>label</code></td><td>Animated gradient progress bar</td></tr>
-              <tr><td><code>Input</code> / <code>Select</code></td><td><code>value: bind x</code>, <code>placeholder</code>, <code>on_submit</code>, <code>options</code></td><td>Two-way reactive form controls</td></tr>
-              <tr><td><code>Button</code> / <code>Checkbox</code></td><td><code>label</code>, <code>variant</code>, <code>active</code>, <code>on_click</code> / <code>checked</code>, <code>on_change</code></td><td>Interactive controls</td></tr>
-              <tr><td><code>Badge</code> / <code>Banner</code> / <code>EmptyState</code></td><td><code>text</code>, <code>tone</code>, <code>title</code>, <code>subtitle</code></td><td>Status pills, alerts, empty states</td></tr>
-            </tbody>
-          </table>
-        `
-      },
-      {
-        id: "agents",
-        group: "AI Agents",
-        title: "AI-Agent Protocol & Auto-Fix",
-        pill: "Built for LLMs",
-        html: `
-          <h1>AI-Agent Compiler Protocol</h1>
-          <p>Aether eliminates LLM cold-start friction through four compiler-native primitives:</p>
-          <ul>
-            <li><strong><code>aether spec</code></strong> — ~1,000-token single-page language reference any agent can load in one command.</li>
-            <li><strong><code>aether outline --json</code></strong> — Token-cheap semantic map of models, RPC paths, views, states, and line ranges.</li>
-            <li><strong><code>aether check --json</code></strong> — Structured errors with exact byte/line spans and deterministic <code>suggested_fixes</code>.</li>
-            <li><strong><code>aether fix --json</code></strong> — Automatically heals missing <code>uses [...]</code> annotations, typos, and JS/Python habits (<code>const</code>, <code>function</code>, <code>async</code>/<code>await</code>, <code>===</code>, <code>null</code>).</li>
-          </ul>
-          <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code># Recommended AI-Agent Verification Loop
-aether check app.ae --json
-aether fix app.ae --json
-aether test app.ae --json
-aether build app.ae --target all --out dist --json</code></pre></div>
-        `
-      },
-      {
-        id: "cli",
-        group: "Reference",
-        title: "CLI & Error Codes",
-        pill: "Reference",
-        html: `
-          <h1>CLI &amp; Error Codes</h1>
-          <table>
-            <thead><tr><th>Command</th><th>Description</th></tr></thead>
-            <tbody>
-              <tr><td><code>aether spec</code></td><td>Print 1-page AI-agent spec</td></tr>
-              <tr><td><code>aether check &lt;file&gt; [--json]</code></td><td>Verify types, effects, and boundaries</td></tr>
-              <tr><td><code>aether fix &lt;file&gt; [--json]</code></td><td>Apply deterministic compiler auto-fixes</td></tr>
-              <tr><td><code>aether fmt &lt;file&gt; [--write|--check]</code></td><td>Canonical 2-space comment-preserving formatter</td></tr>
-              <tr><td><code>aether outline &lt;file&gt; [--json]</code></td><td>Print compact symbol &amp; RPC outline</td></tr>
-              <tr><td><code>aether test &lt;file&gt; [--json]</code></td><td>Execute inline tests with isolated DBs</td></tr>
-              <tr><td><code>aether build &lt;file&gt; --target all</code></td><td>Emit Backend + Web + Mobile targets</td></tr>
-              <tr><td><code>aether dev &lt;file&gt; --port 3123</code></td><td>Live-reloading full-stack dev server (watcher + <code>.env</code> + SSE HMR)</td></tr>
-              <tr><td><code>aether new &lt;name&gt; [--template ...]</code></td><td>Scaffold <code>fullstack</code>, <code>api</code>, or <code>minimal</code> project</td></tr>
-              <tr><td><code>aether lsp</code></td><td>Stdio LSP (diagnostics, hover, definition, completion, outline, format)</td></tr>
-              <tr><td><code>aether mcp</code></td><td>Stdio Model Context Protocol server (8 structured AI-agent tools)</td></tr>
-            </tbody>
-          </table>
-          <h2>Error Codes</h2>
-          <table>
-            <thead><tr><th>Range</th><th>Category</th><th>Details</th></tr></thead>
-            <tbody>
-              <tr><td><code>E0030–E0036</code></td><td><code>ai-habit</code></td><td>Auto-heals <code>const</code>, <code>var</code>, <code>function</code>, <code>async</code>/<code>await</code>, <code>===</code>, <code>null</code>, reserved words</td></tr>
-              <tr><td><code>E0040–E0041</code></td><td><code>module</code></td><td>Circular or missing <code>import "./file.ae"</code></td></tr>
-              <tr><td><code>E0100–E0115</code></td><td><code>semantic/type</code></td><td>Duplicates, gradual type mismatches, fields, mutability, <code>db</code> tables</td></tr>
-              <tr><td><code>E0120–E0124</code></td><td><code>exhaustiveness</code></td><td>Hard-error exhaustive <code>match</code> (expressions &amp; <code>render {}</code>) and enum checks</td></tr>
-              <tr><td><code>E0130–E0136</code></td><td><code>ui/component</code></td><td>UI tags/props, <code>Slot()</code> children, route params, view cycles</td></tr>
-              <tr><td><code>E0201</code></td><td><code>effect</code></td><td>Missing <code>uses [...]</code> capability (with auto-fix patch)</td></tr>
-              <tr><td><code>E0301–E0304</code></td><td><code>boundary</code></td><td>Server/Client isolation &amp; async calls in <code>derived</code>/<code>render</code></td></tr>
-              <tr><td><code>E0401–E0404</code></td><td><code>control-flow</code></td><td>Invalid <code>?</code> propagation and <code>Option?</code> inside <code>Result</code> functions</td></tr>
-            </tbody>
-          </table>
-        `
+## Core Rules
+1. let (immutable) / let mut (mutable) — NEVER const/var. fn — NEVER function/def.
+2. NO async/await — inferred transitively across calls.
+3. Strict equality ==/!= (NEVER ===). Loops: for x in xs {}, while cond {}, break, continue. Ranges: 0..n & 0..=n.
+4. NO null/undefined — Option<T> (some(x)/None) & Result<T,E> (ok(x)/err(e)), exhaustive match (E0120), if let, .unwrap_or(def), ? + .ok_or("msg").
+5. Raw strings: r"...", r#"{"a":1}"#. Maps: { "k": v }, {:} (.get/.has/.set/.remove/.keys/.values).
+6. Effects uses [...]: Server (db.read/write, fs.read/write, env, secrets, auth.user/admin) | Client (ui, storage.local) | Mobile (device.*) | Universal (net, time, rand, log).
+
+## Declarations
+- import "./m.ae" | import "./m.ae" as m | import { A, B as C } from "./m.ae"
+- enum E { Unit, Pay(T) } — use dot (E.Unit), NEVER ::.
+- model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }
+- service S { @get "/api/x/:id" @cache 30 @rate_limit 120 fn ...; @post "/webhooks/h" fn (body: String) ...; @every 60 fn ...; @cron "0 9 * * *" fn ... }
+- view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} render { ... Slot() ... } }
+- route "/path/:id" -> V | test "name" { assert cond }
+
+## CLI & MCP (10 tools)
+aether context <file> [--json] · spec · check --json · fix --json · fmt · outline --json · openapi · doctor --json · test --json · dev --port 3000 · build --target all --out dist [--minify] · new · lsp · mcp`;
+
+      const pages = Array.from(document.querySelectorAll("section.doc-page"));
+      const navBtns = Array.from(document.querySelectorAll(".nav-btn"));
+      const pager = document.getElementById("pager");
+      const sidebar = document.getElementById("sidebar");
+      const backdrop = document.getElementById("backdrop");
+      const toastEl = document.getElementById("toast");
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
       }
-    ];
 
-    const navEl = document.getElementById("nav");
-    const contentEl = document.getElementById("content");
-    const searchEl = document.getElementById("search");
-    let currentId = "overview";
+      // Lightweight zero-dep Aether syntax highlighter
+      const KW = /\b(model|service|view|enum|route|test|import|as|from|extern|fn|let|mut|state|derived|render|on_mount|on_live|uses|requires|ensures|where|if|else|match|for|in|while|break|continue|return|assert|bind|true|false|ok|err|some|None|Ok|Err|Some)\b/g;
+      const TY = /\b(String|Int|Float|Bool|Void|List|Map|Option|Result|Action|Page|Column|Row|Grid|Split|Card|Divider|Slot|Heading|Subheading|Text|Badge|Stat|ProgressBar|Banner|EmptyState|Image|Price|SpecRow|Link|Spinner|Avatar|Table|Splash|Modal|Input|Textarea|Select|Button|Checkbox|Tabs)\b/g;
 
-    function renderNav(filter = "") {
-      const q = filter.trim().toLowerCase();
-      const filtered = PAGES.filter(p => !q || p.title.toLowerCase().includes(q) || p.html.toLowerCase().includes(q));
-      let html = "";
-      let lastGroup = "";
-      for (const p of filtered) {
-        if (p.group !== lastGroup) {
-          html += `<div class="nav-label">${p.group}</div>`;
-          lastGroup = p.group;
+      function escapeHtml(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function highlightAe(raw) {
+        const tokens = [];
+        const stash = (cls, txt) => {
+          const i = tokens.length;
+          tokens.push(`<span class="${cls}">${escapeHtml(txt)}</span>`);
+          return `\u0000T${i}\u0000`;
+        };
+        let s = raw
+          .replace(/\/\/[^\n]*/g, (m) => stash("tok-cm", m))
+          .replace(/r#"(?:[^"]|"(?!#))*"#|r"[^"]*"|"(?:\\.|[^"\\])*"/g, (m) => stash("tok-str", m))
+          .replace(/@[a-z_]+/g, (m) => stash("tok-dec", m));
+        s = escapeHtml(s)
+          .replace(KW, '<span class="tok-kw">$1</span>')
+          .replace(TY, '<span class="tok-ty">$1</span>')
+          .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>')
+          .replace(/\u0000T(\d+)\u0000/g, (_, idx) => tokens[Number(idx)]);
+        return s;
+      }
+
+      document.querySelectorAll("pre code.lang-ae").forEach((el) => {
+        el.innerHTML = highlightAe(el.textContent || "");
+      });
+
+      // Code copy buttons
+      document.querySelectorAll(".code-wrap .copy-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const code = btn.closest(".code-wrap").querySelector("pre code").textContent;
+          navigator.clipboard.writeText(code).then(() => {
+            btn.textContent = "Copied!";
+            setTimeout(() => (btn.textContent = "Copy"), 1500);
+          });
+        });
+      });
+
+      document.getElementById("copySpecBtn").addEventListener("click", () => {
+        navigator.clipboard.writeText(AI_SPEC).then(() => showToast("✓ Copied v0.9 AI Spec to clipboard!"));
+      });
+
+      function closeMobileMenu() {
+        sidebar.classList.remove("open");
+        backdrop.classList.remove("open");
+      }
+      document.getElementById("menuToggle").addEventListener("click", () => {
+        sidebar.classList.toggle("open");
+        backdrop.classList.toggle("open");
+      });
+      backdrop.addEventListener("click", closeMobileMenu);
+
+      function activate(id, pushHash) {
+        const idx = Math.max(0, pages.findIndex((p) => p.id === id));
+        const target = pages[idx];
+        pages.forEach((p, i) => p.classList.toggle("active", i === idx));
+        navBtns.forEach((b) => b.classList.toggle("active", b.dataset.sec === target.id));
+        if (pushHash && location.hash !== "#" + target.id) {
+          history.pushState(null, "", "#" + target.id);
         }
-        html += `<button class="nav-btn ${p.id === currentId ? "active" : ""}" data-id="${p.id}">${p.title}</button>`;
+        window.scrollTo({ top: 0, behavior: "instant" });
+        closeMobileMenu();
+
+        // Update prev/next pager
+        const prev = pages[idx - 1];
+        const next = pages[idx + 1];
+        pager.innerHTML = "";
+        if (prev) {
+          const b = document.createElement("button");
+          b.className = "pager-btn";
+          b.textContent = "← " + prev.dataset.title;
+          b.onclick = () => activate(prev.id, true);
+          pager.appendChild(b);
+        } else {
+          pager.appendChild(document.createElement("span"));
+        }
+        if (next) {
+          const b = document.createElement("button");
+          b.className = "pager-btn";
+          b.textContent = next.dataset.title + " →";
+          b.onclick = () => activate(next.id, true);
+          pager.appendChild(b);
+        }
       }
-      navEl.innerHTML = html || `<div class="nav-label">No matching docs</div>`;
-      navEl.querySelectorAll(".nav-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-          currentId = btn.dataset.id;
-          renderPage();
-          renderNav(searchEl.value);
+
+      navBtns.forEach((btn) => btn.addEventListener("click", () => activate(btn.dataset.sec, true)));
+      window.addEventListener("hashchange", () => activate((location.hash || "#overview").slice(1), false));
+      activate((location.hash || "#overview").slice(1), false);
+
+      // Instant Search Index & Modal (Cmd+K / Ctrl+K / '/')
+      const searchIndex = [];
+      pages.forEach((sec) => {
+        const secTitle = sec.dataset.title;
+        sec.querySelectorAll("h1, h2, h3, .card-title, tr").forEach((el) => {
+          const text = el.textContent.replace(/\s+/g, " ").trim();
+          if (text.length < 4) return;
+          searchIndex.push({
+            secId: sec.id,
+            secTitle,
+            heading: el.tagName === "TR" ? (el.querySelector("td,th")?.textContent.trim() || secTitle) : text.slice(0, 72),
+            body: text,
+            lower: (secTitle + " " + text).toLowerCase(),
+          });
         });
       });
-    }
 
-    function renderPage() {
-      const page = PAGES.find(p => p.id === currentId) || PAGES[0];
-      contentEl.innerHTML = `<span class="pill">${page.pill}</span>${page.html}`;
-      contentEl.querySelectorAll(".copy-btn").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const code = btn.nextElementSibling.innerText;
-          navigator.clipboard?.writeText(code);
-          btn.textContent = "Copied!";
-          setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+      const modal = document.getElementById("searchModal");
+      const input = document.getElementById("searchInput");
+      const resultsEl = document.getElementById("searchResults");
+      let activeRes = 0;
+      let currentHits = [];
+
+      function renderSearch(q) {
+        const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        currentHits = terms.length === 0
+          ? pages.map((p) => ({ secId: p.id, secTitle: "Section", heading: p.dataset.title, body: p.querySelector(".lead")?.textContent.trim() || "" }))
+          : searchIndex.filter((it) => terms.every((t) => it.lower.includes(t))).slice(0, 14);
+        activeRes = 0;
+        if (!currentHits.length) {
+          resultsEl.innerHTML = `<div style="padding:18px;text-align:center;color:var(--muted);font-size:13.5px;">No results for "${escapeHtml(q)}"</div>`;
+          return;
+        }
+        resultsEl.innerHTML = currentHits.map((h, i) => `
+          <button class="res-item ${i === 0 ? "sel" : ""}" data-idx="${i}">
+            <div class="res-title"><span>${escapeHtml(h.heading)}</span><span class="badge">${escapeHtml(h.secTitle)}</span></div>
+            <div class="res-snip">${escapeHtml(h.body.slice(0, 140))}</div>
+          </button>`).join("");
+        resultsEl.querySelectorAll(".res-item").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const hit = currentHits[Number(btn.dataset.idx)];
+            closeSearch();
+            activate(hit.secId, true);
+          });
         });
-      });
-    }
+      }
 
-    searchEl.addEventListener("input", () => renderNav(searchEl.value));
-    renderNav();
-    renderPage();
+      function openSearch() {
+        modal.classList.add("open");
+        input.value = "";
+        renderSearch("");
+        setTimeout(() => input.focus(), 10);
+      }
+      function closeSearch() { modal.classList.remove("open"); }
+
+      document.getElementById("openSearch").addEventListener("click", openSearch);
+      document.getElementById("mobileSearch").addEventListener("click", openSearch);
+      modal.addEventListener("click", (e) => { if (e.target === modal) closeSearch(); });
+      input.addEventListener("input", () => renderSearch(input.value));
+      input.addEventListener("keydown", (e) => {
+        if (!currentHits.length) return;
+        if (e.key === "ArrowDown") { e.preventDefault(); activeRes = (activeRes + 1) % currentHits.length; }
+        else if (e.key === "ArrowUp") { e.preventDefault(); activeRes = (activeRes - 1 + currentHits.length) % currentHits.length; }
+        else if (e.key === "Enter") {
+          e.preventDefault();
+          const hit = currentHits[activeRes];
+          closeSearch();
+          activate(hit.secId, true);
+          return;
+        } else return;
+        resultsEl.querySelectorAll(".res-item").forEach((el, i) => el.classList.toggle("sel", i === activeRes));
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          modal.classList.contains("open") ? closeSearch() : openSearch();
+        } else if (e.key === "/" && !modal.classList.contains("open") && document.activeElement.tagName !== "INPUT") {
+          e.preventDefault();
+          openSearch();
+        } else if (e.key === "Escape" && modal.classList.contains("open")) {
+          closeSearch();
+        }
+      });
+    })();
   </script>
 </body>
 </html>

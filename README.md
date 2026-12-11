@@ -2,13 +2,14 @@
 
 # ✦ Aether Documentation
 
-**Official guides, language specification, AI-Agent Protocol reference, and interactive documentation site for Aether (`.ae`).**
+**Official guides, language specification, AI-Agent Protocol reference, `llms.txt`, and interactive documentation portal for Aether (`.ae`).**
 
-[![Docs Version](https://img.shields.io/badge/docs-v0.8-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Docs Version](https://img.shields.io/badge/docs-v0.9-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
 [![Compiler](https://img.shields.io/badge/compiler-bujosa%2Faether-f97316?style=flat-square)](https://github.com/bujosa/aether)
 [![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-10b981?style=flat-square)](https://github.com/bujosa/aether-todo)
+[![AI Ready](https://img.shields.io/badge/AI%20Agents-llms.txt%20%2B%2010%20MCP%20Tools-0ea5e9?style=flat-square)](llms.txt)
 
-[Compiler Repo](https://github.com/bujosa/aether) · [Todo App Showcase](https://github.com/bujosa/aether-todo)
+[Interactive Portal (`index.html`)](index.html) · [AI Spec (`llms.txt`)](llms.txt) · [Compiler Repo](https://github.com/bujosa/aether) · [Todo App Showcase](https://github.com/bujosa/aether-todo)
 
 </div>
 
@@ -18,25 +19,27 @@
 
 | # | Guide | Summary |
 |---|---|---|
-| 01 | [Getting Started](guides/01-getting-started.md) | Build the compiler and launch your first full-stack `.ae` app in 2 minutes |
-| 02 | [Language Guide](guides/02-language-guide.md) | `model`, `service`, `view`, `route`, `fn`, `test`, `Option`/`Result`, `match`, contracts |
-| 03 | [Effects & Boundaries](guides/03-effects-and-boundaries.md) | Explicit capabilities (`uses [...]`) and static Server/Web/Mobile enforcement |
-| 04 | [UI Component Catalog](guides/04-ui-components.md) | Declarative components compiling to both Web DOM and React Native / Expo |
-| 05 | [AI-Agent Protocol](guides/05-ai-agent-protocol.md) | `aether spec`, `--json` diagnostics, `aether fix`, anti-habit healing, `outline` |
-| 06 | [CLI Reference](guides/06-cli-reference.md) | Complete CLI commands, flags, exit codes, and JSON payloads |
-| 07 | [Roadmap](guides/07-roadmap.md) | Evolution from v0.3 to v1.0 (Live Queries, SQLite, Modules, MCP, WASM) |
+| ⚡ | [`llms.txt`](llms.txt) | Machine-optimized AI-agent index + canonical `v0.9` language spec for instant LLM ingestion |
+| 01 | [Getting Started](guides/01-getting-started.md) | Build the zero-dep Rust compiler, scaffold with `aether new`, run `aether dev`, and ship `--minify` bundles |
+| 02 | [Language Guide](guides/02-language-guide.md) | `import`, `enum`, `model` (`@ref`/`@index`/`@unique`), `service` (REST/Webhooks/Cron/`@cache`/`@rate_limit`), `view`, `route`, `test`, `Option`/`Result`, `match`, `while`, raw strings, maps & stdlib |
+| 03 | [Effects & Boundaries](guides/03-effects-and-boundaries.md) | Explicit capabilities (`uses [...]`), static Server/Web/Mobile enforcement, auth, `http`, `fs`, `env`, `net` & `extern fn` |
+| 04 | [UI Component Catalog](guides/04-ui-components.md) | All 31 declarative UI primitives, layout tokens, stateful components + `Slot()`, `on_live` SSE & Mobile Expo parity |
+| 05 | [AI-Agent Protocol](guides/05-ai-agent-protocol.md) | `aether context`, `aether spec`, 10 native MCP tools, `--json` diagnostics, deterministic `aether fix` & anti-habit healing |
+| 06 | [CLI Reference](guides/06-cli-reference.md) | All 14 CLI commands, `--minify` & runtime optimization benchmarks, exit codes, and error catalog (`E0021`–`E0406`) |
+| 07 | [Roadmap](guides/07-roadmap.md) | Delivered milestones (`v0.3` → `v0.9`) and path to `v1.0` |
 | 08 | [v0.3 Release Notes](guides/08-v03-release-notes.md) | Gradual type checker, `enum` + exhaustive `match`, composable views, real `?` + `.ok_or()` |
 | 09 | [v0.4 Release Notes](guides/09-v04-release-notes.md) | Multi-file `import`, `match`/`if let` in `render`, stateful components + `Slot()`, multi-route router, SQLite WAL, HMAC-SHA256 Auth |
 | 10 | [v0.5 Release Notes](guides/10-v05-release-notes.md) | Relational SQLite + `db.where` + ACID `db.transaction`, `env`/`net`/`json`/`extern`, `aether lsp` + VS Code, live HMR `aether dev`, `aether new`, `Link`/`Textarea`/`Spinner`, module aliases |
-| 11 | [v0.6 Release Notes](guides/11-v06-release-notes.md) | Real-time `on_live` SSE reactivity, `@index`/`@unique` & rich SQLite queries (`_gt`/`_contains`/`_in`/`order_by`/`limit`/`offset`), native `aether mcp` server, `aether fmt`, and LSP completion/outline/formatting |
-| 12 | [v0.7 Release Notes](guides/12-v07-release-notes.md) | Declarative HTTP/REST & Webhook routes (`@get`/`@post`/`@put`/`@patch`/`@delete`), background `@every`/`@cron` jobs, first-class Mobile parity (`device.*`, Toast, AsyncStorage, Expo scaffold), `Tabs`/`Avatar`/`Table`, raw strings, map literals, `while`, scrypt passwords & sandboxed `fs` |
-| 13 | [v0.8 Release Notes](guides/13-v08-release-notes.md) | Auto OpenAPI 3.1.0 (`/_aether/openapi.json` & `aether openapi` & MCP `aether_openapi`), interactive `/_aether/docs` Explorer, `@rate_limit`, DB-invalidated `@cache`, `@ref` Foreign Keys (`restrict`/`cascade`/`set_null`), `db.exists`/`patch`/`delete_where`, universal `log`/`rand`/`time`, `..=`, HMAC webhook crypto, `http.header` & `aether doctor` |
+| 11 | [v0.6 Release Notes](guides/11-v06-release-notes.md) | Real-time `on_live` SSE reactivity, `@index`/`@unique` & rich SQLite queries, native `aether mcp` server, `aether fmt`, and LSP completion/outline/formatting |
+| 12 | [v0.7 Release Notes](guides/12-v07-release-notes.md) | Declarative HTTP/REST & Webhooks (`@get`–`@delete`), `@every`/`@cron` jobs, Mobile parity (`device.*`, Toast, AsyncStorage, Expo), `Tabs`/`Avatar`/`Table`, raw strings, maps, `while`, scrypt & `fs` |
+| 13 | [v0.8 Release Notes](guides/13-v08-release-notes.md) | Auto OpenAPI 3.1.0 (`/_aether/openapi.json` & `/_aether/docs`), `@rate_limit`, DB-invalidated `@cache`, `@ref` Foreign Keys, `db.exists`/`patch`/`delete_where`, universal `log`/`rand`/`time`, `..=`, webhook HMAC & `aether doctor` |
+| 14 | [v0.9 Release Notes](guides/14-v09-release-notes.md) | AI-Agent Context Engine (`aether context` + 10th MCP tool `aether_context`), `llms.txt`, and `v0.8.1` Ultra-Optimization Engine (routed-view dedup, tree-shaking, `--minify`, automatic Gzip + ETag `304`, **-88.3% wire Web JS**) |
 
 ---
 
 ## Interactive Documentation Website
 
-This repository also includes a zero-dependency interactive docs site in [`index.html`](index.html) (ready for **GitHub Pages**, **Vercel**, or **Cloudflare Pages**).
+This repository includes a zero-dependency interactive docs portal in [`index.html`](index.html) with instant `⌘K`/`/` search, syntax highlighting, 1-click **Copy AI Spec**, URL hash routing, and zero external scripts or fonts (ready for **GitHub Pages**, **Vercel**, or **Cloudflare Pages**).
 
 To preview locally:
 
