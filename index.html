@@ -212,7 +212,7 @@
     <div class="brand">
       <div class="brand-icon">✦</div>
       <span>Aether Docs</span>
-      <span class="version">v0.2</span>
+      <span class="version">v0.4</span>
     </div>
     <input id="search" class="search" type="search" placeholder="Search docs..." />
     <nav id="nav"></nav>
@@ -229,15 +229,15 @@
         id: "overview",
         group: "Introduction",
         title: "Overview & Quick Start",
-        pill: "Aether v0.2 · Full-Stack AI-First Language",
+        pill: "Aether v0.4 · Full-Stack AI-First Language",
         html: `
           <h1>Aether Programming Language</h1>
-          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles a single clean source file into a <strong>Backend HTTP + RPC server</strong> (Node/Bun), a <strong>Reactive Web App</strong> (DOM + CSS), and a <strong>Mobile App</strong> (React Native / Expo).</p>
+          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles modular <code>.ae</code> files into a <strong>Backend HTTP + RPC + SQLite + HMAC Auth server</strong> (Node/Bun), a <strong>Reactive Web App</strong> (DOM + SPA Router + CSS), and a <strong>Mobile App</strong> (React Native / Expo).</p>
           <div class="grid">
-            <div class="card"><h3>Zero Function Coloring</h3><p>Call backend RPC services directly without writing <code>async</code>, <code>await</code>, or <code>fetch</code>.</p></div>
-            <div class="card"><h3>Explicit Effects</h3><p><code>uses [db.write, net]</code> enforces server/client security statically at compile time.</p></div>
-            <div class="card"><h3>AI-Agent Protocol</h3><p><code>aether spec</code>, <code>check --json</code>, <code>outline --json</code>, and deterministic <code>aether fix</code>.</p></div>
-            <div class="card"><h3>Millisecond Loops</h3><p>Pure Rust compiler checks in ~1ms, runs inline tests in ~1ms, builds 3 targets in ~2ms.</p></div>
+            <div class="card"><h3>Multi-File Modules</h3><p>Split real apps cleanly with <code>import "./models.ae"</code>, cycle checks (<code>E0040</code>), and exact per-file diagnostics.</p></div>
+            <div class="card"><h3>SQLite WAL + HMAC Auth</h3><p>Zero-dependency <code>bun:sqlite</code>/<code>node:sqlite</code> storage and real Bearer token roles via <code>uses [secrets]</code> and <code>uses [auth.admin]</code>.</p></div>
+            <div class="card"><h3>Stateful Views, Slot &amp; Router</h3><p>Local component state, <code>Slot()</code> children, <code>match</code>/<code>if let</code> in <code>render {}</code>, and dynamic <code>route "/product/:id"</code>.</p></div>
+            <div class="card"><h3>AI-Agent Protocol</h3><p><code>aether spec</code>, multi-file <code>check --json</code>, <code>outline --json</code>, and deterministic <code>aether fix</code>.</p></div>
           </div>
           <h2>Quick Start</h2>
           <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>git clone git@github.com:bujosa/aether.git
@@ -245,9 +245,9 @@ cd aether
 cargo build --release
 
 ./target/release/aether spec
-./target/release/aether check apps/todo.ae --json
-./target/release/aether test apps/todo.ae --json
-./target/release/aether dev apps/todo.ae --port 3123</code></pre></div>
+./target/release/aether check apps/shop.ae --json
+./target/release/aether test apps/shop.ae --json
+./target/release/aether dev apps/shop.ae --port 3124</code></pre></div>
         `
       },
       {
@@ -310,9 +310,10 @@ cargo build --release
           <table>
             <thead><tr><th>Component</th><th>Props</th><th>Description</th></tr></thead>
             <tbody>
-              <tr><td><code>Page</code></td><td><code>title</code></td><td>Responsive page container</td></tr>
-              <tr><td><code>Column</code> / <code>Row</code></td><td><code>gap</code>, <code>padding</code>, <code>align</code>, <code>justify</code></td><td>Flexbox layout containers</td></tr>
-              <tr><td><code>Card</code></td><td><code>padding</code>, <code>variant</code> (<code>default|elevated|item</code>)</td><td>Glassmorphic elevated surface</td></tr>
+              <tr><td><code>Page</code> / <code>Grid</code> / <code>Split</code></td><td><code>title</code>, <code>theme</code>, <code>columns</code>, <code>gap</code></td><td>Responsive page, grid, and two-pane layouts</td></tr>
+              <tr><td><code>Column</code> / <code>Row</code> / <code>Slot</code></td><td><code>gap</code>, <code>padding</code>, <code>align</code>, <code>justify</code></td><td>Flexbox layouts and component children slots</td></tr>
+              <tr><td><code>Card</code> / <code>Splash</code> / <code>Modal</code></td><td><code>padding</code>, <code>variant</code>, <code>open</code>, <code>visible</code>, <code>on_close</code></td><td>Surfaces, splash screen, and accessible modal dialog</td></tr>
+              <tr><td><code>Image</code> / <code>Price</code> / <code>SpecRow</code></td><td><code>src</code>, <code>cents</code>, <code>label</code>, <code>value</code>, <code>on_click</code></td><td>Media, formatted prices, and spec rows</td></tr>
               <tr><td><code>Stat</code></td><td><code>label</code>, <code>value</code>, <code>tone</code></td><td>KPI tile with colored status dot</td></tr>
               <tr><td><code>ProgressBar</code></td><td><code>value</code>, <code>max</code>, <code>label</code></td><td>Animated gradient progress bar</td></tr>
               <tr><td><code>Input</code> / <code>Select</code></td><td><code>value: bind x</code>, <code>placeholder</code>, <code>on_submit</code>, <code>options</code></td><td>Two-way reactive form controls</td></tr>
@@ -366,11 +367,14 @@ aether build app.ae --target all --out dist --json</code></pre></div>
           <table>
             <thead><tr><th>Range</th><th>Category</th><th>Details</th></tr></thead>
             <tbody>
-              <tr><td><code>E0030–E0034</code></td><td><code>ai-habit</code></td><td>Auto-heals <code>const</code>, <code>var</code>, <code>function</code>, <code>async</code>/<code>await</code>, <code>===</code>, <code>null</code></td></tr>
-              <tr><td><code>E0100–E0108</code></td><td><code>semantic</code></td><td>Duplicates, unknown types/idents/routes, invalid <code>bind</code>, model constructors</td></tr>
+              <tr><td><code>E0030–E0036</code></td><td><code>ai-habit</code></td><td>Auto-heals <code>const</code>, <code>var</code>, <code>function</code>, <code>async</code>/<code>await</code>, <code>===</code>, <code>null</code>, reserved words</td></tr>
+              <tr><td><code>E0040–E0041</code></td><td><code>module</code></td><td>Circular or missing <code>import "./file.ae"</code></td></tr>
+              <tr><td><code>E0100–E0115</code></td><td><code>semantic/type</code></td><td>Duplicates, gradual type mismatches, fields, mutability, <code>db</code> tables</td></tr>
+              <tr><td><code>E0120–E0124</code></td><td><code>exhaustiveness</code></td><td>Hard-error exhaustive <code>match</code> (expressions &amp; <code>render {}</code>) and enum checks</td></tr>
+              <tr><td><code>E0130–E0136</code></td><td><code>ui/component</code></td><td>UI tags/props, <code>Slot()</code> children, route params, view cycles</td></tr>
               <tr><td><code>E0201</code></td><td><code>effect</code></td><td>Missing <code>uses [...]</code> capability (with auto-fix patch)</td></tr>
-              <tr><td><code>E0301–E0302</code></td><td><code>boundary</code></td><td>Server/Client isolation violation</td></tr>
-              <tr><td><code>W0101</code></td><td><code>exhaustiveness</code></td><td>Non-exhaustive <code>match</code> on <code>Result</code>/<code>Option</code></td></tr>
+              <tr><td><code>E0301–E0304</code></td><td><code>boundary</code></td><td>Server/Client isolation &amp; async calls in <code>derived</code>/<code>render</code></td></tr>
+              <tr><td><code>E0401–E0404</code></td><td><code>control-flow</code></td><td>Invalid <code>?</code> propagation and <code>Option?</code> inside <code>Result</code> functions</td></tr>
             </tbody>
           </table>
         `
