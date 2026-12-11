@@ -79,7 +79,7 @@ view DocsPortal() uses [ui] {
   fn copy_ai_spec() uses [ui] {
     ui.copy(ai_spec_v09())
     spec_copies += 1
-    ui.toast("Copied v0.9.1 AI Spec to clipboard!")
+    ui.toast("Copied v0.10.0 AI Spec to clipboard!")
     ui.celebrate()
   }
 
@@ -92,7 +92,7 @@ view DocsPortal() uses [ui] {
   }
 
   render {
-    Page(title: "Aether (.ae) v0.9.1 — Official Docs (Built in Aether)", theme: "docs") {
+    Page(title: "Aether (.ae) v0.10.0 — Official Docs (Built in Aether)", theme: "docs") {
       Split(gap: 28) {
         // Sticky Left Navigation Sidebar
         Card(variant: "sidebar", padding: 18) {
@@ -102,7 +102,7 @@ view DocsPortal() uses [ui] {
                 Avatar(name: "AE", size: "sm", tone: "accent")
                 Column(gap: 0) {
                   Text("Aether Docs")
-                  Subheading("v0.9.1")
+                  Subheading("v0.10.0")
                 }
               }
               Badge("Built in .ae", tone: "success")
@@ -135,7 +135,7 @@ view DocsPortal() uses [ui] {
 
             Column(gap: 8) {
               Button(
-                label: "⚡ Copy AI Spec (v0.9.1)",
+                label: "⚡ Copy AI Spec (v0.10.0)",
                 variant: "primary",
                 on_click: copy_ai_spec
               )
@@ -199,8 +199,8 @@ view DocsPortal() uses [ui] {
             Grid(columns: 4, gap: 12) {
               Stat(label: "Web JS Wire", value: "-88.2%", tone: "success")
               Stat(label: "Check / Context", value: "~1 ms", tone: "accent")
-              Stat(label: "Native MCP Tools", value: "10 Tools", tone: "accent")
-              Stat(label: "Bun + Node 24 Tests", value: "91 / 91", tone: "success")
+              Stat(label: "Native MCP Tools", value: "12 Tools", tone: "accent")
+              Stat(label: "Bun + Node 24 Tests", value: "94 / 94", tone: "success")
             }
             BenchmarkPanel()
           }
@@ -241,7 +241,7 @@ view DocsPortal() uses [ui] {
           if active_slug == "agents" {
             Card(padding: 18, radius: "lg") {
               Column(gap: 14) {
-                Subheading("10 NATIVE ZERO-DEP MCP TOOLS (`aether mcp`)")
+                Subheading("12 NATIVE ZERO-DEP MCP TOOLS (`aether mcp`)")
                 Table(
                   columns: ["MCP Tool", "Added", "Capability"],
                   rows: all_mcp_tools().map((t) => [t.name, t.version, t.summary])
@@ -253,7 +253,7 @@ view DocsPortal() uses [ui] {
           if active_slug == "cli" {
             Card(padding: 18, radius: "lg") {
               Column(gap: 14) {
-                Subheading("ALL 14 CLI COMMANDS (2.0 MB STRIPPED RUST BINARY)")
+                Subheading("ALL 18 CLI COMMANDS (2.0 MB STRIPPED RUST BINARY)")
                 Table(
                   columns: ["Command", "Speed", "Description"],
                   rows: all_cli_commands().map((c) => [c.cmd, c.speed, c.summary])
@@ -306,7 +306,7 @@ view DocsPortal() uses [ui] {
                 on_click: go_prev
               )
             } else {
-              Subheading("Aether (.ae) v0.9.1 · Compiled with 0 external dependencies")
+              Subheading("Aether (.ae) v0.10.0 · Compiled with 0 external dependencies")
             }
             if cur_idx + 1 < sections.len() {
               Button(

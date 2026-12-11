@@ -47,13 +47,13 @@ service DocsApi {
   }
 }
 
-test "all 9 documentation sections exist with syntax snippets" {
+test "all 10 documentation sections exist with syntax snippets" {
   let secs = all_sections()
-  assert secs.len() == 9
+  assert secs.len() == 10
   assert secs.all((s) => !s.snippet_code.is_empty() && !s.highlights.is_empty())
 }
 
-test "instant search finds OpenAPI, @ref, CodeBlock and MCP sections" {
+test "instant search finds OpenAPI, @ref, CodeBlock, MCP and Packages sections" {
   let oa = search_sections("openapi")
   assert oa.len() >= 1
   let fk = search_sections("@ref")
@@ -62,12 +62,14 @@ test "instant search finds OpenAPI, @ref, CodeBlock and MCP sections" {
   assert cb.any((s) => s.slug == "ui")
   let mcp = search_sections("aether_context")
   assert mcp.any((s) => s.slug == "agents")
+  let pkg = search_sections("E0309")
+  assert pkg.any((s) => s.slug == "packages")
 }
 
 test "error code filter matches E0301 and E0120 accurately" {
   let e301 = filter_errors("E0301")
   assert e301.len() == 1
-  assert e301[0].category == "Realm & Async Boundaries"
+  assert e301[0].category == "Realm, Async & Pkg Sandbox"
   let e120 = filter_errors("E0120")
   assert e120.len() == 1
 }
@@ -78,9 +80,10 @@ test "REST DocsApi endpoints return sections, spec and 404 on unknown slug" {
   assert DocsApi.get_section("does-not-exist").is_err()
   match DocsApi.spec() {
     Ok(text) => {
-      assert text.contains("v0.9.1")
+      assert text.contains("v0.10.0")
       assert text.contains("CodeBlock")
-      assert text.contains("aether context")
+      assert text.contains("context [--json]")
+      assert text.contains("E0309")
     }
     Err(_) => { assert false }
   }

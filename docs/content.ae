@@ -3,7 +3,7 @@
 import "./models.ae"
 
 fn ai_spec_v09() -> String {
-  r##"# Aether (.ae) v0.9.1 — AI-Agent Quick Reference
+  r##"# Aether (.ae) v0.10.0 — AI-Agent Quick Reference
 
 Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + Router), and Mobile (React Native / Expo).
 
@@ -18,7 +18,7 @@ Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI
    - Client-only: `ui`, `storage.local` | Mobile-only: `device.*` | Universal: `net`, `time`, `rand`, `log`
 
 ## Declarations
-- `import "./m.ae"` | `import "./m.ae" as m` | `import { A, B as C } from "./m.ae"`
+- `import "./m.ae"` | `import "pkg"` | `import "pkg/sub"` | `import "pkg" as p` | `import { A, B as C } from "pkg"` (`E0046` / `E0309` capability sandbox)
 - `enum E { Unit, Pay(T) }` — dot notation (`E.Unit`, `E.values()`), NEVER `::`.
 - `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }`
 - `service S { @get "/api/x/:id" @cache 30 @rate_limit 120 fn ...; @post "/webhooks/h" fn (body: String) ...; @every 60 fn ...; @cron "0 9 * * *" fn ... }`
@@ -31,8 +31,8 @@ Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI
 - Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`
 - Helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.set_token/get_token/clear_token`, `storage.*`, `device.*`
 
-## CLI (14) & MCP (10 Tools)
-`aether context <file> [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor --json` · `test --json` · `dev --port 3000` · `build --target all --out dist [--minify]` · `new` · `lsp` · `mcp`"##
+## CLI (18) & MCP (12 Tools)
+`aether new [--template fullstack|api|minimal|package]` · `add <pkg> --path|--git` · `install` · `pkg audit|pack` · `migrate [--out]` · `context [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor --json` · `test --json` · `dev --port 3000` · `build --target all --out dist [--minify]` · `lsp` · `mcp`"##
 }
 
 fn all_sections() -> List<DocSection> {
@@ -42,7 +42,7 @@ fn all_sections() -> List<DocSection> {
       slug: "overview",
       num: "01",
       title: "Overview & Benchmarks",
-      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v0.9.1 · DOGFOODED IN .AE",
+      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v0.10.0 · DOGFOODED IN .AE",
       lead: "Aether (.ae) compiles one canonical, strongly-checked language into Backend (REST/Webhooks, OpenAPI 3.1, SQLite FKs, @cache, @rate_limit, Gzip/ETag, Cron, Live SSE), Reactive Web DOM, and React Native / Expo — with 0 Rust crates and 0 npm packages. This entire docs portal is itself written in Aether!",
       snippet_title: "app.ae · Full-stack Backend + SQLite + OpenAPI + Cache + Web + Mobile in 32 lines",
       snippet_lang: "ae",
@@ -341,7 +341,7 @@ aether build apps/shop.ae --target all --out dist --minify
       id: "sec-cli",
       slug: "cli",
       num: "08",
-      title: "CLI (14), Minify & Errors",
+      title: "CLI (18), Minify & Errors",
       eyebrow: "08 · TOOLING & DIAGNOSTICS",
       lead: "14 zero-dependency commands in one 2.0 MB stripped Rust binary — from instant scaffolding (`aether new`) and SSE hot-reload (`aether dev`) to tree-shaken minified production builds (`--minify`) and structured error codes (`E0001`-`E0406`).",
       snippet_title: "terminal · End-to-end Aether workflow from scaffold to minified production",
@@ -366,7 +366,7 @@ PORT=3000 AETHER_LOG=json bun dist/server/server.mjs"#,
       id: "sec-releases",
       slug: "releases",
       num: "09",
-      title: "Release History (v0.3-v0.9)",
+      title: "Release History (v0.3-v0.10)",
       eyebrow: "09 · CHANGELOG & ROADMAP",
       lead: "Every Aether milestone ships with zero external Rust crates, zero npm packages in Backend/Web outputs, and cross-runtime CI verification on both Bun and Node 24.",
       snippet_title: "roadmap.ae · What shipped through v0.9.1 & what comes next in v1.0",
@@ -392,6 +392,47 @@ PORT=3000 AETHER_LOG=json bun dist/server/server.mjs"#,
         "Zero compiler warnings; 2.0 MB stripped LTO release binary",
         "Three real showcase apps: Storefront (apps/shop.ae), Todo (aether-todo), and this Docs Portal (docs.ae)",
         "Path to v1.0: typed @ref preloads, optimistic UI + WebSockets, and Edge/WASM target"
+      ]
+    ),
+    DocSection(
+      id: "sec-packages",
+      slug: "packages",
+      num: "10",
+      title: "Packages, Sandbox & Migrations",
+      eyebrow: "10 · v0.10 CAPABILITY-SANDBOXED PACKAGES",
+      lead: "Share and install reusable .ae packages safely without npm's supply-chain chaos: zero postinstall scripts, deterministic SHA-256 aether.lock, bare/subpath/selective/alias imports, compile-time capability sandboxing (E0309), plus db.children/db.parent and SQLite DDL migrations (aether migrate).",
+      snippet_title: "packages.ae · Reusable packages, E0309 capability sandbox, db.children & aether migrate",
+      snippet_lang: "ae",
+      snippet_code: r#"// 1. Author a capability-sandboxed package:
+//    aether new my-kit --template package  (aether.json -> "permissions": ["ui"])
+// 2. Install & lock in any app:
+//    aether add aether-kit --path ./packages/aether-kit
+//    aether add stripe-kit --git https://github.com/user/stripe-kit.git --tag v1.0.0
+//    aether pkg audit --json    (verifies declared permissions vs actual effects!)
+
+import { slugify, format_usd, MetricPill } from "aether-kit"
+
+service StoreRel {
+  fn product_reviews(product_id: String) -> List<Review> uses [db.read] {
+    db.children("Review", "product_id", product_id)
+  }
+
+  fn review_product(review_id: String) -> Option<Product> uses [db.read] {
+    match db.find("Review", review_id) {
+      Some(r) => db.parent("Product", r.product_id)
+      None => None
+    }
+  }
+}
+
+// 3. Emit deterministic SQLite DDL migration (topologically ordered + sha256 fingerprint):
+//    aether migrate app.ae --out migrations/"#,
+      callout: "Supply-chain immunity: a pure package (`\"permissions\": []`) is mathematically prevented by the compiler (`E0309`) from ever touching `secrets`, `env`, `net`, `db.*`, or `fs.*`. Consumers can even narrow a dependency's permissions further in `aether.json`.",
+      highlights: [
+        "aether new <name> --template package + aether add <pkg> --path|--git + aether install + aether.lock (SHA-256)",
+        "Compile-time E0309 enforces package permissions & consumer caps; zero postinstall shell execution",
+        "aether pkg audit [--json] & aether pkg pack (.tar.gz + sha256) + MCP aether_pkg_audit",
+        "Typed db.children / db.parent + deterministic aether migrate [--out migrations/] + MCP aether_migrate"
       ]
     )
   ]
@@ -438,6 +479,47 @@ fn all_benchmarks() -> List<BenchmarkItem> {
       after_label: "128.4 KB (-10.5%)",
       wire_label: "Zero-npm ESM",
       savings_pct: 11
+    ),
+    DocSection(
+      id: "sec-packages",
+      slug: "packages",
+      num: "10",
+      title: "Packages, Sandbox & Migrations",
+      eyebrow: "10 · v0.10 CAPABILITY-SANDBOXED PACKAGES",
+      lead: "Share and install reusable .ae packages safely without npm's supply-chain chaos: zero postinstall scripts, deterministic SHA-256 aether.lock, bare/subpath/selective/alias imports, compile-time capability sandboxing (E0309), plus db.children/db.parent and SQLite DDL migrations (aether migrate).",
+      snippet_title: "packages.ae · Reusable packages, E0309 capability sandbox, db.children & aether migrate",
+      snippet_lang: "ae",
+      snippet_code: r#"// 1. Author a capability-sandboxed package:
+//    aether new my-kit --template package  (aether.json -> "permissions": ["ui"])
+// 2. Install & lock in any app:
+//    aether add aether-kit --path ./packages/aether-kit
+//    aether add stripe-kit --git https://github.com/user/stripe-kit.git --tag v1.0.0
+//    aether pkg audit --json    (verifies declared permissions vs actual effects!)
+
+import { slugify, format_usd, MetricPill } from "aether-kit"
+
+service StoreRel {
+  fn product_reviews(product_id: String) -> List<Review> uses [db.read] {
+    db.children("Review", "product_id", product_id)
+  }
+
+  fn review_product(review_id: String) -> Option<Product> uses [db.read] {
+    match db.find("Review", review_id) {
+      Some(r) => db.parent("Product", r.product_id)
+      None => None
+    }
+  }
+}
+
+// 3. Emit deterministic SQLite DDL migration (topologically ordered + sha256 fingerprint):
+//    aether migrate app.ae --out migrations/"#,
+      callout: "Supply-chain immunity: a pure package (`\"permissions\": []`) is mathematically prevented by the compiler (`E0309`) from ever touching `secrets`, `env`, `net`, `db.*`, or `fs.*`. Consumers can even narrow a dependency's permissions further in `aether.json`.",
+      highlights: [
+        "aether new <name> --template package + aether add <pkg> --path|--git + aether install + aether.lock (SHA-256)",
+        "Compile-time E0309 enforces package permissions & consumer caps; zero postinstall shell execution",
+        "aether pkg audit [--json] & aether pkg pack (.tar.gz + sha256) + MCP aether_pkg_audit",
+        "Typed db.children / db.parent + deterministic aether migrate [--out migrations/] + MCP aether_migrate"
+      ]
     )
   ]
 }
@@ -457,7 +539,11 @@ fn all_cli_commands() -> List<CliCommand> {
     CliCommand(id: "c11", cmd: "aether new <name> [--template ...]", speed: "<10 ms", summary: "Scaffolds fullstack, api, or minimal project with aether.json"),
     CliCommand(id: "c12", cmd: "aether doctor [--json]", speed: "~20 ms", summary: "Verifies local Bun, Node, SQLite & Expo toolchain readiness"),
     CliCommand(id: "c13", cmd: "aether lsp", speed: "<2 ms", summary: "Zero-dep stdio LSP (diagnostics, hover, goto, completion, format)"),
-    CliCommand(id: "c14", cmd: "aether mcp", speed: "<2 ms", summary: "Zero-dep stdio Model Context Protocol server (10 AI-agent tools)")
+    CliCommand(id: "c14", cmd: "aether mcp", speed: "<2 ms", summary: "Zero-dep stdio Model Context Protocol server (12 AI-agent tools)"),
+    CliCommand(id: "c15", cmd: "aether add <pkg> --path|--git", speed: "<50 ms", summary: "Adds capability-sandboxed package to aether.json & SHA-256 aether.lock"),
+    CliCommand(id: "c16", cmd: "aether install [dir]", speed: "<50 ms", summary: "Deterministically restores all path & git dependencies from aether.json"),
+    CliCommand(id: "c17", cmd: "aether pkg audit|pack [dir]", speed: "~5 ms", summary: "Audits dependency permissions (E0309) or packs deterministic .tar.gz"),
+    CliCommand(id: "c18", cmd: "aether migrate <file> [--out]", speed: "~1 ms", summary: "Generates topologically ordered SQLite DDL migration + SHA-256 hash")
   ]
 }
 
@@ -472,26 +558,29 @@ fn all_mcp_tools() -> List<McpToolEntry> {
     McpToolEntry(id: "m7", name: "aether_test", version: "v0.6+", summary: "Runs inline test blocks in isolated :memory: SQLite + mocked net/env/fs"),
     McpToolEntry(id: "m8", name: "aether_build", version: "v0.6+", summary: "Compiles Backend, Web & Mobile targets (supports minify: true)"),
     McpToolEntry(id: "m9", name: "aether_fmt", version: "v0.6+", summary: "Formats .ae files canonically (2-space indent, comment-preserving)"),
-    McpToolEntry(id: "m10", name: "aether_openapi", version: "v0.8+", summary: "Generates full OpenAPI 3.1.0 JSON schema from .ae services")
+    McpToolEntry(id: "m10", name: "aether_openapi", version: "v0.8+", summary: "Generates full OpenAPI 3.1.0 JSON schema from .ae services"),
+    McpToolEntry(id: "m11", name: "aether_pkg_audit", version: "v0.10 NEW", summary: "Audits dependency capability permissions, actual effects, SHA-256 & E0309 violations"),
+    McpToolEntry(id: "m12", name: "aether_migrate", version: "v0.10 NEW", summary: "Generates deterministic SQLite DDL migration + schema fingerprint from .ae models")
   ]
 }
 
 fn all_error_codes() -> List<ErrorCodeEntry> {
   [
     ErrorCodeEntry(id: "e1", range: "E0001-E0039", category: "Syntax & Anti-Habits", details: "Auto-fixable const/var/===/function/def/async/await/::/null, string interpolation (E0020), extern syntax (E0021)"),
-    ErrorCodeEntry(id: "e2", range: "E0040-E0045", category: "Modules & FFI", details: "Import cycle (E0040), missing file (E0041), unknown export (E0042), missing .mjs FFI (E0043), alias shadow (E0045)"),
+    ErrorCodeEntry(id: "e2", range: "E0040-E0046", category: "Modules, Packages & FFI", details: "Import cycle (E0040), missing file (E0041), unknown export (E0042), missing .mjs FFI (E0043), alias shadow (E0045), undeclared package (E0046)"),
     ErrorCodeEntry(id: "e3", range: "E0100-E0119", category: "Types & Schema", details: "Duplicate decl/route (E0100), arity/job params (E0102), gradual type/field/immutability (E0110-E0115), missing id: String (E0116)"),
     ErrorCodeEntry(id: "e4", range: "E0120", category: "Exhaustiveness", details: "Non-exhaustive match on enum, Option, Result, Bool or literals (functions & render)"),
     ErrorCodeEntry(id: "e5", range: "E0130-E0137", category: "UI & Layout Tokens", details: "Unknown UI tag/prop with did-you-mean autofix, route param mismatch (E0132), invalid layout token (E0137)"),
     ErrorCodeEntry(id: "e6", range: "E0138-E0142", category: "REST, Cron, FKs & Policies", details: "Reserved /_aether/ route (E0138), invalid @cron/@every (E0139), @ref FK checks (E0140-E0141), @cache/@rate_limit (E0142)"),
     ErrorCodeEntry(id: "e7", range: "E0201", category: "Effects", details: "Undeclared capability in uses [...] — always provides a deterministic autofix"),
-    ErrorCodeEntry(id: "e8", range: "E0301-E0308", category: "Realm & Async Boundaries", details: "Server effect in view (E0301), client effect in service (E0302), async in derived/render/tx (E0304-E0306), extern realm (E0308)"),
+    ErrorCodeEntry(id: "e8", range: "E0301-E0309", category: "Realm, Async & Pkg Sandbox", details: "Server in view (E0301), client in service (E0302), async in pure/render/tx (E0304-E0306), extern realm (E0308), package capability violation (E0309)"),
     ErrorCodeEntry(id: "e9", range: "E0401-E0406", category: "Control Flow", details: "? / .ok_or() propagation rules (E0401-E0404), break/continue outside loop (E0406)")
   ]
 }
 
 fn all_releases() -> List<ReleaseEntry> {
   [
+    ReleaseEntry(id: "r100", version: "v0.10.0", title: "Capability-Sandboxed Packages & SQL Migrations", tone: "success", summary: "aether new --template package, aether add/install/pkg audit|pack, SHA-256 aether.lock, compile-time E0309 sandboxing, db.children/db.parent, aether migrate & 12 MCP tools."),
     ReleaseEntry(id: "r91", version: "v0.9.1", title: "Dogfooded Docs, CodeBlock & ui.copy", tone: "success", summary: "Added native syntax-highlighted CodeBlock primitive (#32), ui.copy(), docs theme, subpath-safe assets, and rebuilt aether-docs in pure Aether (.ae)."),
     ReleaseEntry(id: "r90", version: "v0.9.0", title: "AI-Agent Context Engine", tone: "success", summary: "Single-call ~400-token aether context [--json], 10th native MCP tool aether_context, and llms.txt."),
     ReleaseEntry(id: "r81", version: "v0.8.1", title: "Ultra-Optimization Engine", tone: "accent", summary: "Routed-view dedup, cross-target reachability tree-shaking, zero-dep --minify (JS/CSS), automatic Gzip + ETag 304 (-88.3% wire Web JS)."),
