@@ -1,6 +1,6 @@
-# Aether (.ae) v0.10 — LLMs.txt
+# Aether (.ae) v1.0.0 — LLMs.txt
 
-> AI-Agent-First Full-Stack Programming Language compiling modular `.ae` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Migrations + Auth), Reactive Web (DOM + Router), and Mobile (React Native / Expo). Zero external Rust crates; zero external npm packages in generated Backend/Web.
+> AI-Agent-First Full-Stack Programming Language compiling modular `.ae` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + Bidirectional RFC 6455 WebSockets + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Migrations + Auth), Reactive Web (DOM + Router + Optimistic UI), Mobile (React Native / Expo), and Web-Standard Edge Workers (`--target edge`). Zero external Rust crates; zero external npm packages in generated Backend/Web/Edge.
 
 ## Fast Agent Entry Points
 
@@ -46,7 +46,7 @@
 - `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }` — `db.*` requires `id: String` (`E0116`); `@ref(Target[, restrict|cascade|set_null])` enforces SQLite & JSON FKs; `rec.with(f: v)` updates immutably.
 - `fn f(a: T) -> R [uses [...]] [requires expr] { ... }` | `extern fn f(...) -> R from "./mod.mjs" uses [...]`
 - `service S { @get "/api/x/:id" @cache 30 @rate_limit 120 fn get_x(id: String) -> Result<X, String> ...; @post "/webhooks/hook" fn hook(body: String) ...; @every 60 fn tick() ...; @cron "0 9 * * *" fn daily() ... }`
-- `view V(p: T) uses [ui, net] { state x: T = init; derived d = expr; on_mount {} on_live [M1, M2] {} fn act() {} render { ... Slot() ... } }`
+- `view V(p: T) uses [ui, net] { state x: T = init; derived d = expr; on_mount {} on_live [M1, M2] {} on_channel "room" (msg: String) {} fn act() { optimistic { ... } } render { ... Slot() ... } }` (`E0310` restricts `optimistic` to views; auto-rollback on `Err`).
 - `route "/path/:id" -> V` (`E0132`) | `test "name" { assert cond }` (isolated `:memory:` SQLite, auth, env, fs & `net.mock`).
 
 ### Backend & Universal APIs
@@ -57,6 +57,7 @@
 - `env` (`env`): `env.get->Option`, `env.require->Result`, `env.set` (test-only).
 - `net` (`net`): `net.get`, `net.post`, `net.mock` (test-only).
 - `json`: `json.encode`, `json.decode("M", text)->Result<M, String>`.
+- `realtime` (`uses [net]`): `realtime.publish(ch, payload)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=<name>`).
 - Universal: `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `time.wait`, `time.now`, `time.iso`, `rand.int`, `rand.float`, `rand.bool`, `rand.uuid`, `rand.pick`, `log.info/warn/error`.
 
 ### UI Primitives (32) & Client Helpers

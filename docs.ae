@@ -43,12 +43,16 @@ view BenchmarkPanel() uses [ui] {
   }
 }
 
-view DocsPortal() uses [ui] {
+view DocsPortal() uses [ui, net] {
   state active_slug: String = "overview"
   state search_query: String = ""
   state ui_cat: String = "Display (18)"
   state err_filter: String = ""
   state spec_copies: Int = 0
+  state play_mode: String = "Check"
+  state play_code: String = playground_preset("Task REST")
+  state play_output: String = "// Click '▶ Run Aether Compiler' to run the real v1.0.0 Rust binary live!"
+  state play_running: Bool = false
 
   derived sections = all_sections()
   derived search_hits = search_sections(search_query)
@@ -79,7 +83,7 @@ view DocsPortal() uses [ui] {
   fn copy_ai_spec() uses [ui] {
     ui.copy(ai_spec_v09())
     spec_copies += 1
-    ui.toast("Copied v0.10.0 AI Spec to clipboard!")
+    ui.toast("Copied v1.0.0 AI Spec to clipboard!")
     ui.celebrate()
   }
 
@@ -91,8 +95,33 @@ view DocsPortal() uses [ui] {
     ui_cat = tab
   }
 
+  fn set_play_mode(tab: String) uses [ui] {
+    play_mode = tab
+  }
+
+  fn load_preset(name: String) uses [ui] {
+    play_code = playground_preset(name)
+    ui.toast("Loaded preset: {name}")
+  }
+
+  fn run_play() uses [ui, net] {
+    play_running = true
+    let mode_lc = play_mode.to_lower()
+    match DocsApi.playground(mode_lc, play_code) {
+      Ok(res_text) => {
+        play_output = res_text
+        ui.toast("aether {mode_lc} finished!")
+      }
+      Err(err_msg) => {
+        play_output = "Playground requires the live Aether server (`PORT=3125 bun dist/server/server.mjs`).\nDetail: {err_msg}"
+        ui.toast("Run local server for live playground")
+      }
+    }
+    play_running = false
+  }
+
   render {
-    Page(title: "Aether (.ae) v0.10.0 — Official Docs (Built in Aether)", theme: "docs") {
+    Page(title: "Aether (.ae) v1.0.0 — Official Docs & Live Playground", theme: "docs") {
       Split(gap: 28) {
         // Sticky Left Navigation Sidebar
         Card(variant: "sidebar", padding: 18) {
@@ -102,7 +131,7 @@ view DocsPortal() uses [ui] {
                 Avatar(name: "AE", size: "sm", tone: "accent")
                 Column(gap: 0) {
                   Text("Aether Docs")
-                  Subheading("v0.10.0")
+                  Subheading("v1.0.0 GA")
                 }
               }
               Badge("Built in .ae", tone: "success")
@@ -135,7 +164,7 @@ view DocsPortal() uses [ui] {
 
             Column(gap: 8) {
               Button(
-                label: "⚡ Copy AI Spec (v0.10.0)",
+                label: "⚡ Copy AI Spec (v1.0.0)",
                 variant: "primary",
                 on_click: copy_ai_spec
               )
@@ -200,7 +229,7 @@ view DocsPortal() uses [ui] {
               Stat(label: "Web JS Wire", value: "-88.2%", tone: "success")
               Stat(label: "Check / Context", value: "~1 ms", tone: "accent")
               Stat(label: "Native MCP Tools", value: "12 Tools", tone: "accent")
-              Stat(label: "Bun + Node 24 Tests", value: "94 / 94", tone: "success")
+              Stat(label: "Bun + Node 24 Tests", value: "97 / 97", tone: "success")
             }
             BenchmarkPanel()
           }
@@ -296,6 +325,55 @@ view DocsPortal() uses [ui] {
             }
           }
 
+          if active_slug == "playground" {
+            Card(padding: 20, radius: "lg") {
+              Column(gap: 14) {
+                Row(justify: "between", align: "center") {
+                  Column(gap: 2) {
+                    Subheading("INTERACTIVE AETHER v1.0.0 COMPILER PLAYGROUND")
+                    Text("Edit real .ae code below and invoke `aether check`, `context`, `migrate`, or `openapi` live!", muted: true)
+                  }
+                  Tabs(
+                    items: ["Check", "Context", "Migrate", "OpenAPI"],
+                    active: play_mode,
+                    on_change: set_play_mode
+                  )
+                }
+                Row(gap: 8, align: "center") {
+                  Subheading("Presets:")
+                  Button(label: "Task REST", variant: "secondary", size: "sm", on_click: () => { load_preset("Task REST") })
+                  Button(label: "WebSocket Chat", variant: "secondary", size: "sm", on_click: () => { load_preset("WebSocket Chat") })
+                  Button(label: "FK + Optimistic", variant: "secondary", size: "sm", on_click: () => { load_preset("FK + Optimistic") })
+                }
+                Textarea(
+                  value: bind play_code,
+                  rows: 12,
+                  max_length: 16000,
+                  placeholder: "Write Aether (.ae) code here...",
+                  label: "Aether playground editor"
+                )
+                Row(justify: "between", align: "center") {
+                  Button(
+                    label: "▶ Run `aether {play_mode.to_lower()}`",
+                    variant: "primary",
+                    disabled: play_running,
+                    on_click: run_play
+                  )
+                  if play_running {
+                    Spinner(label: "Running Rust compiler...", size: "sm")
+                  } else {
+                    Badge("Sandboxed · 16 KB · 3s timeout", tone: "accent")
+                  }
+                }
+                CodeBlock(
+                  title: "Compiler Output (aether {play_mode.to_lower()})",
+                  lang: "sh",
+                  code: play_output
+                )
+              }
+            }
+          }
+
           // Previous / Next Section Footer Pager
           Divider()
           Row(justify: "between", align: "center") {
@@ -306,7 +384,7 @@ view DocsPortal() uses [ui] {
                 on_click: go_prev
               )
             } else {
-              Subheading("Aether (.ae) v0.10.0 · Compiled with 0 external dependencies")
+              Subheading("Aether (.ae) v1.0.0 GA · Compiled with 0 external dependencies")
             }
             if cur_idx + 1 < sections.len() {
               Button(

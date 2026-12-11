@@ -4,7 +4,7 @@
 
 **Official guides, language specification, AI-Agent Protocol reference, `llms.txt`, and interactive documentation portal for Aether (`.ae`).**
 
-[![Docs Version](https://img.shields.io/badge/docs-v0.10.0-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Docs Version](https://img.shields.io/badge/docs-v1.0.0-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
 [![Built in Aether](https://img.shields.io/badge/built%20in-Aether%20(.ae)-10b981?style=flat-square)](docs.ae)
 [![Compiler](https://img.shields.io/badge/compiler-bujosa%2Faether-f97316?style=flat-square)](https://github.com/bujosa/aether)
 [![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-0ea5e9?style=flat-square)](https://github.com/bujosa/aether-todo)
@@ -35,6 +35,7 @@
 | 13 | [v0.8 Release Notes](guides/13-v08-release-notes.md) | Auto OpenAPI 3.1.0 (`/_aether/openapi.json` & `/_aether/docs`), `@rate_limit`, DB-invalidated `@cache`, `@ref` Foreign Keys, `db.exists`/`patch`/`delete_where`, universal `log`/`rand`/`time`, `..=`, webhook HMAC & `aether doctor` |
 | 14 | [v0.9 Release Notes](guides/14-v09-release-notes.md) | AI-Agent Context Engine (`aether context` + `aether_context`), `llms.txt`, `CodeBlock`, `ui.copy()`, `theme: "docs"`, dogfooded `docs.ae` portal & `v0.8.1` Ultra-Optimization Engine (**-88.3% wire Web JS**) |
 | 15 | [v0.10 Release Notes](guides/15-v010-packages-and-migrations.md) | **Capability-Sandboxed Package System** (`aether new --template package`, `aether add`, `aether install`, `aether.lock` SHA-256, `aether pkg audit\|pack`, `E0309`), typed `db.children`/`db.parent`, `aether migrate` & **12 MCP tools** |
+| 16 | [v1.0.0 GA Release Notes](guides/16-v100-release-notes.md) | **Optimistic UI (`optimistic { ... }`)**, zero-dep **Bidirectional RFC 6455 WebSockets & Presence (`on_channel` + `realtime.*`)**, **Edge Worker target (`--target edge`)**, **Live Playground in `docs.ae`**, `.vsix` & `install.sh` |
 
 ---
 

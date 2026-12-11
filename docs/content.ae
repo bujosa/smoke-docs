@@ -3,7 +3,7 @@
 import "./models.ae"
 
 fn ai_spec_v09() -> String {
-  r##"# Aether (.ae) v0.10.0 — AI-Agent Quick Reference
+  r##"# Aether (.ae) v1.0.0 — AI-Agent Quick Reference
 
 Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + Router), and Mobile (React Native / Expo).
 
@@ -22,7 +22,8 @@ Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI
 - `enum E { Unit, Pay(T) }` — dot notation (`E.Unit`, `E.values()`), NEVER `::`.
 - `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }`
 - `service S { @get "/api/x/:id" @cache 30 @rate_limit 120 fn ...; @post "/webhooks/h" fn (body: String) ...; @every 60 fn ...; @cron "0 9 * * *" fn ... }`
-- `view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} render { ... Slot() ... } }`
+- `view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} on_channel "room" (msg: String) {} fn act() { optimistic { ... } } render { ... Slot() ... } }` (`E0310`)
+- `realtime.publish(ch, msg)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=...`) | `--target all|server|web|mobile|edge`
 - `route "/path/:id" -> V` | `test "name" { assert cond }`
 
 ## UI Primitives (32) & Helpers
@@ -42,7 +43,7 @@ fn all_sections() -> List<DocSection> {
       slug: "overview",
       num: "01",
       title: "Overview & Benchmarks",
-      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v0.10.0 · DOGFOODED IN .AE",
+      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v1.0.0 GA · DOGFOODED IN .AE",
       lead: "Aether (.ae) compiles one canonical, strongly-checked language into Backend (REST/Webhooks, OpenAPI 3.1, SQLite FKs, @cache, @rate_limit, Gzip/ETag, Cron, Live SSE), Reactive Web DOM, and React Native / Expo — with 0 Rust crates and 0 npm packages. This entire docs portal is itself written in Aether!",
       snippet_title: "app.ae · Full-stack Backend + SQLite + OpenAPI + Cache + Web + Mobile in 32 lines",
       snippet_lang: "ae",
@@ -366,7 +367,7 @@ PORT=3000 AETHER_LOG=json bun dist/server/server.mjs"#,
       id: "sec-releases",
       slug: "releases",
       num: "09",
-      title: "Release History (v0.3-v0.10)",
+      title: "Release History (v0.3-v1.0)",
       eyebrow: "09 · CHANGELOG & ROADMAP",
       lead: "Every Aether milestone ships with zero external Rust crates, zero npm packages in Backend/Web outputs, and cross-runtime CI verification on both Bun and Node 24.",
       snippet_title: "roadmap.ae · What shipped through v0.9.1 & what comes next in v1.0",
@@ -434,8 +435,119 @@ service StoreRel {
         "aether pkg audit [--json] & aether pkg pack (.tar.gz + sha256) + MCP aether_pkg_audit",
         "Typed db.children / db.parent + deterministic aether migrate [--out migrations/] + MCP aether_migrate"
       ]
+    ),
+    DocSection(
+      id: "sec-playground",
+      slug: "playground",
+      num: "11",
+      title: "Live Playground & v1.0",
+      eyebrow: "11 · v1.0 GA · OPTIMISTIC UI · WEBSOCKETS · EDGE WORKERS",
+      lead: "Test the REAL zero-dependency Rust Aether compiler right here in the browser (check, context, migrate, openapi) — powered by Aether's own `extern fn`, `@post \"/api/playground/run\"`, and `@rate_limit 30` — plus explore v1.0's Optimistic UI, RFC 6455 WebSockets & Edge Workers!",
+      snippet_title: r"v1_features.ae · optimistic { ... }, on_channel WebSockets, realtime.* & --target edge",
+      snippet_lang: "ae",
+      snippet_code: r#"service Chat {
+  @post "/api/chat"
+  fn send(room: String, text: String) -> Result<Bool, String> uses [net] {
+    ok(realtime.publish(room, text))
+  }
+}
+
+view LiveRoom() uses [ui, net] {
+  state msgs: List<String> = []
+  state draft: String = ""
+
+  on_channel "lobby" (msg: String) { msgs.push(msg) }
+
+  fn post() uses [ui, net] {
+    let text = draft
+    let res = optimistic {
+      msgs.push(text)
+      draft = ""
+      Chat.send("lobby", text)
+    }
+    match res {
+      Ok(_) => {}
+      Err(e) => { ui.toast(e) } // Auto-rolled back `msgs` & `draft` on Err!
+    }
+  }
+
+  render {
+    Page(title: "Live Room", theme: "docs") {
+      Column(gap: 10) {
+        Input(value: bind draft, placeholder: "Say hi...", on_submit: post)
+        for m in msgs { Text(m) }
+      }
+    }
+  }
+}"#,
+      callout: "Compile any Aether service to Cloudflare Workers / Deno Deploy / Vercel Edge with `aether build app.ae --target edge --out dist --minify` (0 `node:*` imports!), pack VS Code `.vsix` via `bash scripts/pack-vsix.sh`, or install globally via `bash install.sh`.",
+      highlights: [
+        r"optimistic { ... }: instant 0ms UI updates with automatic state rollback on Err (E0310 outside view)",
+        "Bidirectional RFC 6455 WebSockets on Node 24 & native Bun.serve on Bun (/_aether/ws + realtime.* + on_channel)",
+        "Web-Standard Edge Worker target (--target edge -> worker.mjs + wrangler.toml, 0 node:* imports)",
+        "Live sandboxed Playground below invoking the real Aether Rust binary via extern fn"
+      ]
     )
   ]
+}
+
+fn playground_preset(name: String) -> String {
+  match name {
+    "WebSocket Chat" => r#"service Chat {
+  @post "/api/chat"
+  fn send(room: String, msg: String) -> Result<Bool, String> uses [net] {
+    ok(realtime.publish(room, msg))
+  }
+}
+
+view Lobby() uses [ui, net] {
+  state feed: List<String> = []
+  on_channel "lobby" (msg: String) { feed.push(msg) }
+  render { Page(title: "Chat") { for m in feed { Text(m) } } }
+}
+route "/" -> Lobby"#
+    "FK + Optimistic" => r#"model Project {
+  id: String
+  @unique slug: String
+  name: String
+}
+
+model Issue {
+  id: String
+  @ref(Project, cascade) @index project_id: String
+  title: String
+  done: Bool = false
+}
+
+service Tracker {
+  @get "/api/projects/:id/issues"
+  @cache 30
+  fn issues(id: String) -> Result<List<Issue>, String> uses [db.read] {
+    ok(db.children("Issue", "project_id", id))
+  }
+}"#
+    _ => r#"model Task {
+  id: String
+  @index title: String where len(title) >= 1
+  done: Bool = false
+}
+
+service Tasks {
+  @get "/api/tasks"
+  @cache 30
+  @rate_limit 120
+  fn list() -> Result<List<Task>, String> uses [db.read] {
+    ok(db.all("Task"))
+  }
+
+  @post "/api/tasks"
+  fn create(title: String) -> Result<Task, String> uses [db.write] {
+    let t = Task(id: uid(), title: title.trim(), done: false)
+    db.insert("Task", t)
+    ok(t)
+  }
+}"#
+  }
 }
 
 fn all_benchmarks() -> List<BenchmarkItem> {
@@ -479,47 +591,6 @@ fn all_benchmarks() -> List<BenchmarkItem> {
       after_label: "128.4 KB (-10.5%)",
       wire_label: "Zero-npm ESM",
       savings_pct: 11
-    ),
-    DocSection(
-      id: "sec-packages",
-      slug: "packages",
-      num: "10",
-      title: "Packages, Sandbox & Migrations",
-      eyebrow: "10 · v0.10 CAPABILITY-SANDBOXED PACKAGES",
-      lead: "Share and install reusable .ae packages safely without npm's supply-chain chaos: zero postinstall scripts, deterministic SHA-256 aether.lock, bare/subpath/selective/alias imports, compile-time capability sandboxing (E0309), plus db.children/db.parent and SQLite DDL migrations (aether migrate).",
-      snippet_title: "packages.ae · Reusable packages, E0309 capability sandbox, db.children & aether migrate",
-      snippet_lang: "ae",
-      snippet_code: r#"// 1. Author a capability-sandboxed package:
-//    aether new my-kit --template package  (aether.json -> "permissions": ["ui"])
-// 2. Install & lock in any app:
-//    aether add aether-kit --path ./packages/aether-kit
-//    aether add stripe-kit --git https://github.com/user/stripe-kit.git --tag v1.0.0
-//    aether pkg audit --json    (verifies declared permissions vs actual effects!)
-
-import { slugify, format_usd, MetricPill } from "aether-kit"
-
-service StoreRel {
-  fn product_reviews(product_id: String) -> List<Review> uses [db.read] {
-    db.children("Review", "product_id", product_id)
-  }
-
-  fn review_product(review_id: String) -> Option<Product> uses [db.read] {
-    match db.find("Review", review_id) {
-      Some(r) => db.parent("Product", r.product_id)
-      None => None
-    }
-  }
-}
-
-// 3. Emit deterministic SQLite DDL migration (topologically ordered + sha256 fingerprint):
-//    aether migrate app.ae --out migrations/"#,
-      callout: "Supply-chain immunity: a pure package (`\"permissions\": []`) is mathematically prevented by the compiler (`E0309`) from ever touching `secrets`, `env`, `net`, `db.*`, or `fs.*`. Consumers can even narrow a dependency's permissions further in `aether.json`.",
-      highlights: [
-        "aether new <name> --template package + aether add <pkg> --path|--git + aether install + aether.lock (SHA-256)",
-        "Compile-time E0309 enforces package permissions & consumer caps; zero postinstall shell execution",
-        "aether pkg audit [--json] & aether pkg pack (.tar.gz + sha256) + MCP aether_pkg_audit",
-        "Typed db.children / db.parent + deterministic aether migrate [--out migrations/] + MCP aether_migrate"
-      ]
     )
   ]
 }
@@ -573,13 +644,14 @@ fn all_error_codes() -> List<ErrorCodeEntry> {
     ErrorCodeEntry(id: "e5", range: "E0130-E0137", category: "UI & Layout Tokens", details: "Unknown UI tag/prop with did-you-mean autofix, route param mismatch (E0132), invalid layout token (E0137)"),
     ErrorCodeEntry(id: "e6", range: "E0138-E0142", category: "REST, Cron, FKs & Policies", details: "Reserved /_aether/ route (E0138), invalid @cron/@every (E0139), @ref FK checks (E0140-E0141), @cache/@rate_limit (E0142)"),
     ErrorCodeEntry(id: "e7", range: "E0201", category: "Effects", details: "Undeclared capability in uses [...] — always provides a deterministic autofix"),
-    ErrorCodeEntry(id: "e8", range: "E0301-E0309", category: "Realm, Async & Pkg Sandbox", details: "Server in view (E0301), client in service (E0302), async in pure/render/tx (E0304-E0306), extern realm (E0308), package capability violation (E0309)"),
+    ErrorCodeEntry(id: "e8", range: "E0301-E0310", category: "Realm, Async & Sandbox", details: "Server in view (E0301), client in service (E0302), async in pure/render/tx (E0304-E0306), extern realm (E0308), package capability violation (E0309), optimistic outside view (E0310)"),
     ErrorCodeEntry(id: "e9", range: "E0401-E0406", category: "Control Flow", details: "? / .ok_or() propagation rules (E0401-E0404), break/continue outside loop (E0406)")
   ]
 }
 
 fn all_releases() -> List<ReleaseEntry> {
   [
+    ReleaseEntry(id: "r1000", version: "v1.0.0", title: "Full-Stack GA: Optimistic UI, WebSockets, Edge & Playground", tone: "success", summary: r"Declarative optimistic { ... } rollback (E0310), zero-dep RFC 6455 WebSockets & presence (on_channel + realtime.*), Web-Standard --target edge, Live Playground in docs.ae, .vsix & install.sh."),
     ReleaseEntry(id: "r100", version: "v0.10.0", title: "Capability-Sandboxed Packages & SQL Migrations", tone: "success", summary: "aether new --template package, aether add/install/pkg audit|pack, SHA-256 aether.lock, compile-time E0309 sandboxing, db.children/db.parent, aether migrate & 12 MCP tools."),
     ReleaseEntry(id: "r91", version: "v0.9.1", title: "Dogfooded Docs, CodeBlock & ui.copy", tone: "success", summary: "Added native syntax-highlighted CodeBlock primitive (#32), ui.copy(), docs theme, subpath-safe assets, and rebuilt aether-docs in pure Aether (.ae)."),
     ReleaseEntry(id: "r90", version: "v0.9.0", title: "AI-Agent Context Engine", tone: "success", summary: "Single-call ~400-token aether context [--json], 10th native MCP tool aether_context, and llms.txt."),
