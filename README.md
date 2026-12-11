@@ -4,7 +4,7 @@
 
 **Official guides, language specification, AI-Agent Protocol reference, and interactive documentation site for Aether (`.ae`).**
 
-[![Docs Version](https://img.shields.io/badge/docs-v0.3-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Docs Version](https://img.shields.io/badge/docs-v0.4-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
 [![Compiler](https://img.shields.io/badge/compiler-bujosa%2Faether-f97316?style=flat-square)](https://github.com/bujosa/aether)
 [![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-10b981?style=flat-square)](https://github.com/bujosa/aether-todo)
 
@@ -26,6 +26,7 @@
 | 06 | [CLI Reference](guides/06-cli-reference.md) | Complete CLI commands, flags, exit codes, and JSON payloads |
 | 07 | [Roadmap](guides/07-roadmap.md) | Evolution from v0.3 to v1.0 (Live Queries, SQLite, Modules, MCP, WASM) |
 | 08 | [v0.3 Release Notes](guides/08-v03-release-notes.md) | Gradual type checker, `enum` + exhaustive `match`, composable views, real `?` + `.ok_or()` |
+| 09 | [v0.4 Release Notes](guides/09-v04-release-notes.md) | Multi-file `import`, `match`/`if let` in `render`, stateful components + `Slot()`, multi-route router, SQLite WAL, HMAC-SHA256 Auth |
 
 ---
 
