@@ -1,5 +1,5 @@
 // Safe sandboxed FFI bridge for the Aether Docs Interactive Playground.
-// Runs ONLY read-only static compiler commands (`check`, `context`, `migrate`, `openapi`)
+// Runs ONLY read-only static compiler commands (`check`, `context`, `migrate`, `openapi`, `bench`)
 // with a 16 KB input cap and 3-second timeout — never executes untrusted user code.
 
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const ALLOWED_MODES = new Set(["check", "context", "migrate", "openapi"]);
+const ALLOWED_MODES = new Set(["check", "context", "migrate", "openapi", "bench"]);
 const MAX_SOURCE_BYTES = 16 * 1024;
 
 function findAetherBin() {
@@ -31,7 +31,7 @@ function findAetherBin() {
 export async function run_playground(mode, source) {
   const m = String(mode || "check").trim().toLowerCase();
   if (!ALLOWED_MODES.has(m)) {
-    return { _tag: "Err", error: `Unsupported mode '${m}'. Use: check, context, migrate, or openapi.` };
+    return { _tag: "Err", error: `Unsupported mode '${m}'. Use: check, context, migrate, openapi, or bench.` };
   }
   const code = String(source ?? "");
   if (code.trim().length === 0) {
@@ -46,7 +46,7 @@ export async function run_playground(mode, source) {
   try {
     fs.writeFileSync(tmpFile, code, "utf8");
     const bin = findAetherBin();
-    const args = m === "check" ? ["check", tmpFile] : [m, tmpFile];
+    const args = m === "bench" ? ["bench", tmpFile, "--iterations", "3"] : [m, tmpFile];
     const out = execFileSync(bin, args, {
       encoding: "utf8",
       timeout: 3000,

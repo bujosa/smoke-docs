@@ -91,11 +91,13 @@ test "REST DocsApi endpoints return sections, spec and 404 on unknown slug" {
   assert DocsApi.get_section("does-not-exist").is_err()
   match DocsApi.spec() {
     Ok(text) => {
-      assert text.contains("v1.0.0")
+      assert text.contains("v1.1.0")
       assert text.contains("CodeBlock")
       assert text.contains("context [--json]")
       assert text.contains("E0309")
       assert text.contains("optimistic")
+      assert text.contains("ai.extract")
+      assert text.contains("/_aether/metrics")
     }
     Err(_) => { assert false }
   }

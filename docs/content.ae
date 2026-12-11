@@ -3,9 +3,9 @@
 import "./models.ae"
 
 fn ai_spec_v09() -> String {
-  r##"# Aether (.ae) v1.0.0 — AI-Agent Quick Reference
+  r##"# Aether (.ae) v1.1.0 — AI-Agent Quick Reference
 
-Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + Router), and Mobile (React Native / Expo).
+Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` + WebSockets + Prometheus `/_aether/metrics` + `Server-Timing` + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO shell + Router + Optimistic UI), Mobile (React Native / Expo), and Edge Workers (`--target edge`).
 
 ## Core Rules
 1. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`.
@@ -14,7 +14,7 @@ Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI
 4. NO `null`/`undefined` — `Option<T>` (`some(x)`/`None`) & `Result<T, E>` (`ok(x)`/`err(e)`). Exhaustive `match` (`E0120`), `if let`, `.unwrap_or(def)`, `?` + `.ok_or("msg")`.
 5. Raw strings: `r"..."`, `r#"{"a":1}"#`. Map literals: `{ "k": v }`, `{:}`.
 6. Explicit effects `uses [...]` (`E0301`/`E0302`):
-   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `auth.user`, `auth.admin`
+   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `ai`, `auth.user`, `auth.admin`
    - Client-only: `ui`, `storage.local` | Mobile-only: `device.*` | Universal: `net`, `time`, `rand`, `log`
 
 ## Declarations
@@ -24,6 +24,8 @@ Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI
 - `service S { @get "/api/x/:id" @cache 30 @rate_limit 120 fn ...; @post "/webhooks/h" fn (body: String) ...; @every 60 fn ...; @cron "0 9 * * *" fn ... }`
 - `view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} on_channel "room" (msg: String) {} fn act() { optimistic { ... } } render { ... Slot() ... } }` (`E0310`)
 - `realtime.publish(ch, msg)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=...`) | `--target all|server|web|mobile|edge`
+- `ai` (`uses [ai]`): `ai.complete(prompt, system:, model:)`, `ai.extract("Model", prompt)` (typed schema + `where` validation), `ai.embed(text)`, `ai.cosine(a, b)` (pure), `ai.mock(pat, res)` (test-only)
+- Observability: `X-Request-Id`, `Server-Timing: app;dur=...`, `GET /_aether/metrics` (Prometheus / `?format=json`)
 - `route "/path/:id" -> V` | `test "name" { assert cond }`
 
 ## UI Primitives (32) & Helpers
@@ -32,8 +34,8 @@ Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI
 - Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`
 - Helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.set_token/get_token/clear_token`, `storage.*`, `device.*`
 
-## CLI (18) & MCP (12 Tools)
-`aether new [--template fullstack|api|minimal|package]` · `add <pkg> --path|--git` · `install` · `pkg audit|pack` · `migrate [--out]` · `context [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor --json` · `test --json` · `dev --port 3000` · `build --target all --out dist [--minify]` · `lsp` · `mcp`"##
+## CLI (19) & MCP (13 Tools)
+`aether new [--template fullstack|api|minimal|package]` · `add <pkg> --path|--git` · `install` · `pkg audit|pack` · `migrate [--out]` · `bench [--iterations N] [--json]` · `context [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor --json` · `test --json` · `dev --port 3000` · `build --target all|edge --out dist [--minify]` · `lsp` · `mcp`"##
 }
 
 fn all_sections() -> List<DocSection> {
@@ -43,7 +45,7 @@ fn all_sections() -> List<DocSection> {
       slug: "overview",
       num: "01",
       title: "Overview & Benchmarks",
-      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v1.0.0 GA · DOGFOODED IN .AE",
+      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v1.1.0 · DOGFOODED IN .AE",
       lead: "Aether (.ae) compiles one canonical, strongly-checked language into Backend (REST/Webhooks, OpenAPI 3.1, SQLite FKs, @cache, @rate_limit, Gzip/ETag, Cron, Live SSE), Reactive Web DOM, and React Native / Expo — with 0 Rust crates and 0 npm packages. This entire docs portal is itself written in Aether!",
       snippet_title: "app.ae · Full-stack Backend + SQLite + OpenAPI + Cache + Web + Mobile in 32 lines",
       snippet_lang: "ae",
@@ -506,6 +508,27 @@ view Lobby() uses [ui, net] {
   render { Page(title: "Chat") { for m in feed { Text(m) } } }
 }
 route "/" -> Lobby"#
+    "AI Extract" => r##"model Ticket {
+  id: String
+  title: String
+  severity: Int where severity >= 1 && severity <= 5
+  urgent: Bool = false
+}
+
+service TriageAI {
+  @post "/api/triage"
+  @rate_limit 30
+  fn triage(raw: String) -> Result<Ticket, String> uses [ai] {
+    ai.extract("Ticket", raw, system: "Classify incident severity 1-5", model: "gpt-4o-mini")
+  }
+}
+
+test "deterministic offline AI extraction" {
+  ai.mock("outage", r#"{"id":"t1","title":"DB Failover","severity":5}"#)
+  let t = TriageAI.triage("Production DB outage!").unwrap()
+  assert t.severity == 5
+  assert ai.cosine([1.0, 0.0], [1.0, 0.0]) == 1.0
+}"##
     "FK + Optimistic" => r#"model Project {
   id: String
   @unique slug: String
@@ -610,11 +633,12 @@ fn all_cli_commands() -> List<CliCommand> {
     CliCommand(id: "c11", cmd: "aether new <name> [--template ...]", speed: "<10 ms", summary: "Scaffolds fullstack, api, or minimal project with aether.json"),
     CliCommand(id: "c12", cmd: "aether doctor [--json]", speed: "~20 ms", summary: "Verifies local Bun, Node, SQLite & Expo toolchain readiness"),
     CliCommand(id: "c13", cmd: "aether lsp", speed: "<2 ms", summary: "Zero-dep stdio LSP (diagnostics, hover, goto, completion, format)"),
-    CliCommand(id: "c14", cmd: "aether mcp", speed: "<2 ms", summary: "Zero-dep stdio Model Context Protocol server (12 AI-agent tools)"),
+    CliCommand(id: "c14", cmd: "aether mcp", speed: "<2 ms", summary: "Zero-dep stdio Model Context Protocol server (13 AI-agent tools)"),
     CliCommand(id: "c15", cmd: "aether add <pkg> --path|--git", speed: "<50 ms", summary: "Adds capability-sandboxed package to aether.json & SHA-256 aether.lock"),
     CliCommand(id: "c16", cmd: "aether install [dir]", speed: "<50 ms", summary: "Deterministically restores all path & git dependencies from aether.json"),
     CliCommand(id: "c17", cmd: "aether pkg audit|pack [dir]", speed: "~5 ms", summary: "Audits dependency permissions (E0309) or packs deterministic .tar.gz"),
-    CliCommand(id: "c18", cmd: "aether migrate <file> [--out]", speed: "~1 ms", summary: "Generates topologically ordered SQLite DDL migration + SHA-256 hash")
+    CliCommand(id: "c18", cmd: "aether migrate <file> [--out]", speed: "~1 ms", summary: "Generates topologically ordered SQLite DDL migration + SHA-256 hash"),
+    CliCommand(id: "c19", cmd: "aether bench <file> [--iterations N]", speed: "~10 ms", summary: "Benchmarks compiler KLOC/s, 4-target emit, bundle sizes & AI context ratio")
   ]
 }
 
@@ -631,7 +655,8 @@ fn all_mcp_tools() -> List<McpToolEntry> {
     McpToolEntry(id: "m9", name: "aether_fmt", version: "v0.6+", summary: "Formats .ae files canonically (2-space indent, comment-preserving)"),
     McpToolEntry(id: "m10", name: "aether_openapi", version: "v0.8+", summary: "Generates full OpenAPI 3.1.0 JSON schema from .ae services"),
     McpToolEntry(id: "m11", name: "aether_pkg_audit", version: "v0.10 NEW", summary: "Audits dependency capability permissions, actual effects, SHA-256 & E0309 violations"),
-    McpToolEntry(id: "m12", name: "aether_migrate", version: "v0.10 NEW", summary: "Generates deterministic SQLite DDL migration + schema fingerprint from .ae models")
+    McpToolEntry(id: "m12", name: "aether_migrate", version: "v0.10+", summary: "Generates deterministic SQLite DDL migration + schema fingerprint from .ae models"),
+    McpToolEntry(id: "m13", name: "aether_bench", version: "v1.1 NEW", summary: "Benchmarks compiler pipeline latency (KLOC/s), 4-target bundle bytes & AI-context ratio")
   ]
 }
 
@@ -651,6 +676,7 @@ fn all_error_codes() -> List<ErrorCodeEntry> {
 
 fn all_releases() -> List<ReleaseEntry> {
   [
+    ReleaseEntry(id: "r1100", version: "v1.1.0", title: "Native AI Stdlib, Prometheus Metrics, SSR/SEO & Bench", tone: "success", summary: r"Server-only uses [ai] (ai.complete, typed ai.extract with where validation, ai.embed, pure ai.cosine, test ai.mock), /_aether/metrics + Server-Timing + X-Request-Id, SEO/SSR Web HTML shell, aether bench & 13th MCP tool."),
     ReleaseEntry(id: "r1000", version: "v1.0.0", title: "Full-Stack GA: Optimistic UI, WebSockets, Edge & Playground", tone: "success", summary: r"Declarative optimistic { ... } rollback (E0310), zero-dep RFC 6455 WebSockets & presence (on_channel + realtime.*), Web-Standard --target edge, Live Playground in docs.ae, .vsix & install.sh."),
     ReleaseEntry(id: "r100", version: "v0.10.0", title: "Capability-Sandboxed Packages & SQL Migrations", tone: "success", summary: "aether new --template package, aether add/install/pkg audit|pack, SHA-256 aether.lock, compile-time E0309 sandboxing, db.children/db.parent, aether migrate & 12 MCP tools."),
     ReleaseEntry(id: "r91", version: "v0.9.1", title: "Dogfooded Docs, CodeBlock & ui.copy", tone: "success", summary: "Added native syntax-highlighted CodeBlock primitive (#32), ui.copy(), docs theme, subpath-safe assets, and rebuilt aether-docs in pure Aether (.ae)."),

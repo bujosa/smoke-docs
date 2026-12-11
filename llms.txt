@@ -1,13 +1,14 @@
-# Aether (.ae) v1.0.0 — LLMs.txt
+# Aether (.ae) v1.1.0 — LLMs.txt
 
-> AI-Agent-First Full-Stack Programming Language compiling modular `.ae` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + Bidirectional RFC 6455 WebSockets + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Migrations + Auth), Reactive Web (DOM + Router + Optimistic UI), Mobile (React Native / Expo), and Web-Standard Edge Workers (`--target edge`). Zero external Rust crates; zero external npm packages in generated Backend/Web/Edge.
+> AI-Agent-First Full-Stack Programming Language compiling modular `.ae` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` + Bidirectional RFC 6455 WebSockets + Prometheus `/_aether/metrics` + `Server-Timing` + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Migrations + Auth), Reactive Web (DOM + SSR/SEO shell + Router + Optimistic UI), Mobile (React Native / Expo), and Web-Standard Edge Workers (`--target edge`). Zero external Rust crates; zero external npm packages in generated Backend/Web/Edge.
 
 ## Fast Agent Entry Points
 
 - CLI single-call project snapshot (~400 tokens): `aether context <file.ae> [--json]`
 - CLI 1-page language spec (~1,000 tokens): `aether spec`
-- Native MCP stdio server (12 tools): `aether mcp`
-  - `aether_spec`, `aether_context`, `aether_check`, `aether_fix`, `aether_outline`, `aether_test`, `aether_build`, `aether_symbol`, `aether_fmt`, `aether_openapi`, `aether_pkg_audit`, `aether_migrate`
+- Native MCP stdio server (13 tools): `aether mcp`
+  - `aether_spec`, `aether_context`, `aether_check`, `aether_fix`, `aether_outline`, `aether_test`, `aether_build`, `aether_symbol`, `aether_fmt`, `aether_openapi`, `aether_pkg_audit`, `aether_migrate`, `aether_bench`
+- Benchmarks: `aether bench <file.ae> [--iterations 10] [--json]`
 - Packages: `aether new my-kit --template package` · `aether add <pkg> --path|--git` · `aether install` · `aether pkg audit|pack`
 - Migrations: `aether migrate <file.ae> [--out migrations/] [--json]`
 - Deterministic loop: `aether context` -> edit -> `aether check --json` -> `aether fix --json` -> `aether test --json` -> `aether build --target all --out dist --minify`
@@ -21,7 +22,8 @@
 - [05-ai-agent-protocol.md](guides/05-ai-agent-protocol.md): `aether context`, `aether spec`, 10 MCP tools, `--json` diagnostics, `aether fix`, anti-habit healing
 - [06-cli-reference.md](guides/06-cli-reference.md): All 14 CLI commands, flags, exit codes, and optimization pipeline
 - [07-roadmap.md](guides/07-roadmap.md): Delivered milestones (`v0.3`–`v0.9`) and roadmap to `v1.0`
-- [14-v09-release-notes.md](guides/14-v09-release-notes.md): `v0.8.1` ultra-optimization benchmarks & `v0.9.0` AI-Agent Context Engine
+- [16-v100-release-notes.md](guides/16-v100-release-notes.md): `v1.0.0` GA — Optimistic UI, RFC 6455 WebSockets, Edge Worker target & Live Playground
+- [17-ai-observability-v110.md](guides/17-ai-observability-v110.md): `v1.1.0` — Native `uses [ai]` stdlib (`ai.complete`/`extract`/`embed`/`cosine`/`mock`), Prometheus `/_aether/metrics` + `Server-Timing`, Web SEO/SSR shell & `aether bench`
 
 ## Canonical v0.9 Quick Reference
 
@@ -37,7 +39,7 @@
    - `List<T>`: `.len()`, `.is_empty()`, `.first()->Option`, `.last()->Option`, `.find(f)->Option`, `.contains(x)`, `.push(x)`, `.filter(f)`, `.map(f)`, `.flat_map(f)`, `.reduce(init, f)`, `.sum()`, `.unique()`, `.any(f)`, `.all(f)`, `.sorted(f)`, `.take(n)`, `.skip(n)`, `.reverse()`, `.join(sep)`
    - `Int`/`Float`/`Bool`: `.to_string()` | `Option`/`Result`: `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap()`, `.unwrap_or(def)`, `.ok_or(msg)`
 8. Explicit effects `uses [...]` (static boundaries `E0301`/`E0302`):
-   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `auth.user`, `auth.admin`
+   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `ai`, `auth.user`, `auth.admin`
    - Client-only: `ui`, `storage.local` | Mobile-only: `device.camera|gps|haptics|push|biometrics` | Universal: `net`, `time`, `rand`, `log`
 
 ### Declarations
@@ -58,6 +60,8 @@
 - `net` (`net`): `net.get`, `net.post`, `net.mock` (test-only).
 - `json`: `json.encode`, `json.decode("M", text)->Result<M, String>`.
 - `realtime` (`uses [net]`): `realtime.publish(ch, payload)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=<name>`).
+- `ai` (`uses [ai]`, Server/Edge): `ai.complete(prompt [, system, model, temperature, max_tokens])->Result<String,String>`, `ai.extract("Model", prompt [, system, model, temperature])->Result<Model,String>`, `ai.embed(text [, model])->Result<List<Float>,String>`, `ai.cosine(a, b)->Float` (pure universal), `ai.mock(pattern, response)` (test-only).
+- Observability: automatic `X-Request-Id`, `Server-Timing: app;dur=...`, and `GET /_aether/metrics` (Prometheus 0.0.4 / `?format=json`).
 - Universal: `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `time.wait`, `time.now`, `time.iso`, `rand.int`, `rand.float`, `rand.bool`, `rand.uuid`, `rand.pick`, `log.info/warn/error`.
 
 ### UI Primitives (32) & Client Helpers
