@@ -4,7 +4,7 @@
 
 **Official guides, language specification, AI-Agent Protocol reference, and interactive documentation site for Aether (`.ae`).**
 
-[![Docs Version](https://img.shields.io/badge/docs-v0.7-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Docs Version](https://img.shields.io/badge/docs-v0.8-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
 [![Compiler](https://img.shields.io/badge/compiler-bujosa%2Faether-f97316?style=flat-square)](https://github.com/bujosa/aether)
 [![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-10b981?style=flat-square)](https://github.com/bujosa/aether-todo)
 
@@ -30,6 +30,7 @@
 | 10 | [v0.5 Release Notes](guides/10-v05-release-notes.md) | Relational SQLite + `db.where` + ACID `db.transaction`, `env`/`net`/`json`/`extern`, `aether lsp` + VS Code, live HMR `aether dev`, `aether new`, `Link`/`Textarea`/`Spinner`, module aliases |
 | 11 | [v0.6 Release Notes](guides/11-v06-release-notes.md) | Real-time `on_live` SSE reactivity, `@index`/`@unique` & rich SQLite queries (`_gt`/`_contains`/`_in`/`order_by`/`limit`/`offset`), native `aether mcp` server, `aether fmt`, and LSP completion/outline/formatting |
 | 12 | [v0.7 Release Notes](guides/12-v07-release-notes.md) | Declarative HTTP/REST & Webhook routes (`@get`/`@post`/`@put`/`@patch`/`@delete`), background `@every`/`@cron` jobs, first-class Mobile parity (`device.*`, Toast, AsyncStorage, Expo scaffold), `Tabs`/`Avatar`/`Table`, raw strings, map literals, `while`, scrypt passwords & sandboxed `fs` |
+| 13 | [v0.8 Release Notes](guides/13-v08-release-notes.md) | Auto OpenAPI 3.1.0 (`/_aether/openapi.json` & `aether openapi` & MCP `aether_openapi`), interactive `/_aether/docs` Explorer, `@rate_limit`, DB-invalidated `@cache`, `@ref` Foreign Keys (`restrict`/`cascade`/`set_null`), `db.exists`/`patch`/`delete_where`, universal `log`/`rand`/`time`, `..=`, HMAC webhook crypto, `http.header` & `aether doctor` |
 
 ---
 

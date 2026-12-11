@@ -212,7 +212,7 @@
     <div class="brand">
       <div class="brand-icon">✦</div>
       <span>Aether Docs</span>
-      <span class="version">v0.7</span>
+      <span class="version">v0.8</span>
     </div>
     <input id="search" class="search" type="search" placeholder="Search docs..." />
     <nav id="nav"></nav>
@@ -229,15 +229,15 @@
         id: "overview",
         group: "Introduction",
         title: "Overview & Quick Start",
-        pill: "Aether v0.7 · REST, Webhooks, Cron Jobs, Real-Time SSE & Mobile Parity",
+        pill: "Aether v0.8 · OpenAPI 3.1, Rate Limit, Cache, Foreign Keys, REST/Webhooks & Mobile Parity",
         html: `
           <h1>Aether Programming Language</h1>
-          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles modular <code>.ae</code> files into a <strong>Backend HTTP REST/Webhooks + Validated RPC + Background Cron Jobs + Live SSE + Indexed SQLite + HMAC/scrypt Auth server</strong> (Node/Bun), a <strong>Reactive Web App</strong> (DOM + <code>on_live</code> SSE + SPA Router + CSS), and a <strong>First-Class Mobile App</strong> (React Native / Expo with <code>device.*</code>, Toast, AsyncStorage &amp; Expo scaffold).</p>
+          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles modular <code>.ae</code> files into a <strong>Production Backend (HTTP REST/Webhooks + Auto OpenAPI 3.1 + <code>/_aether/docs</code> + <code>@rate_limit</code> + <code>@cache</code> + Cron Jobs + Live SSE + Relational SQLite FKs + HMAC/scrypt Auth)</strong>, a <strong>Reactive Web App</strong>, and a <strong>First-Class Mobile App</strong> (React Native / Expo).</p>
           <div class="grid">
-            <div class="card"><h3>REST, Webhooks &amp; Cron Jobs</h3><p>Declarative <code>@get</code>/<code>@post</code>/<code>@put</code>/<code>@patch</code>/<code>@delete</code> routes with <code>:params</code>, raw webhook bodies, decoded JSON models, plus <code>@every N</code> &amp; <code>@cron</code> jobs.</p></div>
-            <div class="card"><h3>First-Class Mobile &amp; New UI</h3><p>Native <code>device.*</code> runtime (haptics, camera, GPS, biometrics, push), Toast overlay, AsyncStorage hydration, auto Expo <code>package.json</code>/<code>app.json</code>, plus <code>Tabs</code>, <code>Avatar</code>, <code>Table</code>.</p></div>
-            <div class="card"><h3>Real-Time SSE &amp; Rich SQLite</h3><p>Transaction-safe <code>on_live [Models]</code> SSE reactivity, <code>@index</code>/<code>@unique</code>, ACID <code>db.transaction</code>, <code>scrypt</code> passwords &amp; sandboxed <code>fs</code>.</p></div>
-            <div class="card"><h3>Zero-Friction AI Protocol</h3><p>Raw strings <code>r#"..."#</code>, map literals <code>{"k": v}</code>, <code>while</code>/<code>break</code>/<code>continue</code>, native <code>aether mcp</code> (8 tools), <code>aether fmt</code>, and full LSP.</p></div>
+            <div class="card"><h3>Auto OpenAPI 3.1 &amp; API Explorer</h3><p>Every server automatically serves <code>/_aether/openapi.json</code> and an interactive zero-dep explorer at <code>/_aether/docs</code>, plus CLI <code>aether openapi</code> &amp; <code>aether doctor</code>.</p></div>
+            <div class="card"><h3>Declarative @rate_limit &amp; @cache</h3><p>Sliding-window per-IP <code>@rate_limit N</code> (<code>429</code> + <code>Retry-After</code>) and <code>@cache N</code> that auto-invalidates on every DB write.</p></div>
+            <div class="card"><h3>Relational @ref Foreign Keys</h3><p><code>@ref(Model, cascade|restrict|set_null)</code> enforced on both SQLite and JSON fallback, plus <code>db.exists</code>, <code>db.patch</code>, and <code>db.delete_where</code>.</p></div>
+            <div class="card"><h3>Complete Runtime &amp; AI Protocol</h3><p>Universal <code>log</code>/<code>rand</code>/<code>time</code>, <code>..=</code> ranges, HMAC webhook verification + <code>http.header()</code>, and 9 MCP tools via <code>aether mcp</code>.</p></div>
           </div>
           <h2>Quick Start</h2>
           <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>git clone git@github.com:bujosa/aether.git
