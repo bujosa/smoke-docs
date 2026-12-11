@@ -4,12 +4,12 @@
 
 **Official guides, language specification, AI-Agent Protocol reference, `llms.txt`, and interactive documentation portal for Aether (`.ae`).**
 
-[![Docs Version](https://img.shields.io/badge/docs-v0.9-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Docs Version](https://img.shields.io/badge/docs-v0.9.1-6366f1?style=flat-square)](https://github.com/bujosa/aether-docs)
+[![Built in Aether](https://img.shields.io/badge/built%20in-Aether%20(.ae)-10b981?style=flat-square)](docs.ae)
 [![Compiler](https://img.shields.io/badge/compiler-bujosa%2Faether-f97316?style=flat-square)](https://github.com/bujosa/aether)
-[![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-10b981?style=flat-square)](https://github.com/bujosa/aether-todo)
-[![AI Ready](https://img.shields.io/badge/AI%20Agents-llms.txt%20%2B%2010%20MCP%20Tools-0ea5e9?style=flat-square)](llms.txt)
+[![Showcase App](https://img.shields.io/badge/example-bujosa%2Faether--todo-0ea5e9?style=flat-square)](https://github.com/bujosa/aether-todo)
 
-[Interactive Portal (`index.html`)](index.html) · [AI Spec (`llms.txt`)](llms.txt) · [Compiler Repo](https://github.com/bujosa/aether) · [Todo App Showcase](https://github.com/bujosa/aether-todo)
+[Aether Source (`docs.ae`)](docs.ae) · [Interactive Portal (`index.html`)](index.html) · [AI Spec (`llms.txt`)](llms.txt) · [Compiler Repo](https://github.com/bujosa/aether)
 
 </div>
 
@@ -37,13 +37,30 @@
 
 ---
 
-## Interactive Documentation Website
+## Interactive Documentation Website — **Built 100% in Aether (`.ae`)!**
 
-This repository includes a zero-dependency interactive docs portal in [`index.html`](index.html) with instant `⌘K`/`/` search, syntax highlighting, 1-click **Copy AI Spec**, URL hash routing, and zero external scripts or fonts (ready for **GitHub Pages**, **Vercel**, or **Cloudflare Pages**).
+This repository's interactive documentation site, REST search API, OpenAPI 3.1 schema, and Mobile Docs Reader are **dogfooded directly in Aether**:
 
-To preview locally:
+- [`docs.ae`](docs.ae) — Root Reactive UI (`view DocsPortal`, `theme: "docs"`, native syntax-highlighted `CodeBlock`, `ui.copy`, instant search, interactive 32-primitive UI catalog & error-code filter)
+- [`docs/models.ae`](docs/models.ae) — Shared data models (`DocSection`, `BenchmarkItem`, `CliCommand`, `McpToolEntry`, `ErrorCodeEntry`, `ReleaseEntry`)
+- [`docs/content.ae`](docs/content.ae) — All 9 `v0.9.1` sections, real optimization benchmarks, canonical AI spec & pure search helpers
+- [`docs/api.ae`](docs/api.ae) — Live REST API (`@get "/api/docs/sections"`, `/search`, `/spec`, `/benchmarks`, `/errors`, `@cache`, `@rate_limit`) + inline `test` blocks
+
+Compiled outputs (`aether build docs.ae --target all --out dist --minify`):
+- **Static Web (GitHub Pages / Vercel / Cloudflare Pages):** [`index.html`](index.html), [`app.js`](app.js), [`styles.css`](styles.css)
+- **Full-Stack Server + REST API + `/_aether/docs`:** [`dist/server/server.mjs`](dist/server/server.mjs)
+- **Mobile Docs Reader (React Native / Expo):** [`dist/mobile/App.tsx`](dist/mobile/App.tsx)
+
+### Run Locally
 
 ```bash
+# Option A: Full-stack Aether server (Web + REST API + OpenAPI 3.1 + /_aether/docs + Gzip/ETag)
+PORT=3125 bun dist/server/server.mjs
+
+# Option B: Pure static preview (zero backend required!)
 python3 -m http.server 4173
-# Open http://localhost:4173
+
+# Rebuild & run inline tests with the Aether compiler
+aether check docs.ae && aether test docs.ae
+aether build docs.ae --target all --out dist --minify
 ```

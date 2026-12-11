@@ -57,8 +57,8 @@
 - `json`: `json.encode`, `json.decode("M", text)->Result<M, String>`.
 - Universal: `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `time.wait`, `time.now`, `time.iso`, `rand.int`, `rand.float`, `rand.bool`, `rand.uuid`, `rand.pick`, `log.info/warn/error`.
 
-### UI Primitives (31) & Client Helpers
-- Layout (`width`, `grow`, `radius`, `tone`, `hide_on`): `Page`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`
-- Display: `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`
+### UI Primitives (32) & Client Helpers
+- Layout (`width`, `grow`, `radius`, `tone`, `hide_on`): `Page(theme: "focus|store|dark|docs")`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`
+- Display: `CodeBlock(code, lang?, title?, copyable?)`, `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`
 - Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`
-- Client helpers: `ui.navigate`, `ui.back`, `ui.set_token`, `ui.clear_token`, `ui.get_token`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.pulse`, `ui.burst`, `storage.get/set/remove`, `device.haptics.impact`, `device.camera.capture`, `device.gps.current`, `device.biometrics.authenticate`, `device.push.request_permission`.
+- Client helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.set_token`, `ui.clear_token`, `ui.get_token`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.pulse`, `ui.burst`, `storage.get/set/remove`, `device.haptics.impact`, `device.camera.capture`, `device.gps.current`, `device.biometrics.authenticate`, `device.push.request_permission`.

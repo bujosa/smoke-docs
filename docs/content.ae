@@ -1,0 +1,574 @@
+// Aether Official Documentation Portal — Canonical v0.9.1 Content & Pure Search Helpers
+
+import "./models.ae"
+
+fn ai_spec_v09() -> String {
+  r##"# Aether (.ae) v0.9.1 — AI-Agent Quick Reference
+
+Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + Router), and Mobile (React Native / Expo).
+
+## Core Rules
+1. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`.
+2. NO `async`/`await` — inferred transitively across calls (`E0304`/`E0305`).
+3. Strict equality `==`/`!=` (NEVER `===`). Loops: `for x in xs {}`, `while cond {}`, `break`, `continue`. Ranges: `0..n` & `0..=n`.
+4. NO `null`/`undefined` — `Option<T>` (`some(x)`/`None`) & `Result<T, E>` (`ok(x)`/`err(e)`). Exhaustive `match` (`E0120`), `if let`, `.unwrap_or(def)`, `?` + `.ok_or("msg")`.
+5. Raw strings: `r"..."`, `r#"{"a":1}"#`. Map literals: `{ "k": v }`, `{:}`.
+6. Explicit effects `uses [...]` (`E0301`/`E0302`):
+   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `auth.user`, `auth.admin`
+   - Client-only: `ui`, `storage.local` | Mobile-only: `device.*` | Universal: `net`, `time`, `rand`, `log`
+
+## Declarations
+- `import "./m.ae"` | `import "./m.ae" as m` | `import { A, B as C } from "./m.ae"`
+- `enum E { Unit, Pay(T) }` — dot notation (`E.Unit`, `E.values()`), NEVER `::`.
+- `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }`
+- `service S { @get "/api/x/:id" @cache 30 @rate_limit 120 fn ...; @post "/webhooks/h" fn (body: String) ...; @every 60 fn ...; @cron "0 9 * * *" fn ... }`
+- `view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} render { ... Slot() ... } }`
+- `route "/path/:id" -> V` | `test "name" { assert cond }`
+
+## UI Primitives (32) & Helpers
+- Layout: `Page(theme: "focus|store|dark|docs")`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`
+- Display: `CodeBlock(code, lang?, title?, copyable?)`, `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`
+- Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`
+- Helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.set_token/get_token/clear_token`, `storage.*`, `device.*`
+
+## CLI (14) & MCP (10 Tools)
+`aether context <file> [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor --json` · `test --json` · `dev --port 3000` · `build --target all --out dist [--minify]` · `new` · `lsp` · `mcp`"##
+}
+
+fn all_sections() -> List<DocSection> {
+  [
+    DocSection(
+      id: "sec-overview",
+      slug: "overview",
+      num: "01",
+      title: "Overview & Benchmarks",
+      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v0.9.1 · DOGFOODED IN .AE",
+      lead: "Aether (.ae) compiles one canonical, strongly-checked language into Backend (REST/Webhooks, OpenAPI 3.1, SQLite FKs, @cache, @rate_limit, Gzip/ETag, Cron, Live SSE), Reactive Web DOM, and React Native / Expo — with 0 Rust crates and 0 npm packages. This entire docs portal is itself written in Aether!",
+      snippet_title: "app.ae · Full-stack Backend + SQLite + OpenAPI + Cache + Web + Mobile in 32 lines",
+      snippet_lang: "ae",
+      snippet_code: r#"model Task {
+  id: String
+  @index title: String where len(title) >= 1
+  done: Bool = false
+}
+
+service Tasks {
+  @get "/api/tasks"
+  @cache 30
+  @rate_limit 120
+  fn list() -> Result<List<Task>, String> uses [db.read] {
+    ok(db.all("Task"))
+  }
+
+  @post "/api/tasks"
+  fn create(title: String) -> Result<Task, String> uses [db.write] requires len(title.trim()) > 0 {
+    let t = Task(id: uid(), title: title.trim(), done: false)
+    db.insert("Task", t)
+    ok(t)
+  }
+}
+
+view TaskApp() uses [ui, net] {
+  state items: List<Task> = []
+  state draft: String = ""
+  on_mount { refresh() }
+  on_live [Task] { refresh() }
+
+  fn refresh() uses [net] {
+    match Tasks.list() { Ok(xs) => { items = xs } Err(_) => {} }
+  }
+  fn add() uses [net] {
+    match Tasks.create(draft) { Ok(_) => { draft = "" } Err(e) => { ui.toast(e) } }
+  }
+
+  render {
+    Page(title: "Aether Tasks", theme: "focus") {
+      Column(gap: 16, width: "lg") {
+        Heading("Aether Tasks")
+        Row(gap: 8) {
+          Input(value: bind draft, placeholder: "Add task...", on_submit: add)
+          Button(label: "+ Add", on_click: add)
+        }
+        for t in items { Card(radius: "md") { Text(t.title, strike: t.done) } }
+      }
+    }
+  }
+}
+route "/" -> TaskApp"#,
+      callout: "Dogfooding proof: you are reading an app compiled by `aether build docs.ae --target all --out dist --minify` (Web DOM + REST API + OpenAPI 3.1 + Expo Mobile from the exact same `.ae` source!).",
+      highlights: [
+        "0 external Rust crates in Cargo.toml -> 2.0 MB stripped LTO binary compiling apps in 8-15 ms",
+        "Routed-view deduplication + cross-target reachability tree-shaking + zero-dep --minify",
+        "Automatic node:zlib Gzip + ETag 304 Not Modified on static assets & /_aether/openapi.json",
+        "AI-Agent-First: single-call aether context (~400 tokens), 10 MCP tools, llms.txt & aether fix"
+      ]
+    ),
+    DocSection(
+      id: "sec-syntax",
+      slug: "syntax",
+      num: "02",
+      title: "Syntax, Types & Stdlib",
+      eyebrow: "02 · CORE LANGUAGE",
+      lead: "One canonical syntax built for local reasoning: immutable by default, zero function coloring (no async/await), no null/undefined, exhaustive match, raw strings, map literals, inclusive ranges, and a unified snake_case standard library.",
+      snippet_title: "syntax.ae · Multi-file import, enum, exhaustive match, while, ranges, raw strings & maps",
+      snippet_lang: "ae",
+      snippet_code: r##"import "./models.ae"
+import { Product, Review as ItemReview } from "./models.ae"
+
+enum OrderStatus { Pending, Paid, Cancelled(String) }
+
+fn describe(s: OrderStatus) -> String {
+  match s {
+    OrderStatus.Pending => "Waiting for payment"
+    OrderStatus.Paid => "Confirmed"
+    OrderStatus.Cancelled(reason) => "Cancelled: {reason}"
+  }
+}
+
+fn summarize(nums: List<Int>) -> Map<String, Int> {
+  let raw_json = r#"{"ok": true, "mode": "raw"}"#
+  let mut acc = 0
+  for n in 1..=5 { acc += n }
+  let unique_sum = nums.unique().sum()
+  { "range_sum": acc, "unique_sum": unique_sum, "len": raw_json.len() }
+}"##,
+      callout: "Zero function coloring: never write `async` or `await`. The compiler computes transitive async graphs automatically and rejects async calls inside `derived`, `render`, and `db.transaction` (E0304-E0306).",
+      highlights: [
+        "let (immutable, E0115 on mutation) vs let mut — const/var/===/::/null auto-healed by aether fix",
+        "Option<T> (some(x)/None) & Result<T, E> (ok(x)/err(e)) with exhaustive match (E0120), if let, ? and .ok_or()",
+        r##"Raw strings r"..." / r#"..."#, map literals { "k": v } / {:}, ranges 0..n & 0..=n, while/break/continue"##,
+        "Unified snake_case stdlib: .is_empty, .first, .last, .find (Option), .reduce, .flat_map, .sum, .unique, .parse_int, .unwrap_or"
+      ]
+    ),
+    DocSection(
+      id: "sec-models",
+      slug: "models",
+      num: "03",
+      title: "Models, @ref & SQLite",
+      eyebrow: "03 · RELATIONAL DATA LAYER",
+      lead: "Every model compiles into its own typed SQLite WAL table with automatic schema evolution, declarative @index / @unique constraints, @ref Foreign Keys enforced on both SQLite and JSON fallback, rich parameterized queries, and ACID transactions.",
+      snippet_title: "models.ae · @ref(Model, cascade|restrict|set_null), @unique, @index, db.patch & ACID tx",
+      snippet_lang: "ae",
+      snippet_code: r#"model Product {
+  id: String
+  @unique slug: String
+  @index category: String = "General"
+  price_cents: Int where price_cents > 0
+  stock: Int = 0
+}
+
+model Review {
+  id: String
+  @ref(Product, cascade) @index product_id: String
+  rating: Int where rating >= 1 && rating <= 5
+  comment: String = ""
+}
+
+service Inventory {
+  fn buy(product_id: String, qty: Int) -> Result<Product, String> uses [db.read, db.write] {
+    db.transaction(() => {
+      let p = db.find("Product", product_id).ok_or("Product not found")?
+      if p.stock < qty { return err("Out of stock") } // Automatic rollback, no spurious SSE!
+      let next = db.patch("Product", product_id, stock: p.stock - qty).ok_or("Update failed")?
+      ok(next)
+    })
+  }
+}"#,
+      callout: "Relational integrity everywhere: `@ref(Target[, restrict|cascade|set_null])` emits `REFERENCES` with `PRAGMA foreign_keys = ON` in SQLite AND mirrors identical cascade/restrict/set_null rules in the JSON fallback store.",
+      highlights: [
+        "Queries: db.all, db.find (Option), db.exists (Bool), db.where / db.first / db.count",
+        "Typed SQL filters: exact, _gt, _gte, _lt, _lte, _ne, _contains, _in + order_by, limit, offset",
+        "Mutations: db.insert (strict), db.upsert, db.update, partial db.patch, db.delete, db.delete_where",
+        r"ACID db.transaction(() => { ... }): BEGIN IMMEDIATE + nested SAVEPOINTs, rolls back on Err or ?"
+      ]
+    ),
+    DocSection(
+      id: "sec-api",
+      slug: "api",
+      num: "04",
+      title: "REST, OpenAPI, Cache & Cron",
+      eyebrow: "04 · PRODUCTION API ENGINE",
+      lead: "Turn any service method into a hardened HTTP REST endpoint, raw-body Webhook handler, or scheduled background job using declarative annotations — with automatic OpenAPI 3.1.0, interactive /_aether/docs, @cache, @rate_limit, Gzip, and ETag 304.",
+      snippet_title: "api.ae · Declarative @get/@post, @cache, @rate_limit, Webhook HMAC & @every/@cron",
+      snippet_lang: "ae",
+      snippet_code: r#"service Catalog {
+  @get "/api/products"
+  @cache 30
+  @rate_limit 120
+  fn list(category: String) -> Result<List<Product>, String> uses [db.read] {
+    ok(db.where("Product", category: category, order_by: "-price_cents", limit: 50))
+  }
+
+  @post "/webhooks/stripe"
+  @rate_limit 60
+  fn stripe_hook(body: String) -> Result<Bool, String> uses [db.write, secrets] {
+    let sig = http.header("x-stripe-signature").unwrap_or("")
+    let expected = auth.hmac_sha256("whsec_live", body)
+    if !auth.timing_safe_eq(sig, expected) { return err("Invalid signature") }
+    ok(true)
+  }
+
+  @every 60
+  fn heartbeat() uses [db.read, log] { log.info("Alive") }
+
+  @cron "0 9 * * *"
+  fn daily_summary() uses [db.read, log] { log.info("Daily report sent") }
+}"#,
+      callout: "Every Aether server automatically serves pre-gzipped `GET /_aether/openapi.json` (ETag 304), zero-dep interactive `GET /_aether/docs`, `GET /_aether/health`, security headers (`nosniff`, `DENY`), and optional `AETHER_LOG=json`.",
+      highlights: [
+        "@get, @post, @put, @patch, @delete with :params, query strings, raw body: String & decoded JSON models",
+        "@cache N caches GET responses (X-Aether-Cache: HIT|MISS) and auto-invalidates on any DB write",
+        "@rate_limit N enforces per-IP 60s sliding windows (429 + Retry-After + X-RateLimit-* headers)",
+        "@every N and 5-field @cron \"m h dom mon dow\" validated at compile time (E0102, E0139, E0301)"
+      ]
+    ),
+    DocSection(
+      id: "sec-effects",
+      slug: "effects",
+      num: "05",
+      title: "Effects, Auth & Interop",
+      eyebrow: "05 · CAPABILITY SECURITY & INTEROP",
+      lead: "Every side effect is explicit in `uses [...]`. The compiler enforces strict Server/Web/Mobile security boundaries at compile time and strips server-only code from client bundles automatically.",
+      snippet_title: "interop.ae · Scrypt auth, HMAC tokens, sandboxed fs, env, net, json & extern fn FFI",
+      snippet_lang: "ae",
+      snippet_code: r#"extern fn render_pdf(html: String) -> Result<String, String> from "./lib/pdf.mjs" uses [fs.write]
+
+service Accounts {
+  fn register(email: String, pass: String) -> Result<String, String> uses [db.write, secrets] {
+    let hash = auth.hash_password(pass) // scryptSync + random salt
+    db.insert("User", User(id: uid(), email: email, pass_hash: hash, role: "user"))
+    ok(auth.issue_token(email, "user"))
+  }
+
+  fn sync_rates() -> Result<Rate, String> uses [env, net, fs.write] {
+    let key = env.require("RATES_API_KEY")?
+    let body = net.get("https://api.example.com/rate", headers: { "Authorization": "Bearer {key}" })?
+    fs.write_text("rates.json", body)? // strictly sandboxed in .aether-data/files/
+    json.decode("Rate", body)
+  }
+}"#,
+      callout: "Forgetting any capability triggers `E0201` with a deterministic autofix (`aether fix`). Server effects inside `view` raise `E0301`; client effects inside `service` raise `E0302`.",
+      highlights: [
+        "Server-only: db.read, db.write, fs.read, fs.write, env, secrets, auth.user (401), auth.admin (403)",
+        "Client-only: ui, storage.local | Mobile-only: device.camera/gps/haptics/push/biometrics",
+        "Universal: net (blocked & mockable via net.mock in tests), time, rand, log",
+        "Server http.* helpers: http.header(name)->Option, http.method(), http.path(), http.ip()"
+      ]
+    ),
+    DocSection(
+      id: "sec-ui",
+      slug: "ui",
+      num: "06",
+      title: "UI (32), SSE & Mobile",
+      eyebrow: "06 · REACTIVE WEB + EXPO MOBILE",
+      lead: "Write UI once in `view` with 32 compile-time-checked primitives (including native syntax-highlighted `CodeBlock` and `ui.copy`), typed layout tokens, stateful components with `Slot()`, SPA/Mobile Router, real-time `on_live` SSE, and first-class React Native / Expo output.",
+      snippet_title: "ui.ae · Theme docs, Slot(), on_live SSE, Tabs, Table, CodeBlock & Mobile device.*",
+      snippet_lang: "ae",
+      snippet_code: r#"view DocsCard(title: String) uses [ui] {
+  render {
+    Card(padding: 18, radius: "lg") {
+      Column(gap: 10) {
+        Subheading(title)
+        Slot()
+      }
+    }
+  }
+}
+
+view OpsBoard() uses [ui, net, device.haptics] {
+  state tab: String = "Overview"
+  state orders: List<Order> = []
+  on_mount { reload() }
+  on_live [Order] { reload() } // Transaction-safe GET /_aether/events SSE
+
+  fn reload() uses [net] {
+    match Orders.list() { Ok(xs) => { orders = xs } Err(_) => {} }
+  }
+  fn copy_cmd() uses [ui, device.haptics] {
+    device.haptics.impact("medium")
+    ui.copy("aether dev app.ae --port 3000")
+    ui.toast("Copied CLI command!")
+  }
+
+  render {
+    Page(title: "Operations", theme: "docs") {
+      Column(gap: 16, width: "lg") {
+        Tabs(items: ["Overview", "Orders"], active: tab, on_change: (t) => { tab = t })
+        CodeBlock(title: "terminal", lang: "sh", code: "aether dev app.ae --port 3000")
+        Button(label: "Copy & Haptic Ping", on_click: copy_cmd)
+      }
+    }
+  }
+}
+route "/" -> OpsBoard"#,
+      callout: "Every UI tag, prop, route param (`E0132`), and layout token (`width`, `grow`, `radius`, `tone`, `hide_on` -> `E0137`) is statically verified with did-you-mean autofixes. Mobile builds auto-generate `App.tsx`, `package.json`, and `app.json`.",
+      highlights: [
+        "Layout (8): Page (focus|store|dark|docs), Column, Row, Grid, Split, Card, Divider, Slot",
+        "Display (18): CodeBlock, Heading, Subheading, Text, Badge, Stat, ProgressBar, Banner, EmptyState, Image, Price, SpecRow, Link, Spinner, Avatar, Table, Splash, Modal",
+        "Controls (6): Input(kind:), Textarea, Select, Button, Checkbox, Tabs",
+        "Client/Mobile runtime: ui.copy/toast/navigate/back/celebrate/pulse/burst, storage.*, device.*"
+      ]
+    ),
+    DocSection(
+      id: "sec-agents",
+      slug: "agents",
+      num: "07",
+      title: "AI Agents, Context & MCP",
+      eyebrow: "07 · AI-AGENT PROTOCOL",
+      lead: "Engineered from day one for 1-shot autonomous coding agents: a single-call ~400-token project snapshot (`aether context`), 10 native zero-dep MCP tools (`aether mcp`), `llms.txt`, and deterministic self-healing (`aether fix`).",
+      snippet_title: "terminal · aether context apps/shop.ae (1,680 lines -> <2.5 KB in ~1ms)",
+      snippet_lang: "sh",
+      snippet_code: r#"# 1. Single-call situational awareness (~400-600 tokens instead of 5 tool calls)
+aether context apps/shop.ae --json
+
+# 2. Deterministic AI edit-verify-heal loop
+aether check apps/shop.ae --json
+aether fix apps/shop.ae --json
+aether test apps/shop.ae --json
+aether build apps/shop.ae --target all --out dist --minify
+
+# 3. Native Zero-Dep MCP Server (10 tools over stdio)
+# { "mcpServers": { "aether": { "command": "aether", "args": ["mcp"] } } }"#,
+      callout: "Blind-Agent Benchmark: a fresh agent with zero knowledge of Aether's internals built a 283-line full-stack Todo App on attempt 1 with 0 syntax/type errors; 1 `aether fix` call cleared 4 missing `uses [net]` -> 5/5 inline tests passing in ~1 ms!",
+      highlights: [
+        "aether context <file> [--json]: multi-file graph, error status + fixable count, models, REST routes, policies, views & tests",
+        "aether mcp: 10 structured stdio tools (aether_spec, aether_context, aether_check, aether_fix, aether_outline, aether_symbol, aether_test, aether_build, aether_fmt, aether_openapi)",
+        "LLM anti-habit recovery heals const/var, ===, function/def, async/await, Enum::Variant, null, missing uses & UI typos",
+        "Machine-readable llms.txt published alongside this live Aether-compiled docs portal"
+      ]
+    ),
+    DocSection(
+      id: "sec-cli",
+      slug: "cli",
+      num: "08",
+      title: "CLI (14), Minify & Errors",
+      eyebrow: "08 · TOOLING & DIAGNOSTICS",
+      lead: "14 zero-dependency commands in one 2.0 MB stripped Rust binary — from instant scaffolding (`aether new`) and SSE hot-reload (`aether dev`) to tree-shaken minified production builds (`--minify`) and structured error codes (`E0001`-`E0406`).",
+      snippet_title: "terminal · End-to-end Aether workflow from scaffold to minified production",
+      snippet_lang: "sh",
+      snippet_code: r#"aether doctor                             # Verify Bun, Node, SQLite toolchain
+aether new my-app --template fullstack    # Scaffold fullstack | api | minimal
+cd my-app
+aether context app.ae                     # ~400-token project snapshot
+aether dev app.ae --port 3000             # Live watcher + .env + SSE HMR + error overlay
+aether test app.ae --json                 # Isolated :memory: SQLite inline tests (~1ms)
+aether build app.ae --target all --out dist --minify
+PORT=3000 AETHER_LOG=json bun dist/server/server.mjs"#,
+      callout: "Exit codes are deterministic for scripts and CI pipelines: `0` = OK · `1` = check/compile/test failure · `2` = CLI usage or I/O error.",
+      highlights: [
+        "14 commands: spec, context, check, fix, fmt, outline, openapi, test, build, dev, new, doctor, lsp, mcp",
+        "aether build --minify strips duplicate views, tree-shakes across realms, and minifies JS & CSS",
+        "Zero-dep LSP (aether lsp) + zero-npm VS Code / Cursor extension in editors/vscode/",
+        "Filter the complete E0001-E0406 diagnostic catalog interactively below"
+      ]
+    ),
+    DocSection(
+      id: "sec-releases",
+      slug: "releases",
+      num: "09",
+      title: "Release History (v0.3-v0.9)",
+      eyebrow: "09 · CHANGELOG & ROADMAP",
+      lead: "Every Aether milestone ships with zero external Rust crates, zero npm packages in Backend/Web outputs, and cross-runtime CI verification on both Bun and Node 24.",
+      snippet_title: "roadmap.ae · What shipped through v0.9.1 & what comes next in v1.0",
+      snippet_lang: "ae",
+      snippet_code: r#"// Shipped through v0.9.1 (91/91 tests passing on Bun 1.3.11 & Node 24.1.0):
+// v0.3   Gradual types, enum + exhaustive match (E0120), composable views, real ?
+// v0.4   Multi-file import, stateful components + Slot(), Router, SQLite WAL, HMAC Auth
+// v0.5   Relational SQLite + ACID tx, env/net/json/extern, LSP + VS Code, HMR dev, aether new
+// v0.6   on_live SSE, @index/@unique, MCP server, aether fmt, Mobile parity, raw strings, maps
+// v0.7   @get-@delete REST/Webhooks, @every/@cron, @ref FKs, db.patch/exists, webhook HMAC
+// v0.8   Auto OpenAPI 3.1 + /_aether/docs, @rate_limit, @cache, aether doctor
+// v0.8.1 Routed-view dedup, tree-shaking, --minify, Gzip + ETag 304 (-88.3% wire Web JS)
+// v0.9   AI-Agent Context Engine (aether context + 10th MCP tool) & llms.txt
+// v0.9.1 CodeBlock primitive, ui.copy(), docs theme & dogfooded pure-Aether docs portal!
+//
+// Next -> v1.0:
+// - Typed JOIN/preload over @ref(Model) + versioned SQL migrations
+// - Optimistic UI blocks + bidirectional WebSocket presence channels
+// - Official .vsix VS Code package & WebAssembly / Edge Worker target"#,
+      callout: "All 3 GitHub repositories (`bujosa/aether`, `bujosa/aether-docs`, `bujosa/aether-todo`) stay 100% synced and continuously verified.",
+      highlights: [
+        "91/91 Rust compiler & live server tests passing on both Bun 1.3.11 and Node 24.1.0",
+        "Zero compiler warnings; 2.0 MB stripped LTO release binary",
+        "Three real showcase apps: Storefront (apps/shop.ae), Todo (aether-todo), and this Docs Portal (docs.ae)",
+        "Path to v1.0: typed @ref preloads, optimistic UI + WebSockets, and Edge/WASM target"
+      ]
+    )
+  ]
+}
+
+fn all_benchmarks() -> List<BenchmarkItem> {
+  [
+    BenchmarkItem(
+      id: "b-web-js",
+      asset: "web/app.js",
+      before_label: "191.5 KB",
+      after_label: "116.3 KB (-39.3%)",
+      wire_label: "22.5 KB gzip",
+      savings_pct: 88
+    ),
+    BenchmarkItem(
+      id: "b-web-css",
+      asset: "web/styles.css",
+      before_label: "28.5 KB",
+      after_label: "24.0 KB (-15.7%)",
+      wire_label: "5.5 KB gzip",
+      savings_pct: 81
+    ),
+    BenchmarkItem(
+      id: "b-openapi",
+      asset: "/_aether/openapi.json",
+      before_label: "9.4 KB raw",
+      after_label: "Pre-gzip + ETag",
+      wire_label: "1.6 KB gzip (304)",
+      savings_pct: 83
+    ),
+    BenchmarkItem(
+      id: "b-mobile",
+      asset: "mobile/App.tsx",
+      before_label: "161.5 KB",
+      after_label: "133.0 KB (-17.6%)",
+      wire_label: "Tree-shaken TSX",
+      savings_pct: 18
+    ),
+    BenchmarkItem(
+      id: "b-server",
+      asset: "server/server.mjs",
+      before_label: "143.4 KB",
+      after_label: "128.4 KB (-10.5%)",
+      wire_label: "Zero-npm ESM",
+      savings_pct: 11
+    )
+  ]
+}
+
+fn all_cli_commands() -> List<CliCommand> {
+  [
+    CliCommand(id: "c1", cmd: "aether spec", speed: "<1 ms", summary: "Prints the ~1,000-token canonical v0.9 AI-agent quick reference"),
+    CliCommand(id: "c2", cmd: "aether context <file> [--json]", speed: "~1 ms", summary: "Single-call ~400-token project snapshot (files, errors, models, APIs, views)"),
+    CliCommand(id: "c3", cmd: "aether check <file> [--json]", speed: "~1 ms", summary: "Static type, effect, FK, route, cron & UI check with suggested_fixes"),
+    CliCommand(id: "c4", cmd: "aether fix <file> [--json]", speed: "~2 ms", summary: "Deterministically applies compiler auto-fixes across all imported modules"),
+    CliCommand(id: "c5", cmd: "aether fmt <file> [--write|--check]", speed: "<1 ms", summary: "Canonical 2-space comment-preserving formatter"),
+    CliCommand(id: "c6", cmd: "aether outline <file> [--json]", speed: "~1 ms", summary: "Token-compact semantic graph of symbols, routes & effects"),
+    CliCommand(id: "c7", cmd: "aether openapi <file> [--out]", speed: "~1 ms", summary: "Generates OpenAPI 3.1.0 JSON schema for REST & RPC endpoints"),
+    CliCommand(id: "c8", cmd: "aether test <file> [--json]", speed: "~1 ms", summary: "Runs inline tests with isolated :memory: SQLite, auth, env, fs & net.mock"),
+    CliCommand(id: "c9", cmd: "aether build <file> --target all --out dist [--minify]", speed: "8-15 ms", summary: "Compiles tree-shaken & minified Backend + Web + Mobile bundles"),
+    CliCommand(id: "c10", cmd: "aether dev <file> [--port 3000]", speed: "<50 ms", summary: "Live watcher + .env reload + SSE HMR + browser error overlay"),
+    CliCommand(id: "c11", cmd: "aether new <name> [--template ...]", speed: "<10 ms", summary: "Scaffolds fullstack, api, or minimal project with aether.json"),
+    CliCommand(id: "c12", cmd: "aether doctor [--json]", speed: "~20 ms", summary: "Verifies local Bun, Node, SQLite & Expo toolchain readiness"),
+    CliCommand(id: "c13", cmd: "aether lsp", speed: "<2 ms", summary: "Zero-dep stdio LSP (diagnostics, hover, goto, completion, format)"),
+    CliCommand(id: "c14", cmd: "aether mcp", speed: "<2 ms", summary: "Zero-dep stdio Model Context Protocol server (10 AI-agent tools)")
+  ]
+}
+
+fn all_mcp_tools() -> List<McpToolEntry> {
+  [
+    McpToolEntry(id: "m1", name: "aether_spec", version: "v0.6+", summary: "Returns the canonical ~1,000-token v0.9 language quick reference"),
+    McpToolEntry(id: "m2", name: "aether_context", version: "v0.9 NEW", summary: "Single-call ~400-token multi-file project snapshot (files, errors, models, routes, views)"),
+    McpToolEntry(id: "m3", name: "aether_check", version: "v0.6+", summary: "Static diagnostics JSON with exact file/line spans & machine-applicable suggested_fixes"),
+    McpToolEntry(id: "m4", name: "aether_fix", version: "v0.6+", summary: "Deterministically applies safe auto-fixes across all imported .ae modules"),
+    McpToolEntry(id: "m5", name: "aether_outline", version: "v0.6+", summary: "Token-compact JSON symbol graph of models, services, views & effects"),
+    McpToolEntry(id: "m6", name: "aether_symbol", version: "v0.6+", summary: "Reads exact signature & source slice of one symbol without reading whole files"),
+    McpToolEntry(id: "m7", name: "aether_test", version: "v0.6+", summary: "Runs inline test blocks in isolated :memory: SQLite + mocked net/env/fs"),
+    McpToolEntry(id: "m8", name: "aether_build", version: "v0.6+", summary: "Compiles Backend, Web & Mobile targets (supports minify: true)"),
+    McpToolEntry(id: "m9", name: "aether_fmt", version: "v0.6+", summary: "Formats .ae files canonically (2-space indent, comment-preserving)"),
+    McpToolEntry(id: "m10", name: "aether_openapi", version: "v0.8+", summary: "Generates full OpenAPI 3.1.0 JSON schema from .ae services")
+  ]
+}
+
+fn all_error_codes() -> List<ErrorCodeEntry> {
+  [
+    ErrorCodeEntry(id: "e1", range: "E0001-E0039", category: "Syntax & Anti-Habits", details: "Auto-fixable const/var/===/function/def/async/await/::/null, string interpolation (E0020), extern syntax (E0021)"),
+    ErrorCodeEntry(id: "e2", range: "E0040-E0045", category: "Modules & FFI", details: "Import cycle (E0040), missing file (E0041), unknown export (E0042), missing .mjs FFI (E0043), alias shadow (E0045)"),
+    ErrorCodeEntry(id: "e3", range: "E0100-E0119", category: "Types & Schema", details: "Duplicate decl/route (E0100), arity/job params (E0102), gradual type/field/immutability (E0110-E0115), missing id: String (E0116)"),
+    ErrorCodeEntry(id: "e4", range: "E0120", category: "Exhaustiveness", details: "Non-exhaustive match on enum, Option, Result, Bool or literals (functions & render)"),
+    ErrorCodeEntry(id: "e5", range: "E0130-E0137", category: "UI & Layout Tokens", details: "Unknown UI tag/prop with did-you-mean autofix, route param mismatch (E0132), invalid layout token (E0137)"),
+    ErrorCodeEntry(id: "e6", range: "E0138-E0142", category: "REST, Cron, FKs & Policies", details: "Reserved /_aether/ route (E0138), invalid @cron/@every (E0139), @ref FK checks (E0140-E0141), @cache/@rate_limit (E0142)"),
+    ErrorCodeEntry(id: "e7", range: "E0201", category: "Effects", details: "Undeclared capability in uses [...] — always provides a deterministic autofix"),
+    ErrorCodeEntry(id: "e8", range: "E0301-E0308", category: "Realm & Async Boundaries", details: "Server effect in view (E0301), client effect in service (E0302), async in derived/render/tx (E0304-E0306), extern realm (E0308)"),
+    ErrorCodeEntry(id: "e9", range: "E0401-E0406", category: "Control Flow", details: "? / .ok_or() propagation rules (E0401-E0404), break/continue outside loop (E0406)")
+  ]
+}
+
+fn all_releases() -> List<ReleaseEntry> {
+  [
+    ReleaseEntry(id: "r91", version: "v0.9.1", title: "Dogfooded Docs, CodeBlock & ui.copy", tone: "success", summary: "Added native syntax-highlighted CodeBlock primitive (#32), ui.copy(), docs theme, subpath-safe assets, and rebuilt aether-docs in pure Aether (.ae)."),
+    ReleaseEntry(id: "r90", version: "v0.9.0", title: "AI-Agent Context Engine", tone: "success", summary: "Single-call ~400-token aether context [--json], 10th native MCP tool aether_context, and llms.txt."),
+    ReleaseEntry(id: "r81", version: "v0.8.1", title: "Ultra-Optimization Engine", tone: "accent", summary: "Routed-view dedup, cross-target reachability tree-shaking, zero-dep --minify (JS/CSS), automatic Gzip + ETag 304 (-88.3% wire Web JS)."),
+    ReleaseEntry(id: "r80", version: "v0.8.0", title: "Production API Engine", tone: "accent", summary: "Auto OpenAPI 3.1.0 (/_aether/openapi.json & /_aether/docs), @rate_limit, DB-invalidated @cache, security headers, AETHER_LOG=json & aether doctor."),
+    ReleaseEntry(id: "r70", version: "v0.7.x", title: "REST, Cron, FKs & Stdlib", tone: "neutral", summary: "@get-@delete REST/Webhooks, @every/@cron jobs, @ref FKs (restrict/cascade/set_null), db.exists/patch/delete_where, universal log/rand/time, ..=, webhook HMAC & http.header."),
+    ReleaseEntry(id: "r60", version: "v0.6.x", title: "Live SSE, MCP & Mobile Parity", tone: "neutral", summary: "Transaction-safe on_live SSE, @index/@unique rich SQL queries, aether mcp, aether fmt, raw strings, maps, while, scrypt, fs, Expo device.* & Tabs/Avatar/Table."),
+    ReleaseEntry(id: "r50", version: "v0.5.0", title: "Relational SQLite, LSP & HMR", tone: "neutral", summary: "Per-model SQLite tables + ACID db.transaction, env/net/json/extern fn, zero-dep aether lsp + VS Code extension, aether dev HMR & aether new."),
+    ReleaseEntry(id: "r40", version: "v0.4.0", title: "Modules, Router & Auth", tone: "neutral", summary: "Multi-file import, match/if let in render, stateful components + Slot(), SPA/Mobile Router, SQLite WAL & HMAC-SHA256 Bearer Auth.")
+  ]
+}
+
+fn ui_catalog_rows(category: String) -> List<List<String>> {
+  match category {
+    "Layout (8)" => [
+      ["Page", "title, theme (focus|store|dark|docs)", "Root container & theme switcher"],
+      ["Column / Row", "gap, padding, align, justify, width, grow, radius, tone, hide_on", "Flex stack primitives with responsive tokens"],
+      ["Grid / Split", "columns, gap, width, hide_on", "Responsive grid & sticky sidebar/main split"],
+      ["Card", "padding, variant (elevated|sidebar|list|item), radius, tone", "Themed surface container"],
+      ["Divider / Slot", "key", "Horizontal divider & component children slot"]
+    ]
+    "Controls (6)" => [
+      ["Input", "value: bind s, kind (text|password|email|number|search|tel|url|date), on_submit", "Two-way bound input with keyboard shortcuts"],
+      ["Textarea", "value: bind s, rows, max_length, placeholder, label", "Multi-line bound text editor"],
+      ["Select", "value: bind s, options, label, on_cancel", "Native dropdown (Web) / modal picker (Mobile)"],
+      ["Button", "label, variant (primary|secondary|ghost|danger|nav), active, on_click", "Accessible button with pressed/disabled states"],
+      ["Checkbox", "checked: bind b, label, on_change", "Boolean toggle (Checkbox on Web, Switch on Mobile)"],
+      ["Tabs", "items: List<String>, active: String, on_change: (t) => ...", "ARIA tablist compiled to Web & React Native"]
+    ]
+    _ => [
+      ["CodeBlock", "code, lang, title, copyable (v0.9.1 NEW)", "XSS-safe syntax-highlighted code block + Copy"],
+      ["Table", "columns: List<String>, rows: List<List<String>>, empty_text", "Structured responsive data table"],
+      ["Avatar / Badge / Stat", "name, src, size, tone, label, value", "Visual indicators, initials avatars & KPI cards"],
+      ["ProgressBar / Spinner", "value, max, label, size", "Progress meters & loading indicators"],
+      ["Banner / EmptyState / Modal / Splash", "title, subtitle, open, on_close, tone", "Feedback banners, empty views & dialogs"],
+      ["Link / Image / Price / SpecRow", "to, label, variant, src, cents", "Sanitized router/external links & commerce display"]
+    ]
+  }
+}
+
+fn search_sections(query: String) -> List<DocSection> {
+  let q = query.trim().to_lower()
+  if q.is_empty() {
+    return all_sections()
+  }
+  all_sections().filter((s) => {
+    s.title.to_lower().contains(q)
+      || s.slug.to_lower().contains(q)
+      || s.lead.to_lower().contains(q)
+      || s.snippet_code.to_lower().contains(q)
+      || s.callout.to_lower().contains(q)
+      || s.highlights.any((h) => h.to_lower().contains(q))
+  })
+}
+
+fn filter_errors(query: String) -> List<ErrorCodeEntry> {
+  let q = query.trim().to_lower()
+  if q.is_empty() {
+    return all_error_codes()
+  }
+  all_error_codes().filter((e) => {
+    e.range.to_lower().contains(q)
+      || e.category.to_lower().contains(q)
+      || e.details.to_lower().contains(q)
+  })
+}
+
+fn find_section(slug: String) -> Option<DocSection> {
+  all_sections().find((s) => s.slug == slug)
+}
+
+fn section_index(slug: String) -> Int {
+  let secs = all_sections()
+  let mut idx = 0
+  let mut i = 0
+  for s in secs {
+    if s.slug == slug { idx = i }
+    i += 1
+  }
+  idx
+}

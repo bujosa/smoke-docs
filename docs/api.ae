@@ -1,0 +1,87 @@
+// Aether Official Documentation Portal — Live REST API & Inline Tests (v0.9.1)
+
+import "./models.ae"
+import "./content.ae"
+
+service DocsApi {
+  @get "/api/docs/sections"
+  @cache 300
+  @rate_limit 240
+  fn list_sections() -> Result<List<DocSection>, String> {
+    ok(all_sections())
+  }
+
+  @get "/api/docs/sections/:slug"
+  @cache 300
+  @rate_limit 240
+  fn get_section(slug: String) -> Result<DocSection, String> {
+    find_section(slug).ok_or("Documentation section '{slug}' not found")
+  }
+
+  @get "/api/docs/search"
+  @cache 60
+  @rate_limit 240
+  fn search(q: String) -> Result<List<DocSection>, String> {
+    ok(search_sections(q))
+  }
+
+  @get "/api/docs/spec"
+  @cache 300
+  @rate_limit 240
+  fn spec() -> Result<String, String> {
+    ok(ai_spec_v09())
+  }
+
+  @get "/api/docs/benchmarks"
+  @cache 300
+  @rate_limit 240
+  fn benchmarks() -> Result<List<BenchmarkItem>, String> {
+    ok(all_benchmarks())
+  }
+
+  @get "/api/docs/errors"
+  @cache 300
+  @rate_limit 240
+  fn errors(q: String) -> Result<List<ErrorCodeEntry>, String> {
+    ok(filter_errors(q))
+  }
+}
+
+test "all 9 documentation sections exist with syntax snippets" {
+  let secs = all_sections()
+  assert secs.len() == 9
+  assert secs.all((s) => !s.snippet_code.is_empty() && !s.highlights.is_empty())
+}
+
+test "instant search finds OpenAPI, @ref, CodeBlock and MCP sections" {
+  let oa = search_sections("openapi")
+  assert oa.len() >= 1
+  let fk = search_sections("@ref")
+  assert fk.any((s) => s.slug == "models")
+  let cb = search_sections("CodeBlock")
+  assert cb.any((s) => s.slug == "ui")
+  let mcp = search_sections("aether_context")
+  assert mcp.any((s) => s.slug == "agents")
+}
+
+test "error code filter matches E0301 and E0120 accurately" {
+  let e301 = filter_errors("E0301")
+  assert e301.len() == 1
+  assert e301[0].category == "Realm & Async Boundaries"
+  let e120 = filter_errors("E0120")
+  assert e120.len() == 1
+}
+
+test "REST DocsApi endpoints return sections, spec and 404 on unknown slug" {
+  assert DocsApi.list_sections().is_ok()
+  assert DocsApi.get_section("overview").is_ok()
+  assert DocsApi.get_section("does-not-exist").is_err()
+  match DocsApi.spec() {
+    Ok(text) => {
+      assert text.contains("v0.9.1")
+      assert text.contains("CodeBlock")
+      assert text.contains("aether context")
+    }
+    Err(_) => { assert false }
+  }
+}

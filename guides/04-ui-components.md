@@ -6,12 +6,12 @@ Every tag, prop name, and layout token is **verified at compile time** (`E0130`â
 
 ---
 
-## 1. Complete 31-Primitive Catalog
+## 1. Complete 32-Primitive Catalog
 
 ### Layout & Structure (8)
 | Component | Key Props |
 |---|---|
-| `Page` | `title`, `theme` (`"focus" \| "store" \| "dark"`) |
+| `Page` | `title`, `theme` (`"focus" \| "store" \| "dark" \| "docs"`) |
 | `Column` | `gap`, `align`, `padding`, `width`, `grow`, `radius`, `hide_on` |
 | `Row` | `gap`, `align`, `justify`, `wrap`, `padding`, `width`, `grow`, `hide_on` |
 | `Grid` | `cols`, `gap`, `width`, `hide_on` |
@@ -20,8 +20,10 @@ Every tag, prop name, and layout token is **verified at compile time** (`E0130`â
 | `Divider` | `label` |
 | `Slot` | Renders passed children inside reusable stateful components |
 
-### Display & Feedback (17)
+### Display & Feedback (18)
 | Component | Key Props |
+|---|---|
+| `CodeBlock` | `code` (or positional), `lang` (`"ae" \| "sh" \| ...`), `title`, `copyable` (`Bool`) â€” built-in XSS-safe syntax highlighting + Copy button (`v0.9.1`) |
 |---|---|
 | `Heading` / `Subheading` / `Text` | Positional text, `tone`, `size`, `strike`, `muted`, `align` |
 | `Badge` | Positional label, `tone` |
@@ -105,6 +107,6 @@ route "/" -> LiveBoard
 ## 4. Client & Mobile Runtime Helpers
 
 - **Navigation & Auth:** `ui.navigate(path)`, `ui.back()`, `ui.set_token(tok)`, `ui.get_token()`, `ui.clear_token()`
-- **Micro-UX:** `ui.toast(msg, tone:)`, `ui.focus(id)`, `ui.celebrate()`, `ui.pulse(id)`, `ui.burst(id)`
+- **Micro-UX & Clipboard:** `ui.copy(text)`, `ui.toast(msg)`, `ui.focus(id)`, `ui.celebrate()`, `ui.pulse(id)`, `ui.burst(id)`
 - **Persistence:** `storage.get(k)`, `storage.set(k, v)`, `storage.remove(k)` (`localStorage` on Web, `@react-native-async-storage/async-storage` with automatic hydration on Mobile)
 - **Native Expo Capabilities (`uses [device.*]`):** `device.haptics.impact`, `device.camera.capture`, `device.gps.current`, `device.biometrics.authenticate`, `device.push.request_permission`

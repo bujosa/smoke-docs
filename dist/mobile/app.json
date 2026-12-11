@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Aether (.ae) v0.9.1 — Official Docs (Built in Aether)",
+    "slug": "aether-ae-v0-9-1-official-docs-built-in-aether",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "edgeToEdgeEnabled": true
+    }
+  }
+}

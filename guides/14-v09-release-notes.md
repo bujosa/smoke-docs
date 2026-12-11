@@ -40,8 +40,17 @@ Deep compiler & runtime pass delivering massive bundle and transfer reductions w
 
 ---
 
-## 3. Quality Gate
+## 3. Dogfooded Documentation Portal & `v0.9.1` Primitives
 
-- **90 / 90 Rust tests passing** on both **Bun 1.3.11** and **Node 24.1.0** with **0 warnings**.
+- **New Primitive #32 — `CodeBlock(code, lang?, title?, copyable?)`:** First-class cross-platform code viewer with zero-dep XSS-safe pure-VDOM Aether syntax highlighting + 1-click Copy button on Web and native dark monospace card on Mobile.
+- **New Client Helper — `ui.copy(text)`:** Cross-platform clipboard copy with automatic fallback on HTTP localhost.
+- **New `theme: "docs"` + Subpath-Safe Static Builds:** Sticky 2-column dark glass docs layout (`.ae-page-docs .ae-split`, `.ae-card-sidebar`, `.ae-btn-nav`) and automatic relative `./styles.css` / `./app.js` for single-route apps so compiled Web bundles deploy cleanly to GitHub Pages subpaths as well as Aether servers.
+- **Dogfooded in Aether (`docs.ae`):** The entire `aether-docs` portal, live REST search API (`/api/docs/*`), OpenAPI 3.1 schema, and Mobile Docs Reader are now compiled from modular `.ae` files (`docs.ae` + `docs/{models,content,api}.ae`).
+
+---
+
+## 4. Quality Gate
+
+- **91 / 91 Rust tests passing** on both **Bun 1.3.11** and **Node 24.1.0** with **0 warnings**.
 - `node --check` verified on all minified Server & Web outputs and `editors/vscode/extension.js`.
 - Runtime health banner bumped to `"runtime": "aether-v0.9"`.
