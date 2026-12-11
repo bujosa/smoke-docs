@@ -3,9 +3,9 @@
 import "./models.ae"
 
 fn ai_spec_v09() -> String {
-  r##"# Aether (.ae) v1.2.0 — AI-Agent Quick Reference
+  r##"# Aether (.ae) v1.3.0 — AI-Agent Quick Reference
 
-Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` & `ai.stream` + Turso/LibSQL Cloud Sync + Binary Uploads `/_aether/upload` + WebSockets + Prometheus `/_aether/metrics` + `Server-Timing` + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO + Router + Optimistic UI + FileUpload), Mobile (React Native / Expo), Edge Workers (`--target edge`), and Production Deploy Bundles (`aether deploy`).
+Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + Native AI `ai.*`/`ai.stream` + Durable Queues `@worker`/`queue.*` + Email `email.*` + AES-256-GCM `crypto.*` + Turso/LibSQL Sync + Uploads + WebSockets + Prometheus `/_aether/metrics` + OpenAPI 3.1 + Cache/RateLimit + Cron + Live SSE + SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO + Optimistic UI + FileUpload + SVG Charts + Accordion), Mobile (Expo), Edge (`--target edge`), TS/Python SDKs (`aether sdk`), and Deploy Bundles (`aether deploy`).
 
 ## Core Rules
 1. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`.
@@ -25,17 +25,17 @@ Compiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + Native 
 - `view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} on_channel "room" (msg: String) {} fn act() { optimistic { ... } } render { ... Slot() ... } }` (`E0310`)
 - `realtime.publish(ch, msg)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=...`) | `--target all|server|web|mobile|edge`
 - `ai` (`uses [ai]`): `ai.complete`, `ai.stream(prompt, channel:, on_token:)`, `ai.extract("Model", prompt)` (typed schema + `where` validation), `ai.embed(text)`, `ai.cosine(a, b)` (pure), `ai.mock(pat, res)` (test-only)
-- Data, Media & Observability: `db.search("Model", q, limit:)`, Turso/LibSQL Cloud Sync (`AETHER_DB_URL`), `POST /_aether/upload` + `GET /_aether/files/:key`, `X-Request-Id`, `Server-Timing`, `GET /_aether/metrics` (Prometheus / `?format=json`)
+- Data, Queues, Email, Crypto & Telemetry: `db.search`, Turso/LibSQL Sync, `queue.enqueue`/`drain` + `@worker "topic" @retries N` (`/_aether/queues`), `email.send` (`/_aether/mailbox`), `crypto.sha256`/`base64`/`encrypt`/`decrypt`, `http.cookie`, `/_aether/upload`, `/_aether/metrics`
 - `route "/path/:id" -> V` | `test "name" { assert cond }`
 
-## UI Primitives (33) & Helpers
+## UI Primitives (35) & Helpers
 - Layout: `Page(theme: "focus|store|dark|docs")`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`
-- Display: `CodeBlock(code, lang?, title?, copyable?)`, `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`
+- Display: `CodeBlock`, `Chart(kind: "bar|line|area", labels, values)`, `Accordion(title, open?)`, `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`
 - Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`, `FileUpload(label?, accept?, on_upload:)`
 - Helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.set_token/get_token/clear_token`, `storage.*`, `device.*`
 
-## CLI (20) & MCP (14 Tools)
-`aether new [--template fullstack|api|minimal|package]` · `add <pkg> --path|--git` · `install` · `pkg audit|pack` · `migrate [--dialect sqlite|postgres]` · `bench [--iterations N]` · `deploy [--out deploy]` · `context [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor --json` · `test --json` · `dev --port 3000` · `build --target all|edge --out dist [--minify]` · `lsp` · `mcp`"##
+## CLI (21) & MCP (15 Tools)
+`aether new` · `add` · `install` · `pkg audit|pack` · `migrate [--dialect sqlite|postgres]` · `sdk [--lang ts|python]` · `bench` · `deploy` · `context [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor` · `test --json` · `dev` · `build --target all|edge [--minify]` · `lsp` · `mcp`"##
 }
 
 fn all_sections() -> List<DocSection> {
@@ -45,7 +45,7 @@ fn all_sections() -> List<DocSection> {
       slug: "overview",
       num: "01",
       title: "Overview & Benchmarks",
-      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v1.2.0 · DOGFOODED IN .AE",
+      eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v1.3.0 · DOGFOODED IN .AE",
       lead: "Aether (.ae) compiles one canonical, strongly-checked language into Backend (REST/Webhooks, OpenAPI 3.1, SQLite FKs, @cache, @rate_limit, Gzip/ETag, Cron, Live SSE), Reactive Web DOM, and React Native / Expo — with 0 Rust crates and 0 npm packages. This entire docs portal is itself written in Aether!",
       snippet_title: "app.ae · Full-stack Backend + SQLite + OpenAPI + Cache + Web + Mobile in 32 lines",
       snippet_lang: "ae",
@@ -633,13 +633,14 @@ fn all_cli_commands() -> List<CliCommand> {
     CliCommand(id: "c11", cmd: "aether new <name> [--template ...]", speed: "<10 ms", summary: "Scaffolds fullstack, api, or minimal project with aether.json"),
     CliCommand(id: "c12", cmd: "aether doctor [--json]", speed: "~20 ms", summary: "Verifies local Bun, Node, SQLite & Expo toolchain readiness"),
     CliCommand(id: "c13", cmd: "aether lsp", speed: "<2 ms", summary: "Zero-dep stdio LSP (diagnostics, hover, goto, completion, format)"),
-    CliCommand(id: "c14", cmd: "aether mcp", speed: "<2 ms", summary: "Zero-dep stdio Model Context Protocol server (14 AI-agent tools)"),
+    CliCommand(id: "c14", cmd: "aether mcp", speed: "<2 ms", summary: "Zero-dep stdio Model Context Protocol server (15 AI-agent tools)"),
     CliCommand(id: "c15", cmd: "aether add <pkg> --path|--git", speed: "<50 ms", summary: "Adds capability-sandboxed package to aether.json & SHA-256 aether.lock"),
     CliCommand(id: "c16", cmd: "aether install [dir]", speed: "<50 ms", summary: "Deterministically restores all path & git dependencies from aether.json"),
     CliCommand(id: "c17", cmd: "aether pkg audit|pack [dir]", speed: "~5 ms", summary: "Audits dependency permissions (E0309) or packs deterministic .tar.gz"),
     CliCommand(id: "c18", cmd: "aether migrate <file> [--dialect sqlite|postgres]", speed: "~1 ms", summary: "Generates topologically ordered SQLite or PostgreSQL DDL + SHA-256 hash"),
     CliCommand(id: "c19", cmd: "aether bench <file> [--iterations N]", speed: "~10 ms", summary: "Benchmarks compiler KLOC/s, 4-target emit, bundle sizes & AI context ratio"),
-    CliCommand(id: "c20", cmd: "aether deploy <file> [--out deploy]", speed: "~15 ms", summary: "Generates Dockerfile, docker-compose, fly.toml, render.yaml, wrangler & SQL")
+    CliCommand(id: "c20", cmd: "aether deploy <file> [--out deploy]", speed: "~15 ms", summary: "Generates Dockerfile, docker-compose, fly.toml, render.yaml, wrangler & SQL"),
+    CliCommand(id: "c21", cmd: "aether sdk <file> [--lang ts|python]", speed: "<1 ms", summary: "Generates zero-dep typed TypeScript or Python client SDK from .ae services")
   ]
 }
 
@@ -658,7 +659,8 @@ fn all_mcp_tools() -> List<McpToolEntry> {
     McpToolEntry(id: "m11", name: "aether_pkg_audit", version: "v0.10 NEW", summary: "Audits dependency capability permissions, actual effects, SHA-256 & E0309 violations"),
     McpToolEntry(id: "m12", name: "aether_migrate", version: "v0.10+", summary: "Generates deterministic SQLite DDL migration + schema fingerprint from .ae models"),
     McpToolEntry(id: "m13", name: "aether_bench", version: "v1.1+", summary: "Benchmarks compiler pipeline latency (KLOC/s), 4-target bundle bytes & AI-context ratio"),
-    McpToolEntry(id: "m14", name: "aether_deploy", version: "v1.2 NEW", summary: "Generates Dockerfile, docker-compose, fly.toml, render.yaml, wrangler.toml & minified 4-target dist")
+    McpToolEntry(id: "m14", name: "aether_deploy", version: "v1.2+", summary: "Generates Dockerfile, docker-compose, fly.toml, render.yaml, wrangler.toml & minified 4-target dist"),
+    McpToolEntry(id: "m15", name: "aether_sdk", version: "v1.3 NEW", summary: "Generates zero-dependency typed TypeScript or Python client SDK directly from .ae services")
   ]
 }
 
@@ -678,6 +680,7 @@ fn all_error_codes() -> List<ErrorCodeEntry> {
 
 fn all_releases() -> List<ReleaseEntry> {
   [
+    ReleaseEntry(id: "r1300", version: "v1.3.0", title: "Queues/@worker, Email, AES-256-GCM Crypto, SVG Charts & TS/Python SDKs", tone: "success", summary: r"Durable queue.enqueue/drain + @worker/@retries (/_aether/queues), email.send + /_aether/mailbox, universal crypto.* + AES-256-GCM encrypt/decrypt, http.cookie, SVG Chart (#34), Accordion (#35), aether sdk --lang ts|python & 15 MCP tools."),
     ReleaseEntry(id: "r1200", version: "v1.2.0", title: "Streaming AI, Cloud DB Sync, Uploads & One-Command Deploy", tone: "success", summary: r"Live ai.stream over WebSockets, db.search, PostgreSQL migrations (--dialect postgres), zero-dep Turso/LibSQL HTTP cloud sync, /_aether/upload + FileUpload (#33), aether deploy, 14 MCP tools & apps/ai-studio.ae."),
     ReleaseEntry(id: "r1100", version: "v1.1.0", title: "Native AI Stdlib, Prometheus Metrics, SSR/SEO & Bench", tone: "success", summary: r"Server-only uses [ai] (ai.complete, typed ai.extract with where validation, ai.embed, pure ai.cosine, test ai.mock), /_aether/metrics + Server-Timing + X-Request-Id, SEO/SSR Web HTML shell, aether bench & 13th MCP tool."),
     ReleaseEntry(id: "r1000", version: "v1.0.0", title: "Full-Stack GA: Optimistic UI, WebSockets, Edge & Playground", tone: "success", summary: r"Declarative optimistic { ... } rollback (E0310), zero-dep RFC 6455 WebSockets & presence (on_channel + realtime.*), Web-Standard --target edge, Live Playground in docs.ae, .vsix & install.sh."),
@@ -712,7 +715,9 @@ fn ui_catalog_rows(category: String) -> List<List<String>> {
       ["FileUpload", "label, accept, on_upload: (url) => ... (v1.2 NEW)", "Uploads directly to POST /_aether/upload on Web & Mobile"]
     ]
     _ => [
-      ["CodeBlock", "code, lang, title, copyable (v0.9.1 NEW)", "XSS-safe syntax-highlighted code block + Copy"],
+      ["CodeBlock", "code, lang, title, copyable", "XSS-safe syntax-highlighted code block + Copy"],
+      ["Chart", "kind (bar|line|area), title, labels, values, tone (v1.3 NEW)", "Zero-dep responsive SVG chart on Web & native bars on Mobile"],
+      ["Accordion", r"title, open { ... } (v1.3 NEW)", "Accessible collapsible section on Web (<details>) & Mobile"],
       ["Table", "columns: List<String>, rows: List<List<String>>, empty_text", "Structured responsive data table"],
       ["Avatar / Badge / Stat", "name, src, size, tone, label, value", "Visual indicators, initials avatars & KPI cards"],
       ["ProgressBar / Spinner", "value, max, label, size", "Progress meters & loading indicators"],

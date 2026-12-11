@@ -51,7 +51,7 @@ view DocsPortal() uses [ui, net] {
   state spec_copies: Int = 0
   state play_mode: String = "Check"
   state play_code: String = playground_preset("Task REST")
-  state play_output: String = "// Click '▶ Run Aether Compiler' to run the real v1.2.0 Rust binary live!"
+  state play_output: String = "// Click '▶ Run Aether Compiler' to run the real v1.3.0 Rust binary live!"
   state play_running: Bool = false
 
   derived sections = all_sections()
@@ -83,7 +83,7 @@ view DocsPortal() uses [ui, net] {
   fn copy_ai_spec() uses [ui] {
     ui.copy(ai_spec_v09())
     spec_copies += 1
-    ui.toast("Copied v1.2.0 AI Spec to clipboard!")
+    ui.toast("Copied v1.3.0 AI Spec to clipboard!")
     ui.celebrate()
   }
 
@@ -121,7 +121,7 @@ view DocsPortal() uses [ui, net] {
   }
 
   render {
-    Page(title: "Aether (.ae) v1.2.0 — Official Docs & Live Playground", theme: "docs") {
+    Page(title: "Aether (.ae) v1.3.0 — Official Docs & Live Playground", theme: "docs") {
       Split(gap: 28) {
         // Sticky Left Navigation Sidebar
         Card(variant: "sidebar", padding: 18) {
@@ -131,7 +131,7 @@ view DocsPortal() uses [ui, net] {
                 Avatar(name: "AE", size: "sm", tone: "accent")
                 Column(gap: 0) {
                   Text("Aether Docs")
-                  Subheading("v1.2.0")
+                  Subheading("v1.3.0")
                 }
               }
               Badge("Built in .ae", tone: "success")
@@ -164,7 +164,7 @@ view DocsPortal() uses [ui, net] {
 
             Column(gap: 8) {
               Button(
-                label: "⚡ Copy AI Spec (v1.2.0)",
+                label: "⚡ Copy AI Spec (v1.3.0)",
                 variant: "primary",
                 on_click: copy_ai_spec
               )
@@ -228,8 +228,8 @@ view DocsPortal() uses [ui, net] {
             Grid(columns: 4, gap: 12) {
               Stat(label: "Web JS Wire", value: "-88.2%", tone: "success")
               Stat(label: "Check / Context", value: "~1 ms", tone: "accent")
-              Stat(label: "Native MCP Tools", value: "14 Tools", tone: "accent")
-              Stat(label: "Bun + Node 24 Tests", value: "106 / 106", tone: "success")
+              Stat(label: "Native MCP Tools", value: "15 Tools", tone: "accent")
+              Stat(label: "Bun + Node 24 Tests", value: "109 / 109", tone: "success")
             }
             BenchmarkPanel()
           }
@@ -252,9 +252,9 @@ view DocsPortal() uses [ui, net] {
             Card(padding: 18, radius: "lg") {
               Column(gap: 14) {
                 Row(justify: "between", align: "center") {
-                  Subheading("INTERACTIVE 33-PRIMITIVE CATALOG (WEB DOM + EXPO MOBILE)")
+                  Subheading("INTERACTIVE 35-PRIMITIVE CATALOG (WEB DOM + EXPO MOBILE)")
                   Tabs(
-                    items: ["Layout (8)", "Display (18)", "Controls (7)"],
+                    items: ["Layout (8)", "Display (20)", "Controls (7)"],
                     active: ui_cat,
                     on_change: set_ui_cat
                   )
@@ -270,7 +270,7 @@ view DocsPortal() uses [ui, net] {
           if active_slug == "agents" {
             Card(padding: 18, radius: "lg") {
               Column(gap: 14) {
-                Subheading("14 NATIVE ZERO-DEP MCP TOOLS (`aether mcp`)")
+                Subheading("15 NATIVE ZERO-DEP MCP TOOLS (`aether mcp`)")
                 Table(
                   columns: ["MCP Tool", "Added", "Capability"],
                   rows: all_mcp_tools().map((t) => [t.name, t.version, t.summary])
@@ -282,7 +282,7 @@ view DocsPortal() uses [ui, net] {
           if active_slug == "cli" {
             Card(padding: 18, radius: "lg") {
               Column(gap: 14) {
-                Subheading("ALL 20 CLI COMMANDS (2.2 MB STRIPPED RUST BINARY)")
+                Subheading("ALL 21 CLI COMMANDS (2.2 MB STRIPPED RUST BINARY)")
                 Table(
                   columns: ["Command", "Speed", "Description"],
                   rows: all_cli_commands().map((c) => [c.cmd, c.speed, c.summary])
@@ -330,7 +330,7 @@ view DocsPortal() uses [ui, net] {
               Column(gap: 14) {
                 Row(justify: "between", align: "center") {
                   Column(gap: 2) {
-                    Subheading("INTERACTIVE AETHER v1.2.0 COMPILER PLAYGROUND")
+                    Subheading("INTERACTIVE AETHER v1.3.0 COMPILER PLAYGROUND")
                     Text("Edit real .ae code below and invoke `aether check`, `context`, `migrate`, `openapi`, or `bench` live!", muted: true)
                   }
                   Tabs(
@@ -385,7 +385,7 @@ view DocsPortal() uses [ui, net] {
                 on_click: go_prev
               )
             } else {
-              Subheading("Aether (.ae) v1.2.0 · Compiled with 0 external dependencies")
+              Subheading("Aether (.ae) v1.3.0 · Compiled with 0 external dependencies")
             }
             if cur_idx + 1 < sections.len() {
               Button(
