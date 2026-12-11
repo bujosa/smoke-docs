@@ -480,6 +480,114 @@ if (timer) clearTimeout(timer);
 }
 const ai = {
 complete(prompt, opts) { return __ae_ai_complete_raw(prompt, opts, false); },
+async stream(prompt, opts) {
+const o = opts || {};
+const promptStr = String(prompt ?? "");
+const emitChunk = (chunk) => {
+if (!chunk) return;
+if (typeof o.on_token === "function") { try { o.on_token(chunk); } catch (_) {} }
+if (o.channel && typeof realtime !== "undefined" && realtime && typeof realtime.publish === "function") {
+try { realtime.publish(String(o.channel), chunk); } catch (_) {}
+}
+};
+if (__aeAiMocks !== null) {
+const hit = __ae_ai_match_mock(promptStr);
+if (hit === undefined) return err("ai.stream blocked in tests: no ai.mock matches '" + promptStr.slice(0, 80) + "'");
+const parts = String(hit).match(/\S+\s*|\s+/g) || [String(hit)];
+let acc = "";
+for (const p of parts) { acc += p; emitChunk(p); }
+return ok(acc);
+}
+if (typeof fetch !== "function") return err("ai.stream: fetch is not available in this runtime");
+const { kind, model } = __ae_ai_provider(o.model);
+const timeoutMs = Number(o.timeout_ms) > 0 ? Number(o.timeout_ms) : 60000;
+const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+try {
+const sys = o.system ? String(o.system) : "";
+const temp = o.temperature !== undefined && o.temperature !== null ? Number(o.temperature) : undefined;
+const maxTok = o.max_tokens !== undefined && o.max_tokens !== null ? Number(o.max_tokens) : 1024;
+let url = "";
+let headers = { "Content-Type": "application/json", "Accept": "text/event-stream" };
+let bodyObj = {};
+if (kind === "anthropic") {
+const key = __ae_ai_env("ANTHROPIC_API_KEY") || __ae_ai_env("AI_API_KEY");
+if (!key) return err("ai.stream: missing ANTHROPIC_API_KEY for model '" + model + "'");
+url = (__ae_ai_env("AI_BASE_URL") || "https://api.anthropic.com/v1").replace(/\/+$/, "") + "/messages";
+headers["x-api-key"] = key;
+headers["anthropic-version"] = "2023-06-01";
+bodyObj = { model, max_tokens: maxTok, stream: true, messages: [{ role: "user", content: promptStr }] };
+if (sys) bodyObj.system = sys;
+if (temp !== undefined) bodyObj.temperature = temp;
+} else if (kind === "gemini") {
+const key = __ae_ai_env("GEMINI_API_KEY") || __ae_ai_env("AI_API_KEY");
+if (!key) return err("ai.stream: missing GEMINI_API_KEY for model '" + model + "'");
+const base = (__ae_ai_env("AI_BASE_URL") || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
+url = `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
+bodyObj = { contents: [{ role: "user", parts: [{ text: promptStr }] }], generationConfig: { maxOutputTokens: maxTok } };
+if (sys) bodyObj.systemInstruction = { parts: [{ text: sys }] };
+if (temp !== undefined) bodyObj.generationConfig.temperature = temp;
+} else {
+const key = __ae_ai_env("AI_API_KEY") || __ae_ai_env("OPENAI_API_KEY");
+const base = (__ae_ai_env("AI_BASE_URL") || __ae_ai_env("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/+$/, "");
+if (!key && !base.includes("localhost") && !base.includes("127.0.0.1")) {
+return err("ai.stream: missing OPENAI_API_KEY or AI_API_KEY");
+}
+url = base + "/chat/completions";
+if (key) headers["Authorization"] = "Bearer " + key;
+const messages = [];
+if (sys) messages.push({ role: "system", content: sys });
+messages.push({ role: "user", content: promptStr });
+bodyObj = { model, messages, max_tokens: maxTok, stream: true };
+if (temp !== undefined) bodyObj.temperature = temp;
+}
+const init = { method: "POST", headers, body: JSON.stringify(bodyObj) };
+if (controller) init.signal = controller.signal;
+const res = await fetch(url, init);
+if (!res.ok) return err("ai.stream HTTP " + res.status + ": " + (await res.text()).slice(0, 300));
+if (!res.body || typeof res.body.getReader !== "function") {
+const txt = await res.text();
+emitChunk(txt);
+return ok(txt);
+}
+const reader = res.body.getReader();
+const dec = new TextDecoder("utf-8");
+let buf = "";
+let full = "";
+while (true) {
+const { done, value } = await reader.read();
+if (done) break;
+buf += dec.decode(value, { stream: true });
+let nl;
+while ((nl = buf.indexOf("\n")) >= 0) {
+const line = buf.slice(0, nl).trim();
+buf = buf.slice(nl + 1);
+if (!line.startsWith("data:")) continue;
+const payload = line.slice(5).trim();
+if (!payload || payload === "[DONE]") continue;
+try {
+const ev = JSON.parse(payload);
+let delta = "";
+if (kind === "anthropic") {
+if (ev.type === "content_block_delta" && ev.delta && typeof ev.delta.text === "string") delta = ev.delta.text;
+} else if (kind === "gemini") {
+const parts = ev.candidates?.[0]?.content?.parts || [];
+delta = parts.map((p) => p.text || "").join("");
+} else {
+delta = ev.choices?.[0]?.delta?.content ?? "";
+}
+if (delta) { full += delta; emitChunk(delta); }
+} catch (_) {}
+}
+}
+return ok(full);
+} catch (e) {
+if (e && e.name === "AbortError") return err("ai.stream timed out after " + timeoutMs + "ms");
+return err("ai.stream error: " + __ae_errmsg(e));
+} finally {
+if (timer) clearTimeout(timer);
+}
+},
 async extract(dec, modelName, schemaJson, prompt, opts) {
 const o = Object.assign({}, opts || {});
 const contract = `Return ONLY a single valid JSON object matching Aether model ${modelName} with schema ${schemaJson}. No markdown fences, no commentary.`;
@@ -822,6 +930,25 @@ count(name, filters) {
 if (!filters) return table(name).length;
 const opts = parseQueryOpts(name, filters, false, false);
 return table(name).filter((row) => matchesPreds(row, opts.preds)).length;
+},
+search(name, query, opts) {
+const q = String(query ?? "").trim().toLowerCase();
+const o = opts || {};
+let rows = table(name).slice();
+if (q.length > 0) {
+rows = rows.filter((row) => {
+if (!row || typeof row !== "object") return false;
+for (const k of Object.keys(row)) {
+const v = __ae_db_plain(row[k]);
+if (typeof v === "string" && v.toLowerCase().includes(q)) return true;
+}
+return false;
+});
+}
+const off = o.offset != null ? Math.max(0, Number(o.offset) || 0) : 0;
+if (off > 0) rows = rows.slice(off);
+if (o.limit != null) rows = rows.slice(0, Math.max(0, Number(o.limit) || 0));
+return rows;
 },
 insert(name, record) {
 requireId("db.insert", name, record);
@@ -1320,6 +1447,30 @@ const t = tableOf(name);
 const b = buildQuery(t, filters, false, false);
 const row = prep(`SELECT COUNT(*) AS c FROM ${q(t.name)}${b.whereSql}`).get(...b.params);
 return row ? Number(row.c) : 0;
+},
+search(name, query, opts) {
+const t = tableOf(name);
+const needle = String(query ?? "").trim().toLowerCase();
+const o = opts || {};
+const params = [];
+let whereSql = "";
+if (needle.length > 0) {
+const textCols = t.fields.filter((f) => f.kind === "text" || f.kind === "json");
+if (textCols.length === 0) return [];
+const pat = `%${needle}%`;
+whereSql = " WHERE (" + textCols.map((f) => {
+params.push(pat);
+return `LOWER(COALESCE(CAST(${q(f.name)} AS TEXT), '')) LIKE ?`;
+}).join(" OR ") + ")";
+}
+let pageSql = "";
+if (o.limit != null) {
+pageSql += ` LIMIT ${Math.max(0, Number(o.limit) || 0)}`;
+if (o.offset != null) pageSql += ` OFFSET ${Math.max(0, Number(o.offset) || 0)}`;
+} else if (o.offset != null) {
+pageSql += ` LIMIT -1 OFFSET ${Math.max(0, Number(o.offset) || 0)}`;
+}
+return prep(`SELECT * FROM ${q(t.name)}${whereSql} ORDER BY _seq ASC${pageSql}`).all(...params).map((r) => hydrate(t, r));
 },
 insert(name, record) {
 const t = tableOf(name);
@@ -1953,10 +2104,10 @@ return __ae_fail(p, __ae_errmsg(e));
 }
 }
 function ai_spec_v09() {
-return "# Aether (.ae) v1.1.0 — AI-Agent Quick Reference\n\nCompiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` + WebSockets + Prometheus `/_aether/metrics` + `Server-Timing` + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO shell + Router + Optimistic UI), Mobile (React Native / Expo), and Edge Workers (`--target edge`).\n\n## Core Rules\n1. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`.\n2. NO `async`/`await` — inferred transitively across calls (`E0304`/`E0305`).\n3. Strict equality `==`/`!=` (NEVER `===`). Loops: `for x in xs {}`, `while cond {}`, `break`, `continue`. Ranges: `0..n` & `0..=n`.\n4. NO `null`/`undefined` — `Option<T>` (`some(x)`/`None`) & `Result<T, E>` (`ok(x)`/`err(e)`). Exhaustive `match` (`E0120`), `if let`, `.unwrap_or(def)`, `?` + `.ok_or(\"msg\")`.\n5. Raw strings: `r\"...\"`, `r#\"{\"a\":1}\"#`. Map literals: `{ \"k\": v }`, `{:}`.\n6. Explicit effects `uses [...]` (`E0301`/`E0302`):\n   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `ai`, `auth.user`, `auth.admin`\n   - Client-only: `ui`, `storage.local` | Mobile-only: `device.*` | Universal: `net`, `time`, `rand`, `log`\n\n## Declarations\n- `import \"./m.ae\"` | `import \"pkg\"` | `import \"pkg/sub\"` | `import \"pkg\" as p` | `import { A, B as C } from \"pkg\"` (`E0046` / `E0309` capability sandbox)\n- `enum E { Unit, Pay(T) }` — dot notation (`E.Unit`, `E.values()`), NEVER `::`.\n- `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }`\n- `service S { @get \"/api/x/:id\" @cache 30 @rate_limit 120 fn ...; @post \"/webhooks/h\" fn (body: String) ...; @every 60 fn ...; @cron \"0 9 * * *\" fn ... }`\n- `view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} on_channel \"room\" (msg: String) {} fn act() { optimistic { ... } } render { ... Slot() ... } }` (`E0310`)\n- `realtime.publish(ch, msg)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=...`) | `--target all|server|web|mobile|edge`\n- `ai` (`uses [ai]`): `ai.complete(prompt, system:, model:)`, `ai.extract(\"Model\", prompt)` (typed schema + `where` validation), `ai.embed(text)`, `ai.cosine(a, b)` (pure), `ai.mock(pat, res)` (test-only)\n- Observability: `X-Request-Id`, `Server-Timing: app;dur=...`, `GET /_aether/metrics` (Prometheus / `?format=json`)\n- `route \"/path/:id\" -> V` | `test \"name\" { assert cond }`\n\n## UI Primitives (32) & Helpers\n- Layout: `Page(theme: \"focus|store|dark|docs\")`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`\n- Display: `CodeBlock(code, lang?, title?, copyable?)`, `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`\n- Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`\n- Helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.set_token/get_token/clear_token`, `storage.*`, `device.*`\n\n## CLI (19) & MCP (13 Tools)\n`aether new [--template fullstack|api|minimal|package]` · `add <pkg> --path|--git` · `install` · `pkg audit|pack` · `migrate [--out]` · `bench [--iterations N] [--json]` · `context [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor --json` · `test --json` · `dev --port 3000` · `build --target all|edge --out dist [--minify]` · `lsp` · `mcp`";
+return "# Aether (.ae) v1.2.0 — AI-Agent Quick Reference\n\nCompiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` & `ai.stream` + Turso/LibSQL Cloud Sync + Binary Uploads `/_aether/upload` + WebSockets + Prometheus `/_aether/metrics` + `Server-Timing` + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO + Router + Optimistic UI + FileUpload), Mobile (React Native / Expo), Edge Workers (`--target edge`), and Production Deploy Bundles (`aether deploy`).\n\n## Core Rules\n1. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`.\n2. NO `async`/`await` — inferred transitively across calls (`E0304`/`E0305`).\n3. Strict equality `==`/`!=` (NEVER `===`). Loops: `for x in xs {}`, `while cond {}`, `break`, `continue`. Ranges: `0..n` & `0..=n`.\n4. NO `null`/`undefined` — `Option<T>` (`some(x)`/`None`) & `Result<T, E>` (`ok(x)`/`err(e)`). Exhaustive `match` (`E0120`), `if let`, `.unwrap_or(def)`, `?` + `.ok_or(\"msg\")`.\n5. Raw strings: `r\"...\"`, `r#\"{\"a\":1}\"#`. Map literals: `{ \"k\": v }`, `{:}`.\n6. Explicit effects `uses [...]` (`E0301`/`E0302`):\n   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `ai`, `auth.user`, `auth.admin`\n   - Client-only: `ui`, `storage.local` | Mobile-only: `device.*` | Universal: `net`, `time`, `rand`, `log`\n\n## Declarations\n- `import \"./m.ae\"` | `import \"pkg\"` | `import \"pkg/sub\"` | `import \"pkg\" as p` | `import { A, B as C } from \"pkg\"` (`E0046` / `E0309` capability sandbox)\n- `enum E { Unit, Pay(T) }` — dot notation (`E.Unit`, `E.values()`), NEVER `::`.\n- `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }`\n- `service S { @get \"/api/x/:id\" @cache 30 @rate_limit 120 fn ...; @post \"/webhooks/h\" fn (body: String) ...; @every 60 fn ...; @cron \"0 9 * * *\" fn ... }`\n- `view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} on_channel \"room\" (msg: String) {} fn act() { optimistic { ... } } render { ... Slot() ... } }` (`E0310`)\n- `realtime.publish(ch, msg)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=...`) | `--target all|server|web|mobile|edge`\n- `ai` (`uses [ai]`): `ai.complete`, `ai.stream(prompt, channel:, on_token:)`, `ai.extract(\"Model\", prompt)` (typed schema + `where` validation), `ai.embed(text)`, `ai.cosine(a, b)` (pure), `ai.mock(pat, res)` (test-only)\n- Data, Media & Observability: `db.search(\"Model\", q, limit:)`, Turso/LibSQL Cloud Sync (`AETHER_DB_URL`), `POST /_aether/upload` + `GET /_aether/files/:key`, `X-Request-Id`, `Server-Timing`, `GET /_aether/metrics` (Prometheus / `?format=json`)\n- `route \"/path/:id\" -> V` | `test \"name\" { assert cond }`\n\n## UI Primitives (33) & Helpers\n- Layout: `Page(theme: \"focus|store|dark|docs\")`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`\n- Display: `CodeBlock(code, lang?, title?, copyable?)`, `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`\n- Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`, `FileUpload(label?, accept?, on_upload:)`\n- Helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.set_token/get_token/clear_token`, `storage.*`, `device.*`\n\n## CLI (20) & MCP (14 Tools)\n`aether new [--template fullstack|api|minimal|package]` · `add <pkg> --path|--git` · `install` · `pkg audit|pack` · `migrate [--dialect sqlite|postgres]` · `bench [--iterations N]` · `deploy [--out deploy]` · `context [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor --json` · `test --json` · `dev --port 3000` · `build --target all|edge --out dist [--minify]` · `lsp` · `mcp`";
 }
 function all_sections() {
-return [DocSection({ id: "sec-overview", slug: "overview", num: "01", title: "Overview & Benchmarks", eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v1.1.0 · DOGFOODED IN .AE", lead: "Aether (.ae) compiles one canonical, strongly-checked language into Backend (REST/Webhooks, OpenAPI 3.1, SQLite FKs, @cache, @rate_limit, Gzip/ETag, Cron, Live SSE), Reactive Web DOM, and React Native / Expo — with 0 Rust crates and 0 npm packages. This entire docs portal is itself written in Aether!", snippet_title: "app.ae · Full-stack Backend + SQLite + OpenAPI + Cache + Web + Mobile in 32 lines", snippet_lang: "ae", snippet_code: "model Task {\n  id: String\n  @index title: String where len(title) >= 1\n  done: Bool = false\n}\n\nservice Tasks {\n  @get \"/api/tasks\"\n  @cache 30\n  @rate_limit 120\n  fn list() -> Result<List<Task>, String> uses [db.read] {\n    ok(db.all(\"Task\"))\n  }\n\n  @post \"/api/tasks\"\n  fn create(title: String) -> Result<Task, String> uses [db.write] requires len(title.trim()) > 0 {\n    let t = Task(id: uid(), title: title.trim(), done: false)\n    db.insert(\"Task\", t)\n    ok(t)\n  }\n}\n\nview TaskApp() uses [ui, net] {\n  state items: List<Task> = []\n  state draft: String = \"\"\n  on_mount { refresh() }\n  on_live [Task] { refresh() }\n\n  fn refresh() uses [net] {\n    match Tasks.list() { Ok(xs) => { items = xs } Err(_) => {} }\n  }\n  fn add() uses [net] {\n    match Tasks.create(draft) { Ok(_) => { draft = \"\" } Err(e) => { ui.toast(e) } }\n  }\n\n  render {\n    Page(title: \"Aether Tasks\", theme: \"focus\") {\n      Column(gap: 16, width: \"lg\") {\n        Heading(\"Aether Tasks\")\n        Row(gap: 8) {\n          Input(value: bind draft, placeholder: \"Add task...\", on_submit: add)\n          Button(label: \"+ Add\", on_click: add)\n        }\n        for t in items { Card(radius: \"md\") { Text(t.title, strike: t.done) } }\n      }\n    }\n  }\n}\nroute \"/\" -> TaskApp", callout: "Dogfooding proof: you are reading an app compiled by `aether build docs.ae --target all --out dist --minify` (Web DOM + REST API + OpenAPI 3.1 + Expo Mobile from the exact same `.ae` source!).", highlights: ["0 external Rust crates in Cargo.toml -> 2.0 MB stripped LTO binary compiling apps in 8-15 ms", "Routed-view deduplication + cross-target reachability tree-shaking + zero-dep --minify", "Automatic node:zlib Gzip + ETag 304 Not Modified on static assets & /_aether/openapi.json", "AI-Agent-First: single-call aether context (~400 tokens), 10 MCP tools, llms.txt & aether fix"] }), DocSection({ id: "sec-syntax", slug: "syntax", num: "02", title: "Syntax, Types & Stdlib", eyebrow: "02 · CORE LANGUAGE", lead: "One canonical syntax built for local reasoning: immutable by default, zero function coloring (no async/await), no null/undefined, exhaustive match, raw strings, map literals, inclusive ranges, and a unified snake_case standard library.", snippet_title: "syntax.ae · Multi-file import, enum, exhaustive match, while, ranges, raw strings & maps", snippet_lang: "ae", snippet_code: "import \"./models.ae\"\nimport { Product, Review as ItemReview } from \"./models.ae\"\n\nenum OrderStatus { Pending, Paid, Cancelled(String) }\n\nfn describe(s: OrderStatus) -> String {\n  match s {\n    OrderStatus.Pending => \"Waiting for payment\"\n    OrderStatus.Paid => \"Confirmed\"\n    OrderStatus.Cancelled(reason) => \"Cancelled: {reason}\"\n  }\n}\n\nfn summarize(nums: List<Int>) -> Map<String, Int> {\n  let raw_json = r#\"{\"ok\": true, \"mode\": \"raw\"}\"#\n  let mut acc = 0\n  for n in 1..=5 { acc += n }\n  let unique_sum = nums.unique().sum()\n  { \"range_sum\": acc, \"unique_sum\": unique_sum, \"len\": raw_json.len() }\n}", callout: "Zero function coloring: never write `async` or `await`. The compiler computes transitive async graphs automatically and rejects async calls inside `derived`, `render`, and `db.transaction` (E0304-E0306).", highlights: ["let (immutable, E0115 on mutation) vs let mut — const/var/===/::/null auto-healed by aether fix", "Option<T> (some(x)/None) & Result<T, E> (ok(x)/err(e)) with exhaustive match (E0120), if let, ? and .ok_or()", "Raw strings r\"...\" / r#\"...\"#, map literals { \"k\": v } / {:}, ranges 0..n & 0..=n, while/break/continue", "Unified snake_case stdlib: .is_empty, .first, .last, .find (Option), .reduce, .flat_map, .sum, .unique, .parse_int, .unwrap_or"] }), DocSection({ id: "sec-models", slug: "models", num: "03", title: "Models, @ref & SQLite", eyebrow: "03 · RELATIONAL DATA LAYER", lead: "Every model compiles into its own typed SQLite WAL table with automatic schema evolution, declarative @index / @unique constraints, @ref Foreign Keys enforced on both SQLite and JSON fallback, rich parameterized queries, and ACID transactions.", snippet_title: "models.ae · @ref(Model, cascade|restrict|set_null), @unique, @index, db.patch & ACID tx", snippet_lang: "ae", snippet_code: "model Product {\n  id: String\n  @unique slug: String\n  @index category: String = \"General\"\n  price_cents: Int where price_cents > 0\n  stock: Int = 0\n}\n\nmodel Review {\n  id: String\n  @ref(Product, cascade) @index product_id: String\n  rating: Int where rating >= 1 && rating <= 5\n  comment: String = \"\"\n}\n\nservice Inventory {\n  fn buy(product_id: String, qty: Int) -> Result<Product, String> uses [db.read, db.write] {\n    db.transaction(() => {\n      let p = db.find(\"Product\", product_id).ok_or(\"Product not found\")?\n      if p.stock < qty { return err(\"Out of stock\") } // Automatic rollback, no spurious SSE!\n      let next = db.patch(\"Product\", product_id, stock: p.stock - qty).ok_or(\"Update failed\")?\n      ok(next)\n    })\n  }\n}", callout: "Relational integrity everywhere: `@ref(Target[, restrict|cascade|set_null])` emits `REFERENCES` with `PRAGMA foreign_keys = ON` in SQLite AND mirrors identical cascade/restrict/set_null rules in the JSON fallback store.", highlights: ["Queries: db.all, db.find (Option), db.exists (Bool), db.where / db.first / db.count", "Typed SQL filters: exact, _gt, _gte, _lt, _lte, _ne, _contains, _in + order_by, limit, offset", "Mutations: db.insert (strict), db.upsert, db.update, partial db.patch, db.delete, db.delete_where", "ACID db.transaction(() => { ... }): BEGIN IMMEDIATE + nested SAVEPOINTs, rolls back on Err or ?"] }), DocSection({ id: "sec-api", slug: "api", num: "04", title: "REST, OpenAPI, Cache & Cron", eyebrow: "04 · PRODUCTION API ENGINE", lead: "Turn any service method into a hardened HTTP REST endpoint, raw-body Webhook handler, or scheduled background job using declarative annotations — with automatic OpenAPI 3.1.0, interactive /_aether/docs, @cache, @rate_limit, Gzip, and ETag 304.", snippet_title: "api.ae · Declarative @get/@post, @cache, @rate_limit, Webhook HMAC & @every/@cron", snippet_lang: "ae", snippet_code: "service Catalog {\n  @get \"/api/products\"\n  @cache 30\n  @rate_limit 120\n  fn list(category: String) -> Result<List<Product>, String> uses [db.read] {\n    ok(db.where(\"Product\", category: category, order_by: \"-price_cents\", limit: 50))\n  }\n\n  @post \"/webhooks/stripe\"\n  @rate_limit 60\n  fn stripe_hook(body: String) -> Result<Bool, String> uses [db.write, secrets] {\n    let sig = http.header(\"x-stripe-signature\").unwrap_or(\"\")\n    let expected = auth.hmac_sha256(\"whsec_live\", body)\n    if !auth.timing_safe_eq(sig, expected) { return err(\"Invalid signature\") }\n    ok(true)\n  }\n\n  @every 60\n  fn heartbeat() uses [db.read, log] { log.info(\"Alive\") }\n\n  @cron \"0 9 * * *\"\n  fn daily_summary() uses [db.read, log] { log.info(\"Daily report sent\") }\n}", callout: "Every Aether server automatically serves pre-gzipped `GET /_aether/openapi.json` (ETag 304), zero-dep interactive `GET /_aether/docs`, `GET /_aether/health`, security headers (`nosniff`, `DENY`), and optional `AETHER_LOG=json`.", highlights: ["@get, @post, @put, @patch, @delete with :params, query strings, raw body: String & decoded JSON models", "@cache N caches GET responses (X-Aether-Cache: HIT|MISS) and auto-invalidates on any DB write", "@rate_limit N enforces per-IP 60s sliding windows (429 + Retry-After + X-RateLimit-* headers)", "@every N and 5-field @cron \"m h dom mon dow\" validated at compile time (E0102, E0139, E0301)"] }), DocSection({ id: "sec-effects", slug: "effects", num: "05", title: "Effects, Auth & Interop", eyebrow: "05 · CAPABILITY SECURITY & INTEROP", lead: "Every side effect is explicit in `uses [...]`. The compiler enforces strict Server/Web/Mobile security boundaries at compile time and strips server-only code from client bundles automatically.", snippet_title: "interop.ae · Scrypt auth, HMAC tokens, sandboxed fs, env, net, json & extern fn FFI", snippet_lang: "ae", snippet_code: "extern fn render_pdf(html: String) -> Result<String, String> from \"./lib/pdf.mjs\" uses [fs.write]\n\nservice Accounts {\n  fn register(email: String, pass: String) -> Result<String, String> uses [db.write, secrets] {\n    let hash = auth.hash_password(pass) // scryptSync + random salt\n    db.insert(\"User\", User(id: uid(), email: email, pass_hash: hash, role: \"user\"))\n    ok(auth.issue_token(email, \"user\"))\n  }\n\n  fn sync_rates() -> Result<Rate, String> uses [env, net, fs.write] {\n    let key = env.require(\"RATES_API_KEY\")?\n    let body = net.get(\"https://api.example.com/rate\", headers: { \"Authorization\": \"Bearer {key}\" })?\n    fs.write_text(\"rates.json\", body)? // strictly sandboxed in .aether-data/files/\n    json.decode(\"Rate\", body)\n  }\n}", callout: "Forgetting any capability triggers `E0201` with a deterministic autofix (`aether fix`). Server effects inside `view` raise `E0301`; client effects inside `service` raise `E0302`.", highlights: ["Server-only: db.read, db.write, fs.read, fs.write, env, secrets, auth.user (401), auth.admin (403)", "Client-only: ui, storage.local | Mobile-only: device.camera/gps/haptics/push/biometrics", "Universal: net (blocked & mockable via net.mock in tests), time, rand, log", "Server http.* helpers: http.header(name)->Option, http.method(), http.path(), http.ip()"] }), DocSection({ id: "sec-ui", slug: "ui", num: "06", title: "UI (32), SSE & Mobile", eyebrow: "06 · REACTIVE WEB + EXPO MOBILE", lead: "Write UI once in `view` with 32 compile-time-checked primitives (including native syntax-highlighted `CodeBlock` and `ui.copy`), typed layout tokens, stateful components with `Slot()`, SPA/Mobile Router, real-time `on_live` SSE, and first-class React Native / Expo output.", snippet_title: "ui.ae · Theme docs, Slot(), on_live SSE, Tabs, Table, CodeBlock & Mobile device.*", snippet_lang: "ae", snippet_code: "view DocsCard(title: String) uses [ui] {\n  render {\n    Card(padding: 18, radius: \"lg\") {\n      Column(gap: 10) {\n        Subheading(title)\n        Slot()\n      }\n    }\n  }\n}\n\nview OpsBoard() uses [ui, net, device.haptics] {\n  state tab: String = \"Overview\"\n  state orders: List<Order> = []\n  on_mount { reload() }\n  on_live [Order] { reload() } // Transaction-safe GET /_aether/events SSE\n\n  fn reload() uses [net] {\n    match Orders.list() { Ok(xs) => { orders = xs } Err(_) => {} }\n  }\n  fn copy_cmd() uses [ui, device.haptics] {\n    device.haptics.impact(\"medium\")\n    ui.copy(\"aether dev app.ae --port 3000\")\n    ui.toast(\"Copied CLI command!\")\n  }\n\n  render {\n    Page(title: \"Operations\", theme: \"docs\") {\n      Column(gap: 16, width: \"lg\") {\n        Tabs(items: [\"Overview\", \"Orders\"], active: tab, on_change: (t) => { tab = t })\n        CodeBlock(title: \"terminal\", lang: \"sh\", code: \"aether dev app.ae --port 3000\")\n        Button(label: \"Copy & Haptic Ping\", on_click: copy_cmd)\n      }\n    }\n  }\n}\nroute \"/\" -> OpsBoard", callout: "Every UI tag, prop, route param (`E0132`), and layout token (`width`, `grow`, `radius`, `tone`, `hide_on` -> `E0137`) is statically verified with did-you-mean autofixes. Mobile builds auto-generate `App.tsx`, `package.json`, and `app.json`.", highlights: ["Layout (8): Page (focus|store|dark|docs), Column, Row, Grid, Split, Card, Divider, Slot", "Display (18): CodeBlock, Heading, Subheading, Text, Badge, Stat, ProgressBar, Banner, EmptyState, Image, Price, SpecRow, Link, Spinner, Avatar, Table, Splash, Modal", "Controls (6): Input(kind:), Textarea, Select, Button, Checkbox, Tabs", "Client/Mobile runtime: ui.copy/toast/navigate/back/celebrate/pulse/burst, storage.*, device.*"] }), DocSection({ id: "sec-agents", slug: "agents", num: "07", title: "AI Agents, Context & MCP", eyebrow: "07 · AI-AGENT PROTOCOL", lead: "Engineered from day one for 1-shot autonomous coding agents: a single-call ~400-token project snapshot (`aether context`), 10 native zero-dep MCP tools (`aether mcp`), `llms.txt`, and deterministic self-healing (`aether fix`).", snippet_title: "terminal · aether context apps/shop.ae (1,680 lines -> <2.5 KB in ~1ms)", snippet_lang: "sh", snippet_code: "# 1. Single-call situational awareness (~400-600 tokens instead of 5 tool calls)\naether context apps/shop.ae --json\n\n# 2. Deterministic AI edit-verify-heal loop\naether check apps/shop.ae --json\naether fix apps/shop.ae --json\naether test apps/shop.ae --json\naether build apps/shop.ae --target all --out dist --minify\n\n# 3. Native Zero-Dep MCP Server (10 tools over stdio)\n# { \"mcpServers\": { \"aether\": { \"command\": \"aether\", \"args\": [\"mcp\"] } } }", callout: "Blind-Agent Benchmark: a fresh agent with zero knowledge of Aether's internals built a 283-line full-stack Todo App on attempt 1 with 0 syntax/type errors; 1 `aether fix` call cleared 4 missing `uses [net]` -> 5/5 inline tests passing in ~1 ms!", highlights: ["aether context <file> [--json]: multi-file graph, error status + fixable count, models, REST routes, policies, views & tests", "aether mcp: 10 structured stdio tools (aether_spec, aether_context, aether_check, aether_fix, aether_outline, aether_symbol, aether_test, aether_build, aether_fmt, aether_openapi)", "LLM anti-habit recovery heals const/var, ===, function/def, async/await, Enum::Variant, null, missing uses & UI typos", "Machine-readable llms.txt published alongside this live Aether-compiled docs portal"] }), DocSection({ id: "sec-cli", slug: "cli", num: "08", title: "CLI (18), Minify & Errors", eyebrow: "08 · TOOLING & DIAGNOSTICS", lead: "14 zero-dependency commands in one 2.0 MB stripped Rust binary — from instant scaffolding (`aether new`) and SSE hot-reload (`aether dev`) to tree-shaken minified production builds (`--minify`) and structured error codes (`E0001`-`E0406`).", snippet_title: "terminal · End-to-end Aether workflow from scaffold to minified production", snippet_lang: "sh", snippet_code: "aether doctor                             # Verify Bun, Node, SQLite toolchain\naether new my-app --template fullstack    # Scaffold fullstack | api | minimal\ncd my-app\naether context app.ae                     # ~400-token project snapshot\naether dev app.ae --port 3000             # Live watcher + .env + SSE HMR + error overlay\naether test app.ae --json                 # Isolated :memory: SQLite inline tests (~1ms)\naether build app.ae --target all --out dist --minify\nPORT=3000 AETHER_LOG=json bun dist/server/server.mjs", callout: "Exit codes are deterministic for scripts and CI pipelines: `0` = OK · `1` = check/compile/test failure · `2` = CLI usage or I/O error.", highlights: ["14 commands: spec, context, check, fix, fmt, outline, openapi, test, build, dev, new, doctor, lsp, mcp", "aether build --minify strips duplicate views, tree-shakes across realms, and minifies JS & CSS", "Zero-dep LSP (aether lsp) + zero-npm VS Code / Cursor extension in editors/vscode/", "Filter the complete E0001-E0406 diagnostic catalog interactively below"] }), DocSection({ id: "sec-releases", slug: "releases", num: "09", title: "Release History (v0.3-v1.0)", eyebrow: "09 · CHANGELOG & ROADMAP", lead: "Every Aether milestone ships with zero external Rust crates, zero npm packages in Backend/Web outputs, and cross-runtime CI verification on both Bun and Node 24.", snippet_title: "roadmap.ae · What shipped through v0.9.1 & what comes next in v1.0", snippet_lang: "ae", snippet_code: "// Shipped through v0.9.1 (91/91 tests passing on Bun 1.3.11 & Node 24.1.0):\n// v0.3   Gradual types, enum + exhaustive match (E0120), composable views, real ?\n// v0.4   Multi-file import, stateful components + Slot(), Router, SQLite WAL, HMAC Auth\n// v0.5   Relational SQLite + ACID tx, env/net/json/extern, LSP + VS Code, HMR dev, aether new\n// v0.6   on_live SSE, @index/@unique, MCP server, aether fmt, Mobile parity, raw strings, maps\n// v0.7   @get-@delete REST/Webhooks, @every/@cron, @ref FKs, db.patch/exists, webhook HMAC\n// v0.8   Auto OpenAPI 3.1 + /_aether/docs, @rate_limit, @cache, aether doctor\n// v0.8.1 Routed-view dedup, tree-shaking, --minify, Gzip + ETag 304 (-88.3% wire Web JS)\n// v0.9   AI-Agent Context Engine (aether context + 10th MCP tool) & llms.txt\n// v0.9.1 CodeBlock primitive, ui.copy(), docs theme & dogfooded pure-Aether docs portal!\n//\n// Next -> v1.0:\n// - Typed JOIN/preload over @ref(Model) + versioned SQL migrations\n// - Optimistic UI blocks + bidirectional WebSocket presence channels\n// - Official .vsix VS Code package & WebAssembly / Edge Worker target", callout: "All 3 GitHub repositories (`bujosa/aether`, `bujosa/aether-docs`, `bujosa/aether-todo`) stay 100% synced and continuously verified.", highlights: ["91/91 Rust compiler & live server tests passing on both Bun 1.3.11 and Node 24.1.0", "Zero compiler warnings; 2.0 MB stripped LTO release binary", "Three real showcase apps: Storefront (apps/shop.ae), Todo (aether-todo), and this Docs Portal (docs.ae)", "Path to v1.0: typed @ref preloads, optimistic UI + WebSockets, and Edge/WASM target"] }), DocSection({ id: "sec-packages", slug: "packages", num: "10", title: "Packages, Sandbox & Migrations", eyebrow: "10 · v0.10 CAPABILITY-SANDBOXED PACKAGES", lead: "Share and install reusable .ae packages safely without npm's supply-chain chaos: zero postinstall scripts, deterministic SHA-256 aether.lock, bare/subpath/selective/alias imports, compile-time capability sandboxing (E0309), plus db.children/db.parent and SQLite DDL migrations (aether migrate).", snippet_title: "packages.ae · Reusable packages, E0309 capability sandbox, db.children & aether migrate", snippet_lang: "ae", snippet_code: "// 1. Author a capability-sandboxed package:\n//    aether new my-kit --template package  (aether.json -> \"permissions\": [\"ui\"])\n// 2. Install & lock in any app:\n//    aether add aether-kit --path ./packages/aether-kit\n//    aether add stripe-kit --git https://github.com/user/stripe-kit.git --tag v1.0.0\n//    aether pkg audit --json    (verifies declared permissions vs actual effects!)\n\nimport { slugify, format_usd, MetricPill } from \"aether-kit\"\n\nservice StoreRel {\n  fn product_reviews(product_id: String) -> List<Review> uses [db.read] {\n    db.children(\"Review\", \"product_id\", product_id)\n  }\n\n  fn review_product(review_id: String) -> Option<Product> uses [db.read] {\n    match db.find(\"Review\", review_id) {\n      Some(r) => db.parent(\"Product\", r.product_id)\n      None => None\n    }\n  }\n}\n\n// 3. Emit deterministic SQLite DDL migration (topologically ordered + sha256 fingerprint):\n//    aether migrate app.ae --out migrations/", callout: "Supply-chain immunity: a pure package (`\"permissions\": []`) is mathematically prevented by the compiler (`E0309`) from ever touching `secrets`, `env`, `net`, `db.*`, or `fs.*`. Consumers can even narrow a dependency's permissions further in `aether.json`.", highlights: ["aether new <name> --template package + aether add <pkg> --path|--git + aether install + aether.lock (SHA-256)", "Compile-time E0309 enforces package permissions & consumer caps; zero postinstall shell execution", "aether pkg audit [--json] & aether pkg pack (.tar.gz + sha256) + MCP aether_pkg_audit", "Typed db.children / db.parent + deterministic aether migrate [--out migrations/] + MCP aether_migrate"] }), DocSection({ id: "sec-playground", slug: "playground", num: "11", title: "Live Playground & v1.0", eyebrow: "11 · v1.0 GA · OPTIMISTIC UI · WEBSOCKETS · EDGE WORKERS", lead: "Test the REAL zero-dependency Rust Aether compiler right here in the browser (check, context, migrate, openapi) — powered by Aether's own `extern fn`, `@post \"/api/playground/run\"`, and `@rate_limit 30` — plus explore v1.0's Optimistic UI, RFC 6455 WebSockets & Edge Workers!", snippet_title: "v1_features.ae · optimistic { ... }, on_channel WebSockets, realtime.* & --target edge", snippet_lang: "ae", snippet_code: "service Chat {\n  @post \"/api/chat\"\n  fn send(room: String, text: String) -> Result<Bool, String> uses [net] {\n    ok(realtime.publish(room, text))\n  }\n}\n\nview LiveRoom() uses [ui, net] {\n  state msgs: List<String> = []\n  state draft: String = \"\"\n\n  on_channel \"lobby\" (msg: String) { msgs.push(msg) }\n\n  fn post() uses [ui, net] {\n    let text = draft\n    let res = optimistic {\n      msgs.push(text)\n      draft = \"\"\n      Chat.send(\"lobby\", text)\n    }\n    match res {\n      Ok(_) => {}\n      Err(e) => { ui.toast(e) } // Auto-rolled back `msgs` & `draft` on Err!\n    }\n  }\n\n  render {\n    Page(title: \"Live Room\", theme: \"docs\") {\n      Column(gap: 10) {\n        Input(value: bind draft, placeholder: \"Say hi...\", on_submit: post)\n        for m in msgs { Text(m) }\n      }\n    }\n  }\n}", callout: "Compile any Aether service to Cloudflare Workers / Deno Deploy / Vercel Edge with `aether build app.ae --target edge --out dist --minify` (0 `node:*` imports!), pack VS Code `.vsix` via `bash scripts/pack-vsix.sh`, or install globally via `bash install.sh`.", highlights: ["optimistic { ... }: instant 0ms UI updates with automatic state rollback on Err (E0310 outside view)", "Bidirectional RFC 6455 WebSockets on Node 24 & native Bun.serve on Bun (/_aether/ws + realtime.* + on_channel)", "Web-Standard Edge Worker target (--target edge -> worker.mjs + wrangler.toml, 0 node:* imports)", "Live sandboxed Playground below invoking the real Aether Rust binary via extern fn"] })];
+return [DocSection({ id: "sec-overview", slug: "overview", num: "01", title: "Overview & Benchmarks", eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v1.2.0 · DOGFOODED IN .AE", lead: "Aether (.ae) compiles one canonical, strongly-checked language into Backend (REST/Webhooks, OpenAPI 3.1, SQLite FKs, @cache, @rate_limit, Gzip/ETag, Cron, Live SSE), Reactive Web DOM, and React Native / Expo — with 0 Rust crates and 0 npm packages. This entire docs portal is itself written in Aether!", snippet_title: "app.ae · Full-stack Backend + SQLite + OpenAPI + Cache + Web + Mobile in 32 lines", snippet_lang: "ae", snippet_code: "model Task {\n  id: String\n  @index title: String where len(title) >= 1\n  done: Bool = false\n}\n\nservice Tasks {\n  @get \"/api/tasks\"\n  @cache 30\n  @rate_limit 120\n  fn list() -> Result<List<Task>, String> uses [db.read] {\n    ok(db.all(\"Task\"))\n  }\n\n  @post \"/api/tasks\"\n  fn create(title: String) -> Result<Task, String> uses [db.write] requires len(title.trim()) > 0 {\n    let t = Task(id: uid(), title: title.trim(), done: false)\n    db.insert(\"Task\", t)\n    ok(t)\n  }\n}\n\nview TaskApp() uses [ui, net] {\n  state items: List<Task> = []\n  state draft: String = \"\"\n  on_mount { refresh() }\n  on_live [Task] { refresh() }\n\n  fn refresh() uses [net] {\n    match Tasks.list() { Ok(xs) => { items = xs } Err(_) => {} }\n  }\n  fn add() uses [net] {\n    match Tasks.create(draft) { Ok(_) => { draft = \"\" } Err(e) => { ui.toast(e) } }\n  }\n\n  render {\n    Page(title: \"Aether Tasks\", theme: \"focus\") {\n      Column(gap: 16, width: \"lg\") {\n        Heading(\"Aether Tasks\")\n        Row(gap: 8) {\n          Input(value: bind draft, placeholder: \"Add task...\", on_submit: add)\n          Button(label: \"+ Add\", on_click: add)\n        }\n        for t in items { Card(radius: \"md\") { Text(t.title, strike: t.done) } }\n      }\n    }\n  }\n}\nroute \"/\" -> TaskApp", callout: "Dogfooding proof: you are reading an app compiled by `aether build docs.ae --target all --out dist --minify` (Web DOM + REST API + OpenAPI 3.1 + Expo Mobile from the exact same `.ae` source!).", highlights: ["0 external Rust crates in Cargo.toml -> 2.0 MB stripped LTO binary compiling apps in 8-15 ms", "Routed-view deduplication + cross-target reachability tree-shaking + zero-dep --minify", "Automatic node:zlib Gzip + ETag 304 Not Modified on static assets & /_aether/openapi.json", "AI-Agent-First: single-call aether context (~400 tokens), 10 MCP tools, llms.txt & aether fix"] }), DocSection({ id: "sec-syntax", slug: "syntax", num: "02", title: "Syntax, Types & Stdlib", eyebrow: "02 · CORE LANGUAGE", lead: "One canonical syntax built for local reasoning: immutable by default, zero function coloring (no async/await), no null/undefined, exhaustive match, raw strings, map literals, inclusive ranges, and a unified snake_case standard library.", snippet_title: "syntax.ae · Multi-file import, enum, exhaustive match, while, ranges, raw strings & maps", snippet_lang: "ae", snippet_code: "import \"./models.ae\"\nimport { Product, Review as ItemReview } from \"./models.ae\"\n\nenum OrderStatus { Pending, Paid, Cancelled(String) }\n\nfn describe(s: OrderStatus) -> String {\n  match s {\n    OrderStatus.Pending => \"Waiting for payment\"\n    OrderStatus.Paid => \"Confirmed\"\n    OrderStatus.Cancelled(reason) => \"Cancelled: {reason}\"\n  }\n}\n\nfn summarize(nums: List<Int>) -> Map<String, Int> {\n  let raw_json = r#\"{\"ok\": true, \"mode\": \"raw\"}\"#\n  let mut acc = 0\n  for n in 1..=5 { acc += n }\n  let unique_sum = nums.unique().sum()\n  { \"range_sum\": acc, \"unique_sum\": unique_sum, \"len\": raw_json.len() }\n}", callout: "Zero function coloring: never write `async` or `await`. The compiler computes transitive async graphs automatically and rejects async calls inside `derived`, `render`, and `db.transaction` (E0304-E0306).", highlights: ["let (immutable, E0115 on mutation) vs let mut — const/var/===/::/null auto-healed by aether fix", "Option<T> (some(x)/None) & Result<T, E> (ok(x)/err(e)) with exhaustive match (E0120), if let, ? and .ok_or()", "Raw strings r\"...\" / r#\"...\"#, map literals { \"k\": v } / {:}, ranges 0..n & 0..=n, while/break/continue", "Unified snake_case stdlib: .is_empty, .first, .last, .find (Option), .reduce, .flat_map, .sum, .unique, .parse_int, .unwrap_or"] }), DocSection({ id: "sec-models", slug: "models", num: "03", title: "Models, @ref & SQLite", eyebrow: "03 · RELATIONAL DATA LAYER", lead: "Every model compiles into its own typed SQLite WAL table with automatic schema evolution, declarative @index / @unique constraints, @ref Foreign Keys enforced on both SQLite and JSON fallback, rich parameterized queries, and ACID transactions.", snippet_title: "models.ae · @ref(Model, cascade|restrict|set_null), @unique, @index, db.patch & ACID tx", snippet_lang: "ae", snippet_code: "model Product {\n  id: String\n  @unique slug: String\n  @index category: String = \"General\"\n  price_cents: Int where price_cents > 0\n  stock: Int = 0\n}\n\nmodel Review {\n  id: String\n  @ref(Product, cascade) @index product_id: String\n  rating: Int where rating >= 1 && rating <= 5\n  comment: String = \"\"\n}\n\nservice Inventory {\n  fn buy(product_id: String, qty: Int) -> Result<Product, String> uses [db.read, db.write] {\n    db.transaction(() => {\n      let p = db.find(\"Product\", product_id).ok_or(\"Product not found\")?\n      if p.stock < qty { return err(\"Out of stock\") } // Automatic rollback, no spurious SSE!\n      let next = db.patch(\"Product\", product_id, stock: p.stock - qty).ok_or(\"Update failed\")?\n      ok(next)\n    })\n  }\n}", callout: "Relational integrity everywhere: `@ref(Target[, restrict|cascade|set_null])` emits `REFERENCES` with `PRAGMA foreign_keys = ON` in SQLite AND mirrors identical cascade/restrict/set_null rules in the JSON fallback store.", highlights: ["Queries: db.all, db.find (Option), db.exists (Bool), db.where / db.first / db.count", "Typed SQL filters: exact, _gt, _gte, _lt, _lte, _ne, _contains, _in + order_by, limit, offset", "Mutations: db.insert (strict), db.upsert, db.update, partial db.patch, db.delete, db.delete_where", "ACID db.transaction(() => { ... }): BEGIN IMMEDIATE + nested SAVEPOINTs, rolls back on Err or ?"] }), DocSection({ id: "sec-api", slug: "api", num: "04", title: "REST, OpenAPI, Cache & Cron", eyebrow: "04 · PRODUCTION API ENGINE", lead: "Turn any service method into a hardened HTTP REST endpoint, raw-body Webhook handler, or scheduled background job using declarative annotations — with automatic OpenAPI 3.1.0, interactive /_aether/docs, @cache, @rate_limit, Gzip, and ETag 304.", snippet_title: "api.ae · Declarative @get/@post, @cache, @rate_limit, Webhook HMAC & @every/@cron", snippet_lang: "ae", snippet_code: "service Catalog {\n  @get \"/api/products\"\n  @cache 30\n  @rate_limit 120\n  fn list(category: String) -> Result<List<Product>, String> uses [db.read] {\n    ok(db.where(\"Product\", category: category, order_by: \"-price_cents\", limit: 50))\n  }\n\n  @post \"/webhooks/stripe\"\n  @rate_limit 60\n  fn stripe_hook(body: String) -> Result<Bool, String> uses [db.write, secrets] {\n    let sig = http.header(\"x-stripe-signature\").unwrap_or(\"\")\n    let expected = auth.hmac_sha256(\"whsec_live\", body)\n    if !auth.timing_safe_eq(sig, expected) { return err(\"Invalid signature\") }\n    ok(true)\n  }\n\n  @every 60\n  fn heartbeat() uses [db.read, log] { log.info(\"Alive\") }\n\n  @cron \"0 9 * * *\"\n  fn daily_summary() uses [db.read, log] { log.info(\"Daily report sent\") }\n}", callout: "Every Aether server automatically serves pre-gzipped `GET /_aether/openapi.json` (ETag 304), zero-dep interactive `GET /_aether/docs`, `GET /_aether/health`, security headers (`nosniff`, `DENY`), and optional `AETHER_LOG=json`.", highlights: ["@get, @post, @put, @patch, @delete with :params, query strings, raw body: String & decoded JSON models", "@cache N caches GET responses (X-Aether-Cache: HIT|MISS) and auto-invalidates on any DB write", "@rate_limit N enforces per-IP 60s sliding windows (429 + Retry-After + X-RateLimit-* headers)", "@every N and 5-field @cron \"m h dom mon dow\" validated at compile time (E0102, E0139, E0301)"] }), DocSection({ id: "sec-effects", slug: "effects", num: "05", title: "Effects, Auth & Interop", eyebrow: "05 · CAPABILITY SECURITY & INTEROP", lead: "Every side effect is explicit in `uses [...]`. The compiler enforces strict Server/Web/Mobile security boundaries at compile time and strips server-only code from client bundles automatically.", snippet_title: "interop.ae · Scrypt auth, HMAC tokens, sandboxed fs, env, net, json & extern fn FFI", snippet_lang: "ae", snippet_code: "extern fn render_pdf(html: String) -> Result<String, String> from \"./lib/pdf.mjs\" uses [fs.write]\n\nservice Accounts {\n  fn register(email: String, pass: String) -> Result<String, String> uses [db.write, secrets] {\n    let hash = auth.hash_password(pass) // scryptSync + random salt\n    db.insert(\"User\", User(id: uid(), email: email, pass_hash: hash, role: \"user\"))\n    ok(auth.issue_token(email, \"user\"))\n  }\n\n  fn sync_rates() -> Result<Rate, String> uses [env, net, fs.write] {\n    let key = env.require(\"RATES_API_KEY\")?\n    let body = net.get(\"https://api.example.com/rate\", headers: { \"Authorization\": \"Bearer {key}\" })?\n    fs.write_text(\"rates.json\", body)? // strictly sandboxed in .aether-data/files/\n    json.decode(\"Rate\", body)\n  }\n}", callout: "Forgetting any capability triggers `E0201` with a deterministic autofix (`aether fix`). Server effects inside `view` raise `E0301`; client effects inside `service` raise `E0302`.", highlights: ["Server-only: db.read, db.write, fs.read, fs.write, env, secrets, auth.user (401), auth.admin (403)", "Client-only: ui, storage.local | Mobile-only: device.camera/gps/haptics/push/biometrics", "Universal: net (blocked & mockable via net.mock in tests), time, rand, log", "Server http.* helpers: http.header(name)->Option, http.method(), http.path(), http.ip()"] }), DocSection({ id: "sec-ui", slug: "ui", num: "06", title: "UI (32), SSE & Mobile", eyebrow: "06 · REACTIVE WEB + EXPO MOBILE", lead: "Write UI once in `view` with 32 compile-time-checked primitives (including native syntax-highlighted `CodeBlock` and `ui.copy`), typed layout tokens, stateful components with `Slot()`, SPA/Mobile Router, real-time `on_live` SSE, and first-class React Native / Expo output.", snippet_title: "ui.ae · Theme docs, Slot(), on_live SSE, Tabs, Table, CodeBlock & Mobile device.*", snippet_lang: "ae", snippet_code: "view DocsCard(title: String) uses [ui] {\n  render {\n    Card(padding: 18, radius: \"lg\") {\n      Column(gap: 10) {\n        Subheading(title)\n        Slot()\n      }\n    }\n  }\n}\n\nview OpsBoard() uses [ui, net, device.haptics] {\n  state tab: String = \"Overview\"\n  state orders: List<Order> = []\n  on_mount { reload() }\n  on_live [Order] { reload() } // Transaction-safe GET /_aether/events SSE\n\n  fn reload() uses [net] {\n    match Orders.list() { Ok(xs) => { orders = xs } Err(_) => {} }\n  }\n  fn copy_cmd() uses [ui, device.haptics] {\n    device.haptics.impact(\"medium\")\n    ui.copy(\"aether dev app.ae --port 3000\")\n    ui.toast(\"Copied CLI command!\")\n  }\n\n  render {\n    Page(title: \"Operations\", theme: \"docs\") {\n      Column(gap: 16, width: \"lg\") {\n        Tabs(items: [\"Overview\", \"Orders\"], active: tab, on_change: (t) => { tab = t })\n        CodeBlock(title: \"terminal\", lang: \"sh\", code: \"aether dev app.ae --port 3000\")\n        Button(label: \"Copy & Haptic Ping\", on_click: copy_cmd)\n      }\n    }\n  }\n}\nroute \"/\" -> OpsBoard", callout: "Every UI tag, prop, route param (`E0132`), and layout token (`width`, `grow`, `radius`, `tone`, `hide_on` -> `E0137`) is statically verified with did-you-mean autofixes. Mobile builds auto-generate `App.tsx`, `package.json`, and `app.json`.", highlights: ["Layout (8): Page (focus|store|dark|docs), Column, Row, Grid, Split, Card, Divider, Slot", "Display (18): CodeBlock, Heading, Subheading, Text, Badge, Stat, ProgressBar, Banner, EmptyState, Image, Price, SpecRow, Link, Spinner, Avatar, Table, Splash, Modal", "Controls (6): Input(kind:), Textarea, Select, Button, Checkbox, Tabs", "Client/Mobile runtime: ui.copy/toast/navigate/back/celebrate/pulse/burst, storage.*, device.*"] }), DocSection({ id: "sec-agents", slug: "agents", num: "07", title: "AI Agents, Context & MCP", eyebrow: "07 · AI-AGENT PROTOCOL", lead: "Engineered from day one for 1-shot autonomous coding agents: a single-call ~400-token project snapshot (`aether context`), 10 native zero-dep MCP tools (`aether mcp`), `llms.txt`, and deterministic self-healing (`aether fix`).", snippet_title: "terminal · aether context apps/shop.ae (1,680 lines -> <2.5 KB in ~1ms)", snippet_lang: "sh", snippet_code: "# 1. Single-call situational awareness (~400-600 tokens instead of 5 tool calls)\naether context apps/shop.ae --json\n\n# 2. Deterministic AI edit-verify-heal loop\naether check apps/shop.ae --json\naether fix apps/shop.ae --json\naether test apps/shop.ae --json\naether build apps/shop.ae --target all --out dist --minify\n\n# 3. Native Zero-Dep MCP Server (10 tools over stdio)\n# { \"mcpServers\": { \"aether\": { \"command\": \"aether\", \"args\": [\"mcp\"] } } }", callout: "Blind-Agent Benchmark: a fresh agent with zero knowledge of Aether's internals built a 283-line full-stack Todo App on attempt 1 with 0 syntax/type errors; 1 `aether fix` call cleared 4 missing `uses [net]` -> 5/5 inline tests passing in ~1 ms!", highlights: ["aether context <file> [--json]: multi-file graph, error status + fixable count, models, REST routes, policies, views & tests", "aether mcp: 10 structured stdio tools (aether_spec, aether_context, aether_check, aether_fix, aether_outline, aether_symbol, aether_test, aether_build, aether_fmt, aether_openapi)", "LLM anti-habit recovery heals const/var, ===, function/def, async/await, Enum::Variant, null, missing uses & UI typos", "Machine-readable llms.txt published alongside this live Aether-compiled docs portal"] }), DocSection({ id: "sec-cli", slug: "cli", num: "08", title: "CLI (18), Minify & Errors", eyebrow: "08 · TOOLING & DIAGNOSTICS", lead: "14 zero-dependency commands in one 2.0 MB stripped Rust binary — from instant scaffolding (`aether new`) and SSE hot-reload (`aether dev`) to tree-shaken minified production builds (`--minify`) and structured error codes (`E0001`-`E0406`).", snippet_title: "terminal · End-to-end Aether workflow from scaffold to minified production", snippet_lang: "sh", snippet_code: "aether doctor                             # Verify Bun, Node, SQLite toolchain\naether new my-app --template fullstack    # Scaffold fullstack | api | minimal\ncd my-app\naether context app.ae                     # ~400-token project snapshot\naether dev app.ae --port 3000             # Live watcher + .env + SSE HMR + error overlay\naether test app.ae --json                 # Isolated :memory: SQLite inline tests (~1ms)\naether build app.ae --target all --out dist --minify\nPORT=3000 AETHER_LOG=json bun dist/server/server.mjs", callout: "Exit codes are deterministic for scripts and CI pipelines: `0` = OK · `1` = check/compile/test failure · `2` = CLI usage or I/O error.", highlights: ["14 commands: spec, context, check, fix, fmt, outline, openapi, test, build, dev, new, doctor, lsp, mcp", "aether build --minify strips duplicate views, tree-shakes across realms, and minifies JS & CSS", "Zero-dep LSP (aether lsp) + zero-npm VS Code / Cursor extension in editors/vscode/", "Filter the complete E0001-E0406 diagnostic catalog interactively below"] }), DocSection({ id: "sec-releases", slug: "releases", num: "09", title: "Release History (v0.3-v1.0)", eyebrow: "09 · CHANGELOG & ROADMAP", lead: "Every Aether milestone ships with zero external Rust crates, zero npm packages in Backend/Web outputs, and cross-runtime CI verification on both Bun and Node 24.", snippet_title: "roadmap.ae · What shipped through v0.9.1 & what comes next in v1.0", snippet_lang: "ae", snippet_code: "// Shipped through v0.9.1 (91/91 tests passing on Bun 1.3.11 & Node 24.1.0):\n// v0.3   Gradual types, enum + exhaustive match (E0120), composable views, real ?\n// v0.4   Multi-file import, stateful components + Slot(), Router, SQLite WAL, HMAC Auth\n// v0.5   Relational SQLite + ACID tx, env/net/json/extern, LSP + VS Code, HMR dev, aether new\n// v0.6   on_live SSE, @index/@unique, MCP server, aether fmt, Mobile parity, raw strings, maps\n// v0.7   @get-@delete REST/Webhooks, @every/@cron, @ref FKs, db.patch/exists, webhook HMAC\n// v0.8   Auto OpenAPI 3.1 + /_aether/docs, @rate_limit, @cache, aether doctor\n// v0.8.1 Routed-view dedup, tree-shaking, --minify, Gzip + ETag 304 (-88.3% wire Web JS)\n// v0.9   AI-Agent Context Engine (aether context + 10th MCP tool) & llms.txt\n// v0.9.1 CodeBlock primitive, ui.copy(), docs theme & dogfooded pure-Aether docs portal!\n//\n// Next -> v1.0:\n// - Typed JOIN/preload over @ref(Model) + versioned SQL migrations\n// - Optimistic UI blocks + bidirectional WebSocket presence channels\n// - Official .vsix VS Code package & WebAssembly / Edge Worker target", callout: "All 3 GitHub repositories (`bujosa/aether`, `bujosa/aether-docs`, `bujosa/aether-todo`) stay 100% synced and continuously verified.", highlights: ["91/91 Rust compiler & live server tests passing on both Bun 1.3.11 and Node 24.1.0", "Zero compiler warnings; 2.0 MB stripped LTO release binary", "Three real showcase apps: Storefront (apps/shop.ae), Todo (aether-todo), and this Docs Portal (docs.ae)", "Path to v1.0: typed @ref preloads, optimistic UI + WebSockets, and Edge/WASM target"] }), DocSection({ id: "sec-packages", slug: "packages", num: "10", title: "Packages, Sandbox & Migrations", eyebrow: "10 · v0.10 CAPABILITY-SANDBOXED PACKAGES", lead: "Share and install reusable .ae packages safely without npm's supply-chain chaos: zero postinstall scripts, deterministic SHA-256 aether.lock, bare/subpath/selective/alias imports, compile-time capability sandboxing (E0309), plus db.children/db.parent and SQLite DDL migrations (aether migrate).", snippet_title: "packages.ae · Reusable packages, E0309 capability sandbox, db.children & aether migrate", snippet_lang: "ae", snippet_code: "// 1. Author a capability-sandboxed package:\n//    aether new my-kit --template package  (aether.json -> \"permissions\": [\"ui\"])\n// 2. Install & lock in any app:\n//    aether add aether-kit --path ./packages/aether-kit\n//    aether add stripe-kit --git https://github.com/user/stripe-kit.git --tag v1.0.0\n//    aether pkg audit --json    (verifies declared permissions vs actual effects!)\n\nimport { slugify, format_usd, MetricPill } from \"aether-kit\"\n\nservice StoreRel {\n  fn product_reviews(product_id: String) -> List<Review> uses [db.read] {\n    db.children(\"Review\", \"product_id\", product_id)\n  }\n\n  fn review_product(review_id: String) -> Option<Product> uses [db.read] {\n    match db.find(\"Review\", review_id) {\n      Some(r) => db.parent(\"Product\", r.product_id)\n      None => None\n    }\n  }\n}\n\n// 3. Emit deterministic SQLite DDL migration (topologically ordered + sha256 fingerprint):\n//    aether migrate app.ae --out migrations/", callout: "Supply-chain immunity: a pure package (`\"permissions\": []`) is mathematically prevented by the compiler (`E0309`) from ever touching `secrets`, `env`, `net`, `db.*`, or `fs.*`. Consumers can even narrow a dependency's permissions further in `aether.json`.", highlights: ["aether new <name> --template package + aether add <pkg> --path|--git + aether install + aether.lock (SHA-256)", "Compile-time E0309 enforces package permissions & consumer caps; zero postinstall shell execution", "aether pkg audit [--json] & aether pkg pack (.tar.gz + sha256) + MCP aether_pkg_audit", "Typed db.children / db.parent + deterministic aether migrate [--out migrations/] + MCP aether_migrate"] }), DocSection({ id: "sec-playground", slug: "playground", num: "11", title: "Live Playground & v1.0", eyebrow: "11 · v1.0 GA · OPTIMISTIC UI · WEBSOCKETS · EDGE WORKERS", lead: "Test the REAL zero-dependency Rust Aether compiler right here in the browser (check, context, migrate, openapi) — powered by Aether's own `extern fn`, `@post \"/api/playground/run\"`, and `@rate_limit 30` — plus explore v1.0's Optimistic UI, RFC 6455 WebSockets & Edge Workers!", snippet_title: "v1_features.ae · optimistic { ... }, on_channel WebSockets, realtime.* & --target edge", snippet_lang: "ae", snippet_code: "service Chat {\n  @post \"/api/chat\"\n  fn send(room: String, text: String) -> Result<Bool, String> uses [net] {\n    ok(realtime.publish(room, text))\n  }\n}\n\nview LiveRoom() uses [ui, net] {\n  state msgs: List<String> = []\n  state draft: String = \"\"\n\n  on_channel \"lobby\" (msg: String) { msgs.push(msg) }\n\n  fn post() uses [ui, net] {\n    let text = draft\n    let res = optimistic {\n      msgs.push(text)\n      draft = \"\"\n      Chat.send(\"lobby\", text)\n    }\n    match res {\n      Ok(_) => {}\n      Err(e) => { ui.toast(e) } // Auto-rolled back `msgs` & `draft` on Err!\n    }\n  }\n\n  render {\n    Page(title: \"Live Room\", theme: \"docs\") {\n      Column(gap: 10) {\n        Input(value: bind draft, placeholder: \"Say hi...\", on_submit: post)\n        for m in msgs { Text(m) }\n      }\n    }\n  }\n}", callout: "Compile any Aether service to Cloudflare Workers / Deno Deploy / Vercel Edge with `aether build app.ae --target edge --out dist --minify` (0 `node:*` imports!), pack VS Code `.vsix` via `bash scripts/pack-vsix.sh`, or install globally via `bash install.sh`.", highlights: ["optimistic { ... }: instant 0ms UI updates with automatic state rollback on Err (E0310 outside view)", "Bidirectional RFC 6455 WebSockets on Node 24 & native Bun.serve on Bun (/_aether/ws + realtime.* + on_channel)", "Web-Standard Edge Worker target (--target edge -> worker.mjs + wrangler.toml, 0 node:* imports)", "Live sandboxed Playground below invoking the real Aether Rust binary via extern fn"] })];
 }
 function all_benchmarks() {
 return [BenchmarkItem({ id: "b-web-js", asset: "web/app.js", before_label: "191.5 KB", after_label: "116.3 KB (-39.3%)", wire_label: "22.5 KB gzip", savings_pct: 88 }), BenchmarkItem({ id: "b-web-css", asset: "web/styles.css", before_label: "28.5 KB", after_label: "24.0 KB (-15.7%)", wire_label: "5.5 KB gzip", savings_pct: 81 }), BenchmarkItem({ id: "b-openapi", asset: "/_aether/openapi.json", before_label: "9.4 KB raw", after_label: "Pre-gzip + ETag", wire_label: "1.6 KB gzip (304)", savings_pct: 83 }), BenchmarkItem({ id: "b-mobile", asset: "mobile/App.tsx", before_label: "161.5 KB", after_label: "133.0 KB (-17.6%)", wire_label: "Tree-shaken TSX", savings_pct: 18 }), BenchmarkItem({ id: "b-server", asset: "server/server.mjs", before_label: "143.4 KB", after_label: "128.4 KB (-10.5%)", wire_label: "Zero-npm ESM", savings_pct: 11 })];
@@ -2099,7 +2250,7 @@ const __aetherPolicy = {
 "DocsApi.errors": { rateLimit: 240, cacheTtl: 300 },
 "DocsApi.playground": { rateLimit: 30, cacheTtl: 0 },
 };
-const __aetherOpenApiJson = "{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"Aether (.ae) v1.1.0 — Official Docs & Live Playground\",\"version\":\"1.0.0\",\"description\":\"Auto-generated by Aether Compiler v0.8.0\"},\"paths\":{\"/_aether/rpc/DocsApi/benchmarks\":{\"post\":{\"operationId\":\"rpc.DocsApi.benchmarks\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.benchmarks()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/errors\":{\"post\":{\"operationId\":\"rpc.DocsApi.errors\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.errors(q: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/get_section\":{\"post\":{\"operationId\":\"rpc.DocsApi.get_section\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.get_section(slug: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/list_sections\":{\"post\":{\"operationId\":\"rpc.DocsApi.list_sections\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.list_sections()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/playground\":{\"post\":{\"operationId\":\"rpc.DocsApi.playground\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.playground(mode: String, source: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"},{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[\"fs.write\"],\"x-aether-rate-limit-rpm\":30}},\"/_aether/rpc/DocsApi/search\":{\"post\":{\"operationId\":\"rpc.DocsApi.search\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.search(q: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":60}},\"/_aether/rpc/DocsApi/spec\":{\"post\":{\"operationId\":\"rpc.DocsApi.spec\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.spec()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/benchmarks\":{\"get\":{\"operationId\":\"DocsApi.benchmarks\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/benchmarks\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/BenchmarkItem\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/errors\":{\"get\":{\"operationId\":\"DocsApi.errors\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/errors\",\"parameters\":[{\"name\":\"q\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/ErrorCodeEntry\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/search\":{\"get\":{\"operationId\":\"DocsApi.search\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/search\",\"parameters\":[{\"name\":\"q\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/DocSection\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":60}},\"/api/docs/sections\":{\"get\":{\"operationId\":\"DocsApi.list_sections\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/sections\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/DocSection\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/sections/{slug}\":{\"get\":{\"operationId\":\"DocsApi.get_section\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/sections/:slug\",\"parameters\":[{\"name\":\"slug\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/DocSection\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/spec\":{\"get\":{\"operationId\":\"DocsApi.spec\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/spec\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/playground/run\":{\"post\":{\"operationId\":\"DocsApi.playground\",\"tags\":[\"DocsApi\"],\"summary\":\"POST /api/playground/run\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"}},\"required\":[\"mode\",\"source\"]}}}},\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[\"fs.write\"],\"x-aether-rate-limit-rpm\":30}}},\"components\":{\"securitySchemes\":{\"BearerAuth\":{\"type\":\"http\",\"scheme\":\"bearer\",\"bearerFormat\":\"Aether-HMAC\"}},\"schemas\":{\"DocSection\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"slug\":{\"type\":\"string\"},\"num\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"eyebrow\":{\"type\":\"string\"},\"lead\":{\"type\":\"string\"},\"snippet_title\":{\"type\":\"string\"},\"snippet_lang\":{\"type\":\"string\"},\"snippet_code\":{\"type\":\"string\"},\"callout\":{\"type\":\"string\"},\"highlights\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"id\",\"slug\",\"num\",\"title\",\"eyebrow\",\"lead\",\"snippet_title\",\"snippet_lang\",\"snippet_code\",\"callout\",\"highlights\"]},\"BenchmarkItem\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"asset\":{\"type\":\"string\"},\"before_label\":{\"type\":\"string\"},\"after_label\":{\"type\":\"string\"},\"wire_label\":{\"type\":\"string\"},\"savings_pct\":{\"type\":\"integer\"}},\"required\":[\"id\",\"asset\",\"before_label\",\"after_label\",\"wire_label\",\"savings_pct\"]},\"CliCommand\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"cmd\":{\"type\":\"string\"},\"speed\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"cmd\",\"speed\",\"summary\"]},\"ErrorCodeEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"range\":{\"type\":\"string\"},\"category\":{\"type\":\"string\"},\"details\":{\"type\":\"string\"}},\"required\":[\"id\",\"range\",\"category\",\"details\"]},\"McpToolEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"version\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"name\",\"version\",\"summary\"]},\"ReleaseEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"version\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"tone\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"version\",\"title\",\"tone\",\"summary\"]},\"ErrorResponse\":{\"type\":\"object\",\"properties\":{\"error\":{\"type\":\"string\"}},\"required\":[\"error\"]}}}}";
+const __aetherOpenApiJson = "{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"Aether (.ae) v1.2.0 — Official Docs & Live Playground\",\"version\":\"1.0.0\",\"description\":\"Auto-generated by Aether Compiler v0.8.0\"},\"paths\":{\"/_aether/rpc/DocsApi/benchmarks\":{\"post\":{\"operationId\":\"rpc.DocsApi.benchmarks\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.benchmarks()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/errors\":{\"post\":{\"operationId\":\"rpc.DocsApi.errors\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.errors(q: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/get_section\":{\"post\":{\"operationId\":\"rpc.DocsApi.get_section\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.get_section(slug: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/list_sections\":{\"post\":{\"operationId\":\"rpc.DocsApi.list_sections\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.list_sections()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/playground\":{\"post\":{\"operationId\":\"rpc.DocsApi.playground\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.playground(mode: String, source: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"},{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[\"fs.write\"],\"x-aether-rate-limit-rpm\":30}},\"/_aether/rpc/DocsApi/search\":{\"post\":{\"operationId\":\"rpc.DocsApi.search\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.search(q: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":60}},\"/_aether/rpc/DocsApi/spec\":{\"post\":{\"operationId\":\"rpc.DocsApi.spec\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.spec()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/benchmarks\":{\"get\":{\"operationId\":\"DocsApi.benchmarks\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/benchmarks\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/BenchmarkItem\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/errors\":{\"get\":{\"operationId\":\"DocsApi.errors\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/errors\",\"parameters\":[{\"name\":\"q\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/ErrorCodeEntry\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/search\":{\"get\":{\"operationId\":\"DocsApi.search\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/search\",\"parameters\":[{\"name\":\"q\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/DocSection\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":60}},\"/api/docs/sections\":{\"get\":{\"operationId\":\"DocsApi.list_sections\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/sections\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/DocSection\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/sections/{slug}\":{\"get\":{\"operationId\":\"DocsApi.get_section\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/sections/:slug\",\"parameters\":[{\"name\":\"slug\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/DocSection\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/spec\":{\"get\":{\"operationId\":\"DocsApi.spec\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/spec\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/playground/run\":{\"post\":{\"operationId\":\"DocsApi.playground\",\"tags\":[\"DocsApi\"],\"summary\":\"POST /api/playground/run\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"}},\"required\":[\"mode\",\"source\"]}}}},\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[\"fs.write\"],\"x-aether-rate-limit-rpm\":30}}},\"components\":{\"securitySchemes\":{\"BearerAuth\":{\"type\":\"http\",\"scheme\":\"bearer\",\"bearerFormat\":\"Aether-HMAC\"}},\"schemas\":{\"DocSection\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"slug\":{\"type\":\"string\"},\"num\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"eyebrow\":{\"type\":\"string\"},\"lead\":{\"type\":\"string\"},\"snippet_title\":{\"type\":\"string\"},\"snippet_lang\":{\"type\":\"string\"},\"snippet_code\":{\"type\":\"string\"},\"callout\":{\"type\":\"string\"},\"highlights\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"id\",\"slug\",\"num\",\"title\",\"eyebrow\",\"lead\",\"snippet_title\",\"snippet_lang\",\"snippet_code\",\"callout\",\"highlights\"]},\"BenchmarkItem\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"asset\":{\"type\":\"string\"},\"before_label\":{\"type\":\"string\"},\"after_label\":{\"type\":\"string\"},\"wire_label\":{\"type\":\"string\"},\"savings_pct\":{\"type\":\"integer\"}},\"required\":[\"id\",\"asset\",\"before_label\",\"after_label\",\"wire_label\",\"savings_pct\"]},\"CliCommand\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"cmd\":{\"type\":\"string\"},\"speed\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"cmd\",\"speed\",\"summary\"]},\"ErrorCodeEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"range\":{\"type\":\"string\"},\"category\":{\"type\":\"string\"},\"details\":{\"type\":\"string\"}},\"required\":[\"id\",\"range\",\"category\",\"details\"]},\"McpToolEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"version\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"name\",\"version\",\"summary\"]},\"ReleaseEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"version\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"tone\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"version\",\"title\",\"tone\",\"summary\"]},\"ErrorResponse\":{\"type\":\"object\",\"properties\":{\"error\":{\"type\":\"string\"}},\"required\":[\"error\"]}}}}";
 const __aetherJobs = [
 ];
 const __aetherServices = { DocsApi };
@@ -2121,6 +2272,12 @@ const MIME = {
 ".ico": "image/x-icon",
 ".txt": "text/plain; charset=utf-8",
 ".md": "text/markdown; charset=utf-8",
+".pdf": "application/pdf",
+".gif": "image/gif",
+".csv": "text/csv; charset=utf-8",
+".mp4": "video/mp4",
+".mp3": "audio/mpeg",
+".zip": "application/zip",
 };
 let __aeDevHook = null;
 if (process.env.AETHER_DEV_HOOK) {
@@ -2502,6 +2659,76 @@ __ae_cronFieldMatches(parts[4], date.getDay(), true)
 );
 }
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB RPC body limit
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MiB binary upload limit
+const UPLOADS_DIR = process.env.AETHER_UPLOADS_DIR
+? path.resolve(process.env.AETHER_UPLOADS_DIR)
+: process.env.AETHER_DB_MEMORY === "1"
+? path.join(path.resolve(process.env.TMPDIR || "/tmp"), `aether-uploads-${process.pid}`)
+: path.resolve(__dirname, "../data/uploads");
+function readBodyBuffer(req, maxBytes = MAX_UPLOAD_BYTES) {
+return new Promise((resolve, reject) => {
+const chunks = [];
+let size = 0;
+let aborted = false;
+req.on("data", (chunk) => {
+if (aborted) return;
+const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+size += buf.length;
+if (size > maxBytes) {
+aborted = true;
+const err = new Error("Payload too large");
+err.statusCode = 413;
+reject(err);
+if (typeof req.destroy === "function") req.destroy();
+return;
+}
+chunks.push(buf);
+});
+req.on("end", () => { if (!aborted) resolve(Buffer.concat(chunks)); });
+req.on("error", (e) => { if (!aborted) reject(e); });
+});
+}
+function __aeParseMultipartFile(buf, contentType) {
+const m = /boundary=(?:"([^"]+)"|([^\s;]+))/i.exec(String(contentType || ""));
+if (!m) return null;
+const boundary = Buffer.from("--" + (m[1] || m[2]));
+let pos = buf.indexOf(boundary);
+while (pos >= 0) {
+pos += boundary.length;
+if (buf[pos] === 0x2d && buf[pos + 1] === 0x2d) break;
+if (buf[pos] === 0x0d && buf[pos + 1] === 0x0a) pos += 2;
+const hdrEnd = buf.indexOf(Buffer.from("\r\n\r\n"), pos);
+if (hdrEnd < 0) break;
+const hdrText = buf.subarray(pos, hdrEnd).toString("utf8");
+const nextBoundary = buf.indexOf(boundary, hdrEnd + 4);
+const dataEnd = nextBoundary >= 2 ? nextBoundary - 2 : buf.length;
+const fnMatch = /filename="([^"]+)"/i.exec(hdrText);
+if (fnMatch) {
+const ctMatch = /content-type:\s*([^\r\n;]+)/i.exec(hdrText);
+return {
+filename: fnMatch[1],
+contentType: ctMatch ? ctMatch[1].trim() : "application/octet-stream",
+data: buf.subarray(hdrEnd + 4, Math.max(hdrEnd + 4, dataEnd)),
+};
+}
+pos = nextBoundary;
+}
+return null;
+}
+function __aeSaveUploadedFile(filename, dataBuf, contentType) {
+__aeNodeFs.mkdirSync(UPLOADS_DIR, { recursive: true });
+const rawName = path.basename(String(filename || "upload.bin"));
+const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "upload.bin";
+const hash = crypto.createHash("sha256").update(dataBuf).digest("hex").slice(0, 16);
+const key = `${hash}-${safeName}`;
+const fullPath = path.join(UPLOADS_DIR, key);
+__aeNodeFs.writeFileSync(fullPath, dataBuf);
+const ext = path.extname(safeName).toLowerCase();
+const mime = contentType && contentType !== "application/octet-stream"
+? contentType
+: (MIME[ext] || "application/octet-stream");
+return { ok: true, id: key, filename: safeName, url: `/_aether/files/${key}`, size: dataBuf.length, content_type: mime };
+}
 function readBody(req) {
 return new Promise((resolve, reject) => {
 const chunks = [];
@@ -2531,6 +2758,101 @@ if (!header.toLowerCase().startsWith("bearer ")) return null;
 const token = header.slice(7).trim();
 return token ? __aeVerifyToken(token) : null;
 }
+const __aeCloudSync = (() => {
+const rawUrl = String(process.env.AETHER_DB_URL || process.env.TURSO_DATABASE_URL || "").trim();
+const token = String(process.env.AETHER_DB_TOKEN || process.env.TURSO_AUTH_TOKEN || "").trim();
+if (!rawUrl || process.env.AETHER_DB_MEMORY === "1") {
+return { enabled: false, mode: "local", pushed: 0, errors: 0, hydrate: async () => {}, enqueue() {}, flush: async () => {} };
+}
+const httpBase = rawUrl.replace(/^libsql:\/\//i, "https://").replace(/\/+$/, "");
+const endpoint = `${httpBase}/v2/pipeline`;
+let hydrating = false;
+let readyPromise = null;
+let pushed = 0;
+let errors = 0;
+let queue = Promise.resolve();
+async function execPipeline(stmts) {
+const requests = stmts.map((s) => ({
+type: "execute",
+stmt: s.args ? { sql: s.sql, args: s.args.map((a) => ({ type: "text", value: String(a) })) } : { sql: s.sql },
+}));
+requests.push({ type: "close" });
+const hdrs = { "Content-Type": "application/json" };
+if (token) hdrs["Authorization"] = `Bearer ${token}`;
+const res = await fetch(endpoint, { method: "POST", headers: hdrs, body: JSON.stringify({ requests }) });
+if (!res.ok) throw new Error(`LibSQL HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+return res.json();
+}
+return {
+enabled: true,
+mode: "libsql-http",
+get pushed() { return pushed; },
+get errors() { return errors; },
+get ready() { return readyPromise; },
+hydrate() {
+if (readyPromise) return readyPromise;
+readyPromise = (async () => {
+const models = Object.keys(__aetherSchema || {});
+if (models.length === 0) return;
+hydrating = true;
+try {
+const stmts = [];
+for (const m of models) {
+stmts.push({ sql: `CREATE TABLE IF NOT EXISTS "${m}" (id TEXT PRIMARY KEY, _json TEXT NOT NULL)` });
+stmts.push({ sql: `SELECT id, _json FROM "${m}"` });
+}
+const data = await execPipeline(stmts);
+const results = Array.isArray(data && data.results) ? data.results : [];
+for (let i = 0; i < models.length; i++) {
+const m = models[i];
+const sel = results[i * 2 + 1];
+const rows = sel && sel.response && sel.response.result && Array.isArray(sel.response.result.rows)
+? sel.response.result.rows
+: [];
+for (const row of rows) {
+const rawJson = row[1] && row[1].value !== undefined ? row[1].value : row[1];
+if (typeof rawJson === "string") {
+try { db.upsert(m, JSON.parse(rawJson)); } catch (_) {}
+}
+}
+}
+} catch (e) {
+errors += 1;
+console.error("[aether] cloud DB hydrate warning:", e && e.message ? e.message : e);
+} finally {
+hydrating = false;
+readyPromise = null;
+}
+})();
+return readyPromise;
+},
+enqueue(models) {
+if (hydrating || !Array.isArray(models) || models.length === 0) return;
+const snapshot = models.map((m) => ({ name: m, rows: db.all(m) }));
+queue = queue.then(async () => {
+try {
+const stmts = [];
+for (const { name, rows } of snapshot) {
+stmts.push({ sql: `CREATE TABLE IF NOT EXISTS "${name}" (id TEXT PRIMARY KEY, _json TEXT NOT NULL)` });
+stmts.push({ sql: `DELETE FROM "${name}"` });
+for (const row of rows) {
+stmts.push({
+sql: `INSERT OR REPLACE INTO "${name}" (id, _json) VALUES (?, ?)`,
+args: [String(row.id), JSON.stringify(row)],
+});
+}
+}
+await execPipeline(stmts);
+pushed += 1;
+} catch (e) {
+errors += 1;
+console.error("[aether] cloud DB sync error:", e && e.message ? e.message : e);
+}
+});
+},
+async flush() { await queue; },
+};
+})();
 const __aeLiveClients = new Set();
 let __aeLiveSeq = 0;
 if (db && typeof db.__onChange === "function") {
@@ -2538,6 +2860,7 @@ db.__onChange((models) => {
 __aeDbWriteGen += 1;
 __aeMetrics.dbWrites += 1;
 __aeCache.clear();
+__aeCloudSync.enqueue(models);
 __aeLiveSeq += 1;
 for (const client of __aeLiveClients) {
 const hit = client.filter ? models.filter((m) => client.filter.has(m)) : models;
@@ -2561,6 +2884,7 @@ const ip = fwd || (req.socket && req.socket.remoteAddress) || "127.0.0.1";
 return { headers: req.headers || {}, method: req.method || "GET", path: url.pathname || "/", ip };
 }
 const __aeHandleHttp = async (req, res) => {
+if (__aeCloudSync.ready) { try { await __aeCloudSync.ready; } catch (_) {} }
 const __reqStart = Date.now();
 const __reqHrStart = typeof performance !== "undefined" ? performance.now() : __reqStart;
 const __reqId = String(req.headers["x-request-id"] || "").trim()
@@ -2611,8 +2935,11 @@ if (url.pathname === "/_aether/health") {
 const wsStats = __aeWsStats(null);
 sendJson(res, 200, {
 ok: true,
-runtime: "aether-v1.1",
+runtime: "aether-v1.2",
 db_driver: db.driver,
+cloud_sync: __aeCloudSync.mode,
+cloud_sync_pushed: __aeCloudSync.pushed,
+cloud_sync_errors: __aeCloudSync.errors,
 live_clients: __aeLiveClients.size,
 ws_clients: wsStats.total,
 services: Object.keys(__aetherServices),
@@ -2622,6 +2949,7 @@ openapi: "/_aether/openapi.json",
 docs: "/_aether/docs",
 metrics: "/_aether/metrics",
 ws: "/_aether/ws",
+upload: "/_aether/upload",
 });
 return;
 }
@@ -2640,6 +2968,79 @@ res.writeHead(200, {
 });
 res.end(text);
 }
+return;
+}
+if (url.pathname === "/_aether/upload" && req.method === "POST") {
+try {
+const ct = String(req.headers["content-type"] || "application/octet-stream");
+const rawBuf = await readBodyBuffer(req, MAX_UPLOAD_BYTES);
+if (rawBuf.length === 0) {
+sendJson(res, 400, { error: "Empty upload payload" });
+return;
+}
+if (ct.toLowerCase().includes("multipart/form-data")) {
+const part = __aeParseMultipartFile(rawBuf, ct);
+if (!part || !part.data || part.data.length === 0) {
+sendJson(res, 400, { error: "Multipart upload missing file part" });
+return;
+}
+sendJson(res, 201, __aeSaveUploadedFile(part.filename, part.data, part.contentType));
+return;
+}
+if (ct.toLowerCase().includes("application/json")) {
+const parsed = JSON.parse(rawBuf.toString("utf8"));
+const b64 = String(parsed.data_base64 || parsed.data || "").replace(/^data:[^;]+;base64,/, "");
+if (!b64) {
+sendJson(res, 400, { error: "JSON upload requires 'data_base64'" });
+return;
+}
+const dataBuf = Buffer.from(b64, "base64");
+if (dataBuf.length > MAX_UPLOAD_BYTES) {
+sendJson(res, 413, { error: "Uploaded file exceeds 5 MiB limit" });
+return;
+}
+sendJson(res, 201, __aeSaveUploadedFile(parsed.filename || "upload.bin", dataBuf, parsed.content_type || "application/octet-stream"));
+return;
+}
+const headerName = String(req.headers["x-filename"] || url.searchParams.get("filename") || "upload.bin");
+sendJson(res, 201, __aeSaveUploadedFile(headerName, rawBuf, ct.split(";")[0].trim()));
+} catch (e) {
+if (e && e.statusCode === 413) {
+sendJson(res, 413, { error: "Uploaded file exceeds 5 MiB limit" });
+return;
+}
+sendJson(res, 400, { error: String(e && e.message ? e.message : "Upload failed") });
+}
+return;
+}
+if (url.pathname.startsWith("/_aether/files/") && req.method === "GET") {
+const rawKey = decodeURIComponent(url.pathname.slice("/_aether/files/".length));
+if (!rawKey || rawKey.includes("/") || rawKey.includes("\\") || rawKey.includes("..")) {
+sendJson(res, 400, { error: "Invalid file key" });
+return;
+}
+const target = path.join(UPLOADS_DIR, rawKey);
+if (!__aeNodeFs.existsSync(target) || __aeNodeFs.statSync(target).isDirectory()) {
+sendJson(res, 404, { error: "File not found" });
+return;
+}
+const buf = __aeNodeFs.readFileSync(target);
+const etag = `W/"f-${rawKey.slice(0, 16)}-${buf.length}"`;
+if (req.headers["if-none-match"] === etag) {
+res.writeHead(304, { ETag: etag, "Access-Control-Allow-Origin": "*" });
+res.end();
+return;
+}
+const ext = path.extname(rawKey).toLowerCase();
+res.writeHead(200, {
+"Content-Type": MIME[ext] || "application/octet-stream",
+"Content-Length": String(buf.length),
+"ETag": etag,
+"Cache-Control": "public, max-age=31536000, immutable",
+"X-Content-Type-Options": "nosniff",
+"Access-Control-Allow-Origin": "*",
+});
+res.end(buf);
 return;
 }
 if (url.pathname === "/_aether/ws/stats" && req.method === "GET") {
@@ -3235,15 +3636,18 @@ __aeJobTimers.push(t);
 }
 }
 }
-const __aeShutdown = () => {
+const __aeShutdown = async () => {
 for (const t of __aeJobTimers) { try { clearInterval(t); } catch (_) {} }
+try { await __aeCloudSync.flush(); } catch (_) {}
 try { if (typeof server.closeAllConnections === "function") server.closeAllConnections(); } catch (_) {}
 try { server.close(() => { try { if (db && typeof db.close === "function") db.close(); } catch (_) {} process.exit(0); }); } catch (_) { process.exit(0); }
 };
 process.on("SIGTERM", __aeShutdown);
 process.on("SIGINT", __aeShutdown);
+Promise.resolve(__aeCloudSync.hydrate()).finally(() => {
 server.listen(PORT, () => {
 const addr = server.address();
 const boundPort = addr && typeof addr === "object" ? addr.port : PORT;
-console.log(`[aether] Full-stack server running at http://localhost:${boundPort} (db=${db.driver})`);
+console.log(`[aether] Full-stack server running at http://localhost:${boundPort} (db=${db.driver}, sync=${__aeCloudSync.mode})`);
+});
 });

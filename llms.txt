@@ -1,14 +1,14 @@
-# Aether (.ae) v1.1.0 — LLMs.txt
+# Aether (.ae) v1.2.0 — LLMs.txt
 
-> AI-Agent-First Full-Stack Programming Language compiling modular `.ae` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` + Bidirectional RFC 6455 WebSockets + Prometheus `/_aether/metrics` + `Server-Timing` + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + Migrations + Auth), Reactive Web (DOM + SSR/SEO shell + Router + Optimistic UI), Mobile (React Native / Expo), and Web-Standard Edge Workers (`--target edge`). Zero external Rust crates; zero external npm packages in generated Backend/Web/Edge.
+> AI-Agent-First Full-Stack Programming Language compiling modular `.ae` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` & `ai.stream` + Zero-Dep Turso/LibSQL Cloud Sync + Binary Uploads `/_aether/upload` + Bidirectional RFC 6455 WebSockets + Prometheus `/_aether/metrics` + `Server-Timing` + OpenAPI 3.1 + `/_aether/docs` + Rate Limit + Cache + Gzip/ETag + Typed RPC + Cron Jobs + Live SSE + Relational SQLite FKs + SQLite/Postgres Migrations + Auth), Reactive Web (DOM + SSR/SEO shell + Router + Optimistic UI + FileUpload), Mobile (React Native / Expo), Web-Standard Edge Workers (`--target edge`), and Production Deploy Bundles (`aether deploy`). Zero external Rust crates; zero external npm packages in generated Backend/Web/Edge.
 
 ## Fast Agent Entry Points
 
 - CLI single-call project snapshot (~400 tokens): `aether context <file.ae> [--json]`
 - CLI 1-page language spec (~1,000 tokens): `aether spec`
-- Native MCP stdio server (13 tools): `aether mcp`
-  - `aether_spec`, `aether_context`, `aether_check`, `aether_fix`, `aether_outline`, `aether_test`, `aether_build`, `aether_symbol`, `aether_fmt`, `aether_openapi`, `aether_pkg_audit`, `aether_migrate`, `aether_bench`
-- Benchmarks: `aether bench <file.ae> [--iterations 10] [--json]`
+- Native MCP stdio server (14 tools): `aether mcp`
+  - `aether_spec`, `aether_context`, `aether_check`, `aether_fix`, `aether_outline`, `aether_test`, `aether_build`, `aether_symbol`, `aether_fmt`, `aether_openapi`, `aether_pkg_audit`, `aether_migrate`, `aether_bench`, `aether_deploy`
+- Benchmarks & Deploy: `aether bench <file.ae> [--iterations 10] [--json]` · `aether deploy <file.ae> [--out deploy] [--json]`
 - Packages: `aether new my-kit --template package` · `aether add <pkg> --path|--git` · `aether install` · `aether pkg audit|pack`
 - Migrations: `aether migrate <file.ae> [--out migrations/] [--json]`
 - Deterministic loop: `aether context` -> edit -> `aether check --json` -> `aether fix --json` -> `aether test --json` -> `aether build --target all --out dist --minify`
@@ -24,6 +24,7 @@
 - [07-roadmap.md](guides/07-roadmap.md): Delivered milestones (`v0.3`–`v0.9`) and roadmap to `v1.0`
 - [16-v100-release-notes.md](guides/16-v100-release-notes.md): `v1.0.0` GA — Optimistic UI, RFC 6455 WebSockets, Edge Worker target & Live Playground
 - [17-ai-observability-v110.md](guides/17-ai-observability-v110.md): `v1.1.0` — Native `uses [ai]` stdlib (`ai.complete`/`extract`/`embed`/`cosine`/`mock`), Prometheus `/_aether/metrics` + `Server-Timing`, Web SEO/SSR shell & `aether bench`
+- [18-fullstack-v120.md](guides/18-fullstack-v120.md): `v1.2.0` — Live `ai.stream`, `db.search`, PostgreSQL migrations, Turso/LibSQL HTTP Cloud Sync, `/_aether/upload` + `FileUpload` (#33), `aether deploy` & 14 MCP tools
 
 ## Canonical v0.9 Quick Reference
 
@@ -52,7 +53,7 @@
 - `route "/path/:id" -> V` (`E0132`) | `test "name" { assert cond }` (isolated `:memory:` SQLite, auth, env, fs & `net.mock`).
 
 ### Backend & Universal APIs
-- `db`: `db.all`, `db.find->Option`, `db.exists->Bool`, `db.children("Child", "fk", id)->List<Child>`, `db.parent("Parent", fk_id)->Option<Parent>`, `db.where`/`db.first`/`db.count` (`_gt|gte|lt|lte|ne|contains|in`, `order_by`, `limit`, `offset`), `db.insert`, `db.upsert`, `db.update`, `db.patch->Option`, `db.delete->Bool`, `db.delete_where->Int`, `db.transaction(() => { ... ok(v) })`.
+- `db`: `db.all`, `db.find->Option`, `db.exists->Bool`, `db.search("M", q [, limit, offset])->List<M>`, `db.children("Child", "fk", id)->List<Child>`, `db.parent("Parent", fk_id)->Option<Parent>`, `db.where`/`db.first`/`db.count` (`_gt|gte|lt|lte|ne|contains|in`, `order_by`, `limit`, `offset`), `db.insert`, `db.upsert`, `db.update`, `db.patch->Option`, `db.delete->Bool`, `db.delete_where->Int`, `db.transaction(() => { ... ok(v) })`; optional Turso/LibSQL cloud sync via `AETHER_DB_URL` + `AETHER_DB_TOKEN`.
 - `auth`: `auth.issue_token`, `auth.verify_token`, `auth.hash_password`, `auth.verify_password`, `auth.hmac_sha256`, `auth.timing_safe_eq` (`uses [secrets]`); `auth.user`, `auth.admin`; `auth.act_as` (test-only).
 - `http` (server-only): `http.header(name)->Option<String>`, `http.method()`, `http.path()`, `http.ip()`; `http.set_header(k, v)` (test-only).
 - `fs` (`fs.read`/`fs.write`, sandboxed): `fs.read_text`, `fs.write_text`, `fs.exists`, `fs.delete`.
@@ -60,12 +61,12 @@
 - `net` (`net`): `net.get`, `net.post`, `net.mock` (test-only).
 - `json`: `json.encode`, `json.decode("M", text)->Result<M, String>`.
 - `realtime` (`uses [net]`): `realtime.publish(ch, payload)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=<name>`).
-- `ai` (`uses [ai]`, Server/Edge): `ai.complete(prompt [, system, model, temperature, max_tokens])->Result<String,String>`, `ai.extract("Model", prompt [, system, model, temperature])->Result<Model,String>`, `ai.embed(text [, model])->Result<List<Float>,String>`, `ai.cosine(a, b)->Float` (pure universal), `ai.mock(pattern, response)` (test-only).
-- Observability: automatic `X-Request-Id`, `Server-Timing: app;dur=...`, and `GET /_aether/metrics` (Prometheus 0.0.4 / `?format=json`).
+- `ai` (`uses [ai]`, Server/Edge): `ai.complete`, `ai.stream(prompt [, channel, on_token, system, model])->Result<String,String>`, `ai.extract("Model", prompt)->Result<Model,String>`, `ai.embed(text)->Result<List<Float>,String>`, `ai.cosine(a, b)->Float` (pure universal), `ai.mock(pattern, response)` (test-only).
+- Media & Observability: `POST /_aether/upload` (raw/JSON/multipart) + `GET /_aether/files/:key`; automatic `X-Request-Id`, `Server-Timing: app;dur=...`, and `GET /_aether/metrics` (Prometheus 0.0.4 / `?format=json`).
 - Universal: `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `time.wait`, `time.now`, `time.iso`, `rand.int`, `rand.float`, `rand.bool`, `rand.uuid`, `rand.pick`, `log.info/warn/error`.
 
-### UI Primitives (32) & Client Helpers
+### UI Primitives (33) & Client Helpers
 - Layout (`width`, `grow`, `radius`, `tone`, `hide_on`): `Page(theme: "focus|store|dark|docs")`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`
 - Display: `CodeBlock(code, lang?, title?, copyable?)`, `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`
-- Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`
+- Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`, `FileUpload(label?, accept?, on_upload:)`
 - Client helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.set_token`, `ui.clear_token`, `ui.get_token`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.pulse`, `ui.burst`, `storage.get/set/remove`, `device.haptics.impact`, `device.camera.capture`, `device.gps.current`, `device.biometrics.authenticate`, `device.push.request_permission`.
