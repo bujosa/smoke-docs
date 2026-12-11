@@ -212,7 +212,7 @@
     <div class="brand">
       <div class="brand-icon">✦</div>
       <span>Aether Docs</span>
-      <span class="version">v0.4</span>
+      <span class="version">v0.5</span>
     </div>
     <input id="search" class="search" type="search" placeholder="Search docs..." />
     <nav id="nav"></nav>
@@ -229,25 +229,25 @@
         id: "overview",
         group: "Introduction",
         title: "Overview & Quick Start",
-        pill: "Aether v0.4 · Full-Stack AI-First Language",
+        pill: "Aether v0.5 · Production-Ready Full-Stack AI-First Language",
         html: `
           <h1>Aether Programming Language</h1>
-          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles modular <code>.ae</code> files into a <strong>Backend HTTP + RPC + SQLite + HMAC Auth server</strong> (Node/Bun), a <strong>Reactive Web App</strong> (DOM + SPA Router + CSS), and a <strong>Mobile App</strong> (React Native / Expo).</p>
+          <p>Aether (<code>.ae</code>) is an AI-agent-first, full-stack programming language that compiles modular <code>.ae</code> files into a <strong>Backend HTTP + Validated RPC + Relational SQLite + HMAC Auth server</strong> (Node/Bun), a <strong>Reactive Web App</strong> (DOM + SPA Router + CSS), and a <strong>Mobile App</strong> (React Native / Expo).</p>
           <div class="grid">
-            <div class="card"><h3>Multi-File Modules</h3><p>Split real apps cleanly with <code>import "./models.ae"</code>, cycle checks (<code>E0040</code>), and exact per-file diagnostics.</p></div>
-            <div class="card"><h3>SQLite WAL + HMAC Auth</h3><p>Zero-dependency <code>bun:sqlite</code>/<code>node:sqlite</code> storage and real Bearer token roles via <code>uses [secrets]</code> and <code>uses [auth.admin]</code>.</p></div>
-            <div class="card"><h3>Stateful Views, Slot &amp; Router</h3><p>Local component state, <code>Slot()</code> children, <code>match</code>/<code>if let</code> in <code>render {}</code>, and dynamic <code>route "/product/:id"</code>.</p></div>
-            <div class="card"><h3>AI-Agent Protocol</h3><p><code>aether spec</code>, multi-file <code>check --json</code>, <code>outline --json</code>, and deterministic <code>aether fix</code>.</p></div>
+            <div class="card"><h3>Relational SQLite + ACID</h3><p>One table per <code>model</code>, schema evolution, parameterized <code>db.where</code>, and <code>db.transaction</code> with automatic rollback on <code>Err</code> / <code>?</code>.</p></div>
+            <div class="card"><h3>Real Interop</h3><p><code>env.get</code>, <code>net.get</code>/<code>net.post</code> (+ <code>net.mock</code>), <code>json.decode</code>, and effect-tracked <code>extern fn</code> FFI across Server, Web &amp; Mobile.</p></div>
+            <div class="card"><h3>LSP, VS Code &amp; Live HMR</h3><p>Zero-dep <code>aether lsp</code>, <code>editors/vscode/</code>, <code>aether new</code>, and live file-watching <code>aether dev</code> with SSE hot-reload.</p></div>
+            <div class="card"><h3>Stateful Views, Link &amp; Modules</h3><p><code>Slot()</code> children, <code>Link</code>/<code>Textarea</code>/<code>Spinner</code>, layout tokens (<code>E0137</code>), and <code>import ... as</code> / selective imports.</p></div>
           </div>
           <h2>Quick Start</h2>
           <div class="code-wrap"><button class="copy-btn">Copy</button><pre><code>git clone git@github.com:bujosa/aether.git
 cd aether
 cargo build --release
 
-./target/release/aether spec
-./target/release/aether check apps/shop.ae --json
-./target/release/aether test apps/shop.ae --json
-./target/release/aether dev apps/shop.ae --port 3124</code></pre></div>
+./target/release/aether new my-app --template fullstack
+cd my-app
+../target/release/aether test app.ae
+../target/release/aether dev app.ae --port 3000</code></pre></div>
         `
       },
       {
@@ -360,7 +360,9 @@ aether build app.ae --target all --out dist --json</code></pre></div>
               <tr><td><code>aether outline &lt;file&gt; [--json]</code></td><td>Print compact symbol &amp; RPC outline</td></tr>
               <tr><td><code>aether test &lt;file&gt; [--json]</code></td><td>Execute inline tests with isolated DBs</td></tr>
               <tr><td><code>aether build &lt;file&gt; --target all</code></td><td>Emit Backend + Web + Mobile targets</td></tr>
-              <tr><td><code>aether dev &lt;file&gt; --port 3123</code></td><td>Build and run live full-stack server</td></tr>
+              <tr><td><code>aether dev &lt;file&gt; --port 3123</code></td><td>Live-reloading full-stack dev server (watcher + <code>.env</code> + SSE HMR)</td></tr>
+              <tr><td><code>aether new &lt;name&gt; [--template ...]</code></td><td>Scaffold <code>fullstack</code>, <code>api</code>, or <code>minimal</code> project</td></tr>
+              <tr><td><code>aether lsp</code></td><td>Start stdio Language Server Protocol for VS Code / editors</td></tr>
             </tbody>
           </table>
           <h2>Error Codes</h2>
