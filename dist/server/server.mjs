@@ -2262,18 +2262,52 @@ const __aetherRpc = {
 "DocsApi.playground": { arity: 2, result: true, decode: (a) => [__ae_dec_string(a[0], "mode"), __ae_dec_string(a[1], "source")] },
 };
 const __aeRuntimeVersion = "aether-v1.5.0-dev.12";
+const __aeEmptyParams = Object.freeze(Object.create(null));
+const __aeEmptyAllowed = Object.freeze([]);
+function __ae_normStaticPath(raw) {
+let s = String(raw || "/");
+const q = s.indexOf("?");
+if (q !== -1) s = s.slice(0, q);
+const h = s.indexOf("#");
+if (h !== -1) s = s.slice(0, h);
+let end = s.length;
+while (end > 1 && s.charCodeAt(end - 1) === 47) end--;
+return end === s.length ? s : s.slice(0, end);
+}
 function __ae_routeParts(path) {
-const clean = String(path || "/").split(/[?#]/, 1)[0].replace(/\/+$/, "");
-return clean ? clean.slice(1).split("/") : [];
+const clean = __ae_normStaticPath(path);
+return clean.length > 1 ? clean.slice(1).split("/") : [];
 }
 function __ae_routeTable(routes) {
 const byLength = new Map();
+const staticByMethod = new Map();
+const staticByPath = new Map();
+const staticAllowed = new Map();
+let hasDynamic = false;
 let fallback = routes[0];
 for (const route of routes) {
 const parts = __ae_routeParts(route.path);
 if (!parts.length) fallback = route;
 if (!byLength.has(parts.length)) byLength.set(parts.length, []);
 byLength.get(parts.length).push({route, parts});
+const isDynamic = parts.some(p => p.startsWith(":"));
+if (isDynamic) {
+hasDynamic = true;
+} else {
+const keyPath = "/" + parts.join("/");
+if (route.method) {
+const mKey = route.method + " " + keyPath;
+if (!staticByMethod.has(mKey)) staticByMethod.set(mKey, route);
+let allowed = staticAllowed.get(keyPath);
+if (!allowed) {
+allowed = [];
+staticAllowed.set(keyPath, allowed);
+}
+if (!allowed.includes(route.method)) allowed.push(route.method);
+} else if (!staticByPath.has(keyPath)) {
+staticByPath.set(keyPath, route);
+}
+}
 }
 for (const group of byLength.values()) {
 group.sort((a, b) => {
@@ -2284,10 +2318,23 @@ if (diff) return diff;
 return 0;
 });
 }
-return {byLength, fallback};
+return {byLength, fallback, staticByMethod, staticByPath, staticAllowed, hasDynamic};
 }
 function __ae_matchRoute(table, pathname, method = null) {
-const actual = __ae_routeParts(pathname).map(part => {
+const clean = __ae_normStaticPath(pathname);
+if (clean.indexOf("%") === -1) {
+if (method !== null) {
+const exact = table.staticByMethod.get(method + " " + clean);
+if (exact) return {route: exact, params: __aeEmptyParams, allowedMethods: __aeEmptyAllowed};
+if (!table.hasDynamic) {
+return {route: null, params: __aeEmptyParams, allowedMethods: table.staticAllowed.get(clean) || __aeEmptyAllowed};
+}
+} else {
+const exact = table.staticByPath.get(clean);
+if (exact) return {route: exact, params: __aeEmptyParams};
+}
+}
+const actual = (clean.length > 1 ? clean.slice(1).split("/") : []).map(part => {
 try { return decodeURIComponent(part); } catch { return part; }
 });
 const allowedMethods = [];
@@ -2303,8 +2350,8 @@ if (parts[i].startsWith(":")) params[parts[i].slice(1)] = actual[i];
 }
 return {route, params, allowedMethods};
 }
-if (method !== null) return {route: null, params: {}, allowedMethods};
-return table.fallback ? {route: table.fallback, params: {}} : null;
+if (method !== null) return {route: null, params: __aeEmptyParams, allowedMethods};
+return table.fallback ? {route: table.fallback, params: __aeEmptyParams} : null;
 }
 function __ae_parseScalar(raw, kind, name) {
 if (raw == null) throw new Error(`missing required parameter '${name}'`);
@@ -2377,13 +2424,13 @@ return {status: 409, message: "A record with this unique value already exists"};
 return null;
 }
 const __aetherHttpRoutes = [
-{ method: "GET", path: "/api/docs/sections", service: "DocsApi", fnName: "list_sections", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
-{ method: "GET", path: "/api/docs/sections/:slug", service: "DocsApi", fnName: "get_section", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(params["slug"], "String", "slug")] },
-{ method: "GET", path: "/api/docs/search", service: "DocsApi", fnName: "search", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 60, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(url.searchParams.get("q"), "String", "q")] },
-{ method: "GET", path: "/api/docs/spec", service: "DocsApi", fnName: "spec", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
-{ method: "GET", path: "/api/docs/benchmarks", service: "DocsApi", fnName: "benchmarks", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
-{ method: "GET", path: "/api/docs/errors", service: "DocsApi", fnName: "errors", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(url.searchParams.get("q"), "String", "q")] },
-{ method: "POST", path: "/api/playground/run", service: "DocsApi", fnName: "playground", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 30, cacheTtl: 0, extract: (params, url, rawBody, parsedJson) => [((() => { const __v = (parsedJson && typeof parsedJson === "object" && !Array.isArray(parsedJson) && Object.prototype.hasOwnProperty.call(parsedJson, "mode")) ? parsedJson["mode"] : url.searchParams.get("mode"); return __ae_dec_string(__v, "mode"); })()), ((() => { const __v = (parsedJson && typeof parsedJson === "object" && !Array.isArray(parsedJson) && Object.prototype.hasOwnProperty.call(parsedJson, "source")) ? parsedJson["source"] : url.searchParams.get("source"); return __ae_dec_string(__v, "source"); })())] },
+{ method: "GET", path: "/api/docs/sections", service: "DocsApi", fnName: "list_sections", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, usesQuery: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
+{ method: "GET", path: "/api/docs/sections/:slug", service: "DocsApi", fnName: "get_section", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, usesQuery: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(params["slug"], "String", "slug")] },
+{ method: "GET", path: "/api/docs/search", service: "DocsApi", fnName: "search", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, usesQuery: true, rateLimit: 240, cacheTtl: 60, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(url.searchParams.get("q"), "String", "q")] },
+{ method: "GET", path: "/api/docs/spec", service: "DocsApi", fnName: "spec", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, usesQuery: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
+{ method: "GET", path: "/api/docs/benchmarks", service: "DocsApi", fnName: "benchmarks", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, usesQuery: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
+{ method: "GET", path: "/api/docs/errors", service: "DocsApi", fnName: "errors", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, usesQuery: true, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(url.searchParams.get("q"), "String", "q")] },
+{ method: "POST", path: "/api/playground/run", service: "DocsApi", fnName: "playground", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, usesQuery: true, rateLimit: 30, cacheTtl: 0, extract: (params, url, rawBody, parsedJson) => [((() => { const __v = (parsedJson && typeof parsedJson === "object" && !Array.isArray(parsedJson) && Object.prototype.hasOwnProperty.call(parsedJson, "mode")) ? parsedJson["mode"] : url.searchParams.get("mode"); return __ae_dec_string(__v, "mode"); })()), ((() => { const __v = (parsedJson && typeof parsedJson === "object" && !Array.isArray(parsedJson) && Object.prototype.hasOwnProperty.call(parsedJson, "source")) ? parsedJson["source"] : url.searchParams.get("source"); return __ae_dec_string(__v, "source"); })())] },
 ];
 const __ae_httpTable = __ae_routeTable(__aetherHttpRoutes);
 const __aetherPolicy = {
@@ -2403,6 +2450,7 @@ const __aetherWorkers = [
 __ae_queue_register(__aetherWorkers);
 const __aetherServices = { DocsApi };
 const __aetherAuthMeta = {};
+const __aeNeedsReqStore = false;
 const __aeCompilerName = "Orkalio";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "../web");
@@ -2546,13 +2594,53 @@ return [
 "",
 ].join("\n");
 }
+const __aeLogJson = process.env.AETHER_LOG === "json";
+const __aeReqPrefix = "ae-" + Date.now().toString(36) + "-";
+let __aeReqSeq = 0;
+function __aeNextReqId(incoming) {
+if (incoming) {
+const s = String(incoming).trim();
+if (/^[A-Za-z0-9_.:-]{1,128}$/.test(s)) return s;
+}
+return __aeReqPrefix + (++__aeReqSeq).toString(36);
+}
+function __aeAcceptsGzip(hdr) {
+return Boolean(hdr && /\bgzip\b/i.test(String(hdr)));
+}
+function __aeApplyMetaHeaders(hdrs, origin, reqId, dur) {
+if (__aeOrigins) {
+delete hdrs["Access-Control-Allow-Origin"];
+if (__aeOrigins.has(origin)) hdrs["Access-Control-Allow-Origin"] = origin;
+hdrs["Vary"] = hdrs["Vary"] ? hdrs["Vary"] + ", Origin" : "Origin";
+}
+if (!hdrs["X-Request-Id"]) hdrs["X-Request-Id"] = reqId;
+if (!hdrs["Server-Timing"]) hdrs["Server-Timing"] = `app;dur=${dur.toFixed(2)}`;
+return hdrs;
+}
+function __aeWriteHead(req, res, pathname, reqHrStart, reqId, code, hdrs) {
+const dur = Math.max(0, performance.now() - reqHrStart);
+if (!res.__aeMetricRecorded) {
+res.__aeMetricRecorded = true;
+__aeRecordMetric(req.method || "GET", pathname, Number(code) || 200, dur);
+}
+const merged = __aeApplyMetaHeaders(hdrs || {}, req.headers.origin, reqId, dur);
+return res.writeHead(code, merged);
+}
 function sendJson(res, status, payload, extraHeaders = null) {
-const raw = Buffer.from(JSON.stringify(payload), "utf8");
-const useGzip = Boolean(res.__aeAcceptGzip) && raw.length >= 1024;
-const body = useGzip ? __aeNodeZlib.gzipSync(raw, { level: 6 }) : raw;
+const jsonStr = JSON.stringify(payload);
+const useGzip = jsonStr.length >= 1024 && __aeAcceptsGzip(res.__aeAcceptEnc);
+let body;
+let byteLen;
+if (useGzip) {
+body = __aeNodeZlib.gzipSync(Buffer.from(jsonStr, "utf8"), { level: 6 });
+byteLen = body.length;
+} else {
+body = jsonStr;
+byteLen = Buffer.byteLength(jsonStr);
+}
 const headers = {
 "Content-Type": "application/json; charset=utf-8",
-"Content-Length": String(body.length),
+"Content-Length": String(byteLen),
 "X-Content-Type-Options": "nosniff",
 "X-Frame-Options": "DENY",
 "Referrer-Policy": "strict-origin-when-cross-origin",
@@ -2565,7 +2653,12 @@ headers["Content-Encoding"] = "gzip";
 headers["Vary"] = "Accept-Encoding";
 }
 if (extraHeaders) Object.assign(headers, extraHeaders);
+if (res.__aeMeta) {
+const m = res.__aeMeta;
+__aeWriteHead(m.req, res, m.pathname, m.start, m.reqId, status, headers);
+} else {
 res.writeHead(status, headers);
+}
 res.end(body);
 }
 const __aeOpenApiBuf = Buffer.from(__aetherOpenApiJson, "utf8");
@@ -3009,49 +3102,38 @@ for (const client of __aeLiveClients) {
 try { client.res.write(": ping\n\n"); } catch (_) { __aeLiveClients.delete(client); }
 }
 }, 25000).unref();
-function __ae_reqCtx(req, url) {
-const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+function __ae_reqCtx(req, pathname) {
+const xff = req.headers["x-forwarded-for"];
+const fwd = xff ? String(xff).split(",")[0].trim() : "";
 const ip = fwd || (req.socket && req.socket.remoteAddress) || "127.0.0.1";
-return { headers: req.headers || {}, method: req.method || "GET", path: url.pathname || "/", ip };
+return { headers: req.headers || {}, method: req.method || "GET", path: pathname || "/", ip };
 }
 const __aeHandleHttp = async (req, res) => {
 if (__aeCloudSync.ready) { try { await __aeCloudSync.ready; } catch (_) {} }
-const __reqStart = Date.now();
-const __reqHrStart = typeof performance !== "undefined" ? performance.now() : __reqStart;
-const incomingId = String(req.headers["x-request-id"] || "").trim();
-const __reqId = /^[A-Za-z0-9_.:-]{1,128}$/.test(incomingId) ? incomingId : ("ae-" + __reqStart.toString(36) + "-" + Math.random().toString(36).slice(2, 8));
-res.__aeAcceptGzip = /\bgzip\b/i.test(String(req.headers["accept-encoding"] || ""));
-const url = new URL(req.url || "/", "http://localhost");
-if (url.pathname.startsWith("/_orkalio/")) url.pathname = "/_aether/" + url.pathname.slice(10);
-const __origWriteHead = res.writeHead.bind(res);
-let __metricRecorded = false;
-res.writeHead = (code, hdrs) => {
-const dur = Math.max(0, (typeof performance !== "undefined" ? performance.now() : Date.now()) - __reqHrStart);
-if (!__metricRecorded) {
-__metricRecorded = true;
-__aeRecordMetric(req.method || "GET", url.pathname, Number(code) || 200, dur);
+const __reqHrStart = performance.now();
+const __reqId = __aeNextReqId(req.headers["x-request-id"]);
+res.__aeAcceptEnc = req.headers["accept-encoding"] || "";
+const rawUrl = req.url || "/";
+const qIdx = rawUrl.indexOf("?");
+let pathname = qIdx === -1 ? rawUrl : rawUrl.slice(0, qIdx);
+const search = qIdx === -1 ? "" : rawUrl.slice(qIdx);
+if (pathname.charCodeAt(1) === 95 && pathname.startsWith("/_orkalio/")) {
+pathname = "/_aether/" + pathname.slice(10);
 }
-const merged = Object.assign({}, hdrs || {});
-if (__aeOrigins) {
-const origin = req.headers.origin;
-delete merged["Access-Control-Allow-Origin"];
-if (__aeOrigins.has(origin)) merged["Access-Control-Allow-Origin"] = origin;
-merged["Vary"] = merged["Vary"] ? merged["Vary"] + ", Origin" : "Origin";
-}
-if (!merged["X-Request-Id"]) merged["X-Request-Id"] = __reqId;
-if (!merged["Server-Timing"]) merged["Server-Timing"] = `app;dur=${dur.toFixed(2)}`;
-return __origWriteHead(code, merged);
-};
-if (process.env.AETHER_LOG === "json") {
+let __cachedUrl = null;
+const getUrl = () => __cachedUrl || (__cachedUrl = new URL(pathname + search, "http://localhost"));
+res.__aeMeta = { req, pathname, start: __reqHrStart, reqId: __reqId };
+const writeHead = (code, hdrs) => __aeWriteHead(req, res, pathname, __reqHrStart, __reqId, code, hdrs);
+if (__aeLogJson) {
 res.on("finish", () => {
-const ctx = __ae_reqCtx(req, url);
+const ctx = __ae_reqCtx(req, pathname);
 console.log(JSON.stringify({
 ts: new Date().toISOString(),
 request_id: __reqId,
 method: ctx.method,
 path: ctx.path,
 status: res.statusCode,
-duration_ms: Number(((typeof performance !== "undefined" ? performance.now() : Date.now()) - __reqHrStart).toFixed(2)),
+duration_ms: Number((performance.now() - __reqHrStart).toFixed(2)),
 ip: ctx.ip,
 }));
 });
@@ -3061,7 +3143,7 @@ sendJson(res, 403, {error: "Origin not allowed"});
 return;
 }
 if (req.method === "OPTIONS") {
-res.writeHead(204, {
+writeHead(204, {
 "Access-Control-Allow-Origin": "*",
 "Access-Control-Allow-Headers": "Content-Type, Authorization",
 "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
@@ -3070,10 +3152,11 @@ res.end();
 return;
 }
 if (__aeDevHook && typeof __aeDevHook.handleRequest === "function") {
-const handled = await __aeDevHook.handleRequest(req, res, url);
+const handled = await __aeDevHook.handleRequest(req, res, getUrl());
 if (handled) return;
 }
-if (url.pathname === "/_aether/health") {
+if (pathname.charCodeAt(1) === 95) {
+if (pathname === "/_aether/health") {
 const wsStats = __aeWsStats(null);
 sendJson(res, 200, {
 ok: true,
@@ -3098,22 +3181,22 @@ upload: "/_aether/upload",
 });
 return;
 }
-if (url.pathname === "/_aether/queues" && req.method === "GET") {
+if (pathname === "/_aether/queues" && req.method === "GET") {
 sendJson(res, 200, await __ae_queue_stats(), { "Cache-Control": "no-store" });
 return;
 }
-if (url.pathname === "/_aether/mailbox" && req.method === "GET") {
+if (pathname === "/_aether/mailbox" && req.method === "GET") {
 sendJson(res, 200, { count: __aeMailbox.length, messages: __aeMailbox }, { "Cache-Control": "no-store" });
 return;
 }
-if (url.pathname === "/_aether/metrics" && req.method === "GET") {
-const wantJson = url.searchParams.get("format") === "json"
+if (pathname === "/_aether/metrics" && req.method === "GET") {
+const wantJson = getUrl().searchParams.get("format") === "json"
 || String(req.headers["accept"] || "").includes("application/json");
 if (wantJson) {
 sendJson(res, 200, __aeMetricsSnapshot(), { "Cache-Control": "no-store" });
 } else {
 const text = __aeMetricsPrometheus();
-res.writeHead(200, {
+writeHead(200, {
 "Content-Type": "text/plain; version=0.0.4; charset=utf-8",
 "Content-Length": String(Buffer.byteLength(text)),
 "Cache-Control": "no-store",
@@ -3123,7 +3206,7 @@ res.end(text);
 }
 return;
 }
-if (url.pathname === "/_aether/upload" && req.method === "POST") {
+if (pathname === "/_aether/upload" && req.method === "POST") {
 const directory = __aeUploadDirectory(req, res);
 if (!directory) return;
 try {
@@ -3162,7 +3245,7 @@ return;
 sendJson(res, 201, __aeSaveUploadedFile(directory, parsed.filename || "upload.bin", dataBuf, parsed.content_type || "application/octet-stream"));
 return;
 }
-const headerName = String(req.headers["x-filename"] || url.searchParams.get("filename") || "upload.bin");
+const headerName = String(req.headers["x-filename"] || getUrl().searchParams.get("filename") || "upload.bin");
 sendJson(res, 201, __aeSaveUploadedFile(directory, headerName, rawBuf, ct.split(";")[0].trim()));
 } catch (e) {
 if (e && e.statusCode === 413) {
@@ -3173,10 +3256,10 @@ sendJson(res, 400, { error: "Upload failed" });
 }
 return;
 }
-if (url.pathname.startsWith("/_aether/files/") && req.method === "GET") {
+if (pathname.startsWith("/_aether/files/") && req.method === "GET") {
 const directory = __aeUploadDirectory(req, res);
 if (!directory) return;
-const rawKey = url.pathname.slice("/_aether/files/".length);
+const rawKey = pathname.slice("/_aether/files/".length);
 if (!/^(?:[a-f0-9]{16}|[a-f0-9]{32})-[a-zA-Z0-9._-]{1,80}$/.test(rawKey) || rawKey.includes("..")) {
 sendJson(res, 400, { error: "Invalid file key" });
 return;
@@ -3188,7 +3271,7 @@ return;
 }
 const buf = __aeNodeFs.readFileSync(target);
 if (UPLOAD_ACCESS === "private") {
-res.writeHead(200, {
+writeHead(200, {
 "Content-Type": "application/octet-stream",
 "Content-Disposition": 'attachment; filename="' + rawKey.slice(rawKey.indexOf("-") + 1) + '"',
 "Content-Length": String(buf.length),
@@ -3200,12 +3283,12 @@ return;
 }
 const etag = `W/"f-${rawKey.slice(0, 16)}-${buf.length}"`;
 if (req.headers["if-none-match"] === etag) {
-res.writeHead(304, { ETag: etag, "Access-Control-Allow-Origin": "*" });
+writeHead(304, { ETag: etag, "Access-Control-Allow-Origin": "*" });
 res.end();
 return;
 }
 const ext = path.extname(rawKey).toLowerCase();
-res.writeHead(200, {
+writeHead(200, {
 "Content-Type": MIME[ext] || "application/octet-stream",
 "Content-Length": String(buf.length),
 "ETag": etag,
@@ -3216,11 +3299,11 @@ res.writeHead(200, {
 res.end(buf);
 return;
 }
-if (url.pathname === "/_aether/ws/stats" && req.method === "GET") {
-sendJson(res, 200, __aeWsStats(url.searchParams.get("channel")));
+if (pathname === "/_aether/ws/stats" && req.method === "GET") {
+sendJson(res, 200, __aeWsStats(getUrl().searchParams.get("channel")));
 return;
 }
-if (url.pathname === "/_aether/ws/publish" && req.method === "POST") {
+if (pathname === "/_aether/ws/publish" && req.method === "POST") {
 try {
 const raw = await readBody(req);
 const parsed = raw ? JSON.parse(raw) : {};
@@ -3233,13 +3316,14 @@ sendJson(res, 400, { error: String(e && e.message ? e.message : "Invalid JSON") 
 }
 return;
 }
-if (url.pathname === "/_aether/openapi.json") {
+if (pathname === "/_aether/openapi.json") {
 if (req.headers["if-none-match"] === __aeOpenApiEtag) {
-res.writeHead(304, { ETag: __aeOpenApiEtag, "Access-Control-Allow-Origin": "*" });
+writeHead(304, { ETag: __aeOpenApiEtag, "Access-Control-Allow-Origin": "*" });
 res.end();
 return;
 }
-const body = res.__aeAcceptGzip ? __aeOpenApiGzip : __aeOpenApiBuf;
+const acceptGzip = __aeAcceptsGzip(res.__aeAcceptEnc);
+const body = acceptGzip ? __aeOpenApiGzip : __aeOpenApiBuf;
 const hdrs = {
 "Content-Type": "application/json; charset=utf-8",
 "Content-Length": String(body.length),
@@ -3248,16 +3332,16 @@ const hdrs = {
 "X-Content-Type-Options": "nosniff",
 "Access-Control-Allow-Origin": "*",
 };
-if (res.__aeAcceptGzip) {
+if (acceptGzip) {
 hdrs["Content-Encoding"] = "gzip";
 hdrs["Vary"] = "Accept-Encoding";
 }
-res.writeHead(200, hdrs);
+writeHead(200, hdrs);
 res.end(body);
 return;
 }
-if (url.pathname === "/_aether/docs") {
-res.writeHead(200, {
+if (pathname === "/_aether/docs") {
+writeHead(200, {
 "Content-Type": "text/html; charset=utf-8",
 "Content-Length": String(Buffer.byteLength(__AETHER_DOCS_HTML)),
 "X-Content-Type-Options": "nosniff",
@@ -3266,16 +3350,16 @@ res.writeHead(200, {
 res.end(__AETHER_DOCS_HTML);
 return;
 }
-if (url.pathname === "/_aether/events") {
+if (pathname === "/_aether/events") {
 if (req.method !== "GET") {
 sendJson(res, 405, { error: "Method Not Allowed: /_aether/events requires GET" });
 return;
 }
-const rawModels = url.searchParams.get("models");
+const rawModels = getUrl().searchParams.get("models");
 const filter = rawModels
 ? new Set(rawModels.split(",").map((s) => s.trim()).filter(Boolean))
 : null;
-res.writeHead(200, {
+writeHead(200, {
 "Content-Type": "text/event-stream; charset=utf-8",
 "Cache-Control": "no-cache, no-transform",
 "Connection": "keep-alive",
@@ -3288,7 +3372,7 @@ __aeLiveClients.add(client);
 req.on("close", () => __aeLiveClients.delete(client));
 return;
 }
-if (url.pathname.startsWith("/_aether/rpc/")) {
+if (pathname.startsWith("/_aether/rpc/")) {
 if (req.method !== "POST") {
 sendJson(res, 405, { error: "Method Not Allowed: RPC endpoints require POST" });
 return;
@@ -3298,7 +3382,7 @@ if (!contentType.includes("application/json")) {
 sendJson(res, 415, { error: "Content-Type must be application/json" });
 return;
 }
-const parts = url.pathname.slice("/_aether/rpc/".length).split("/");
+const parts = pathname.slice("/_aether/rpc/".length).split("/");
 const [svcName, methodName] = parts;
 const svc = Object.prototype.hasOwnProperty.call(__aetherServices, svcName)
 ? __aetherServices[svcName]
@@ -3307,7 +3391,7 @@ if (!svc || !Object.prototype.hasOwnProperty.call(svc, methodName) || typeof svc
 sendJson(res, 404, { error: `Unknown RPC endpoint ${svcName}.${methodName}` });
 return;
 }
-const reqUser = extractBearerUser(req);
+const reqUser = __aeNeedsReqStore ? extractBearerUser(req) : null;
 const requiredAuth = __aetherAuthMeta[`${svcName}.${methodName}`];
 if (requiredAuth === "user" || requiredAuth === "admin") {
 if (!reqUser) {
@@ -3330,11 +3414,11 @@ return;
 }
 const rpcKey = `${svcName}.${methodName}`;
 const policy = Object.prototype.hasOwnProperty.call(__aetherPolicy, rpcKey) ? __aetherPolicy[rpcKey] : null;
-const reqCtx = __ae_reqCtx(req, url);
-const extraHdrs = {};
+const reqCtx = (policy && policy.rateLimit > 0) || __aeNeedsReqStore ? __ae_reqCtx(req, pathname) : null;
+let extraHdrs = null;
 if (policy && policy.rateLimit > 0) {
 const rl = __ae_checkRateLimit(`${reqCtx.ip}:rpc:${rpcKey}`, policy.rateLimit);
-if (rl.headers) Object.assign(extraHdrs, rl.headers);
+if (rl.headers) extraHdrs = Object.assign({}, rl.headers);
 if (!rl.ok) {
 __aeMetrics.rateLimited += 1;
 sendJson(res, 429, { error: "Too Many Requests" }, extraHdrs);
@@ -3349,6 +3433,7 @@ const hit = __ae_cacheGet(cacheKey);
 if (hit) {
 __aeMetrics.cacheHits += 1;
 __aeMetrics.rpcCalls += 1;
+if (!extraHdrs) extraHdrs = {};
 extraHdrs["X-Aether-Cache"] = "HIT";
 sendJson(res, hit.status, hit.payload, extraHdrs);
 return;
@@ -3369,14 +3454,17 @@ return;
 }
 const genBefore = __aeDbWriteGen;
 __aeMetrics.rpcCalls += 1;
-const result = await __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[methodName](...args));
+const result = __aeNeedsReqStore
+? await __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[methodName](...args))
+: await svc[methodName](...args);
 const payload = { result };
 if (cacheKey) {
 __aeMetrics.cacheMisses += 1;
 __ae_cacheSet(cacheKey, 200, payload, policy.cacheTtl, genBefore);
+if (!extraHdrs) extraHdrs = {};
 extraHdrs["X-Aether-Cache"] = "MISS";
 }
-sendJson(res, 200, payload, Object.keys(extraHdrs).length ? extraHdrs : null);
+sendJson(res, 200, payload, extraHdrs);
 } catch (e) {
 if (e && e.statusCode === 413) {
 sendJson(res, 413, { error: "Request payload exceeds 1 MiB limit" });
@@ -3396,11 +3484,12 @@ sendJson(res, 500, { error: "Internal RPC error" });
 }
 return;
 }
+}
 if (__aetherHttpRoutes.length > 0) {
-const matched = __ae_matchRoute(__ae_httpTable, url.pathname, req.method || "GET");
+const matched = __ae_matchRoute(__ae_httpTable, pathname, req.method || "GET");
 if (matched.route) {
 const r = matched.route;
-const reqUser = extractBearerUser(req);
+const reqUser = (__aeNeedsReqStore || r.auth) ? extractBearerUser(req) : null;
 if (r.auth === "user" || r.auth === "admin") {
 if (!reqUser) {
 sendJson(res, 401, { error: "No autorizado: token ausente o inválido" });
@@ -3412,11 +3501,11 @@ return;
 }
 }
 try {
-const reqCtx = __ae_reqCtx(req, url);
-const extraHdrs = {};
+const reqCtx = (r.rateLimit > 0 || __aeNeedsReqStore) ? __ae_reqCtx(req, pathname) : null;
+let extraHdrs = null;
 if (r.rateLimit > 0) {
 const rl = __ae_checkRateLimit(`${reqCtx.ip}:http:${r.method}:${r.path}`, r.rateLimit);
-if (rl.headers) Object.assign(extraHdrs, rl.headers);
+if (rl.headers) extraHdrs = Object.assign({}, rl.headers);
 if (!rl.ok) {
 __aeMetrics.rateLimited += 1;
 sendJson(res, 429, { error: "Too Many Requests" }, extraHdrs);
@@ -3424,13 +3513,14 @@ return;
 }
 }
 const cacheKey = r.cacheTtl > 0 && r.method === "GET"
-? `http:${url.pathname}${url.search}:${reqUser ? reqUser.id + ":" + reqUser.role : "anon"}`
+? `http:${pathname}${search}:${reqUser ? reqUser.id + ":" + reqUser.role : "anon"}`
 : null;
 if (cacheKey) {
 const hit = __ae_cacheGet(cacheKey);
 if (hit) {
 __aeMetrics.cacheHits += 1;
 __aeMetrics.restCalls += 1;
+if (!extraHdrs) extraHdrs = {};
 extraHdrs["X-Aether-Cache"] = "HIT";
 sendJson(res, hit.status, hit.payload, extraHdrs);
 return;
@@ -3451,7 +3541,7 @@ return;
 }
 let args;
 try {
-args = r.extract(matched.params, url, rawBody, parsedJson);
+args = r.extract(matched.params, r.usesQuery ? getUrl() : null, rawBody, parsedJson);
 } catch (e) {
 sendJson(res, 400, { error: String((e && e.message) || e) });
 return;
@@ -3459,14 +3549,17 @@ return;
 const genBefore = __aeDbWriteGen;
 __aeMetrics.restCalls += 1;
 const svc = __aetherServices[r.service];
-const result = await __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[r.fnName](...args));
+const result = __aeNeedsReqStore
+? await __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[r.fnName](...args))
+: await svc[r.fnName](...args);
 const {status: outStatus, payload: outPayload} = __ae_httpResponse(r, result);
 if (cacheKey && outStatus === 200) {
 __aeMetrics.cacheMisses += 1;
 __ae_cacheSet(cacheKey, outStatus, outPayload, r.cacheTtl, genBefore);
+if (!extraHdrs) extraHdrs = {};
 extraHdrs["X-Aether-Cache"] = "MISS";
 }
-sendJson(res, outStatus, outPayload, Object.keys(extraHdrs).length ? extraHdrs : null);
+sendJson(res, outStatus, outPayload, extraHdrs);
 } catch (e) {
 if (e && e.statusCode === 413) {
 sendJson(res, 413, { error: "Request payload exceeds 1 MiB limit" });
@@ -3489,7 +3582,7 @@ return;
 sendJson(
 res,
 405,
-{ error: `Method Not Allowed: ${req.method} ${url.pathname}` },
+{ error: `Method Not Allowed: ${req.method} ${pathname}` },
 { Allow: matched.allowedMethods.join(", ") }
 );
 return;
@@ -3497,12 +3590,12 @@ return;
 }
 if (req.method !== "GET" && req.method !== "HEAD") {
 sendJson(res, 404, {
-error: `No route for ${req.method} ${url.pathname}`,
+error: `No route for ${req.method} ${pathname}`,
 routes: __aetherHttpRoutes.map((r) => `${r.method} ${r.path}`),
 });
 return;
 }
-let relPath = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/+/, "");
+let relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
 let filePath = path.resolve(WEB_DIR, relPath);
 const insideWeb = filePath === WEB_DIR || filePath.startsWith(WEB_DIR + path.sep);
 if (!insideWeb || !__aeNodeFs.existsSync(filePath) || __aeNodeFs.statSync(filePath).isDirectory()) {
@@ -3513,21 +3606,21 @@ const ext = path.extname(filePath);
 if (__aeDevHook) {
 if (ext === ".html" && typeof __aeDevHook.transformHtml === "function") {
 const html = __aeDevHook.transformHtml(__aeNodeFs.readFileSync(filePath, "utf8"));
-res.writeHead(200, { "Content-Type": MIME[ext] || "text/html; charset=utf-8" });
+writeHead(200, { "Content-Type": MIME[ext] || "text/html; charset=utf-8" });
 res.end(html);
 return;
 }
-res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
+writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
 __aeNodeFs.createReadStream(filePath).pipe(res);
 return;
 }
 const asset = __ae_getStaticAsset(filePath);
 if (req.headers["if-none-match"] === asset.etag) {
-res.writeHead(304, { ETag: asset.etag });
+writeHead(304, { ETag: asset.etag });
 res.end();
 return;
 }
-const useGzip = Boolean(res.__aeAcceptGzip && asset.gzip);
+const useGzip = Boolean(asset.gzip && __aeAcceptsGzip(res.__aeAcceptEnc));
 const body = useGzip ? asset.gzip : asset.raw;
 const hdrs = {
 "Content-Type": asset.mime,
@@ -3541,10 +3634,10 @@ if (useGzip) {
 hdrs["Content-Encoding"] = "gzip";
 hdrs["Vary"] = "Accept-Encoding";
 }
-res.writeHead(200, hdrs);
+writeHead(200, hdrs);
 res.end(body);
 } else {
-res.writeHead(404, { "Content-Type": "text/plain" });
+writeHead(404, { "Content-Type": "text/plain" });
 res.end("Not found");
 }
 };
@@ -3641,29 +3734,182 @@ socket.on("error", cleanup);
 let server;
 const __useBunNative = typeof Bun !== "undefined" && typeof Bun.serve === "function" && !__aeDevHook;
 if (__useBunNative) {
+const __aeBunJson = (webReq, pathname, method, reqHrStart, reqId, status, payload, extraHdrs) => {
+const jsonStr = JSON.stringify(payload);
+const useGzip = jsonStr.length >= 1024 && __aeAcceptsGzip(webReq.headers.get("accept-encoding"));
+const body = useGzip ? __aeNodeZlib.gzipSync(Buffer.from(jsonStr, "utf8"), { level: 6 }) : jsonStr;
+const dur = Math.max(0, performance.now() - reqHrStart);
+__aeRecordMetric(method, pathname, status, dur);
+const hdrs = {
+"Content-Type": "application/json; charset=utf-8",
+"X-Content-Type-Options": "nosniff",
+"X-Frame-Options": "DENY",
+"Referrer-Policy": "strict-origin-when-cross-origin",
+"Access-Control-Allow-Origin": "*",
+"Access-Control-Allow-Headers": "Content-Type, Authorization",
+"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+};
+if (useGzip) {
+hdrs["Content-Encoding"] = "gzip";
+hdrs["Vary"] = "Accept-Encoding";
+}
+if (extraHdrs) Object.assign(hdrs, extraHdrs);
+__aeApplyMetaHeaders(hdrs, webReq.headers.get("origin"), reqId, dur);
+if (__aeLogJson) {
+const fwd = (webReq.headers.get("x-forwarded-for") || "").split(",")[0].trim();
+console.log(JSON.stringify({
+ts: new Date().toISOString(),
+request_id: reqId,
+method,
+path: pathname,
+status,
+duration_ms: Number(dur.toFixed(2)),
+ip: fwd || "127.0.0.1",
+}));
+}
+return new Response(body, { status, headers: hdrs });
+};
 const __bunSrv = Bun.serve({
 port: PORT,
 ...(__aeHost ? {hostname: __aeHost} : {}),
 fetch(webReq, bunServer) {
-if (!__aeOriginAllowed(webReq.headers.get("origin"))) {
+if (__aeOrigins && !__aeOriginAllowed(webReq.headers.get("origin"))) {
 return Response.json({error: "Origin not allowed"}, {status: 403, headers: {Vary: "Origin"}});
 }
-const u = new URL(webReq.url);
-if (u.pathname.startsWith("/_orkalio/")) u.pathname = "/_aether/" + u.pathname.slice(10);
-if (u.pathname === "/_aether/ws") {
-const ch = u.searchParams.get("channel") || "default";
+const rawUrl = webReq.url;
+const slashIdx = rawUrl.indexOf("/", 8);
+const pathAndQuery = slashIdx === -1 ? "/" : rawUrl.slice(slashIdx);
+const qIdx = pathAndQuery.indexOf("?");
+let pathname = qIdx === -1 ? pathAndQuery : pathAndQuery.slice(0, qIdx);
+const search = qIdx === -1 ? "" : pathAndQuery.slice(qIdx);
+if (pathname.charCodeAt(1) === 95 && pathname.startsWith("/_orkalio/")) {
+pathname = "/_aether/" + pathname.slice(10);
+}
+if (pathname.charCodeAt(1) === 95 && pathname === "/_aether/ws") {
+const ch = (new URL(rawUrl)).searchParams.get("channel") || "default";
 if (bunServer.upgrade(webReq, { data: { channel: ch } })) return;
 return new Response("WebSocket upgrade failed", { status: 400 });
+}
+const method = webReq.method;
+if (pathname.charCodeAt(1) !== 95 && __aetherHttpRoutes.length > 0 && method !== "OPTIONS" && !__aeCloudSync.ready) {
+const matched = __ae_matchRoute(__ae_httpTable, pathname, method);
+if (matched.route) {
+const r = matched.route;
+const __reqHrStart = performance.now();
+const __reqId = __aeNextReqId(webReq.headers.get("x-request-id"));
+let reqUser = null;
+if (__aeNeedsReqStore || r.auth) {
+const authHdr = webReq.headers.get("authorization") || "";
+if (authHdr.length > 7 && authHdr.slice(0, 7).toLowerCase() === "bearer ") {
+const tok = authHdr.slice(7).trim();
+if (tok) reqUser = __aeVerifyToken(tok);
+}
+}
+if (r.auth === "user" || r.auth === "admin") {
+if (!reqUser) return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 401, { error: "No autorizado: token ausente o inválido" }, null);
+if (r.auth === "admin" && reqUser.role !== "admin") return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 403, { error: "Acceso denegado: se requiere rol admin" }, null);
+}
+let reqCtx = null;
+if (r.rateLimit > 0 || __aeNeedsReqStore) {
+const headersObj = {};
+webReq.headers.forEach((v, k) => { headersObj[k.toLowerCase()] = v; });
+const fwd = (headersObj["x-forwarded-for"] || "").split(",")[0].trim();
+const ip = fwd || (bunServer.requestIP && bunServer.requestIP(webReq)?.address) || "127.0.0.1";
+reqCtx = { headers: headersObj, method, path: pathname, ip };
+}
+let extraHdrs = null;
+if (r.rateLimit > 0) {
+const rl = __ae_checkRateLimit(`${reqCtx.ip}:http:${r.method}:${r.path}`, r.rateLimit);
+if (rl.headers) extraHdrs = Object.assign({}, rl.headers);
+if (!rl.ok) {
+__aeMetrics.rateLimited += 1;
+return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 429, { error: "Too Many Requests" }, extraHdrs);
+}
+}
+const cacheKey = r.cacheTtl > 0 && method === "GET"
+? `http:${pathname}${search}:${reqUser ? reqUser.id + ":" + reqUser.role : "anon"}`
+: null;
+if (cacheKey) {
+const hit = __ae_cacheGet(cacheKey);
+if (hit) {
+__aeMetrics.cacheHits += 1;
+__aeMetrics.restCalls += 1;
+if (!extraHdrs) extraHdrs = {};
+extraHdrs["X-Aether-Cache"] = "HIT";
+return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, hit.status, hit.payload, extraHdrs);
+}
+}
+const finishRoute = (result, genBefore) => {
+const { status: outStatus, payload: outPayload } = __ae_httpResponse(r, result);
+if (cacheKey && outStatus === 200) {
+__aeMetrics.cacheMisses += 1;
+__ae_cacheSet(cacheKey, outStatus, outPayload, r.cacheTtl, genBefore);
+if (!extraHdrs) extraHdrs = {};
+extraHdrs["X-Aether-Cache"] = "MISS";
+}
+return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, outStatus, outPayload, extraHdrs);
+};
+const handleErr = (e) => {
+if (e && e.statusCode === 413) return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 413, { error: "Request payload exceeds 1 MiB limit" }, null);
+if (e && (e.statusCode === 401 || e.statusCode === 403)) return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, e.statusCode, { error: e.message || "Unauthorized" }, null);
+const failure = __ae_dataFailure(e);
+if (failure) return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, failure.status, { error: failure.message }, null);
+console.error("[aether] HTTP route error:", e);
+return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 500, { error: "Internal server error" }, null);
+};
+const invoke = (rawBody, parsedJson) => {
+let args;
+try {
+args = r.extract(matched.params, r.usesQuery ? new URL(rawUrl) : null, rawBody, parsedJson);
+} catch (e) {
+return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 400, { error: String((e && e.message) || e) }, null);
+}
+const genBefore = __aeDbWriteGen;
+__aeMetrics.restCalls += 1;
+const svc = __aetherServices[r.service];
+try {
+const out = __aeNeedsReqStore
+? __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[r.fnName](...args))
+: svc[r.fnName](...args);
+if (out && typeof out.then === "function") {
+return out.then((val) => finishRoute(val, genBefore), handleErr);
+}
+return finishRoute(out, genBefore);
+} catch (e) {
+return handleErr(e);
+}
+};
+if (method === "POST" || method === "PUT" || method === "PATCH") {
+return webReq.arrayBuffer().then((ab) => {
+if (ab.byteLength > MAX_BODY_BYTES) {
+return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 413, { error: "Request payload exceeds 1 MiB limit" }, null);
+}
+const rawBody = ab.byteLength ? Buffer.from(ab).toString("utf8") : "";
+let parsedJson = undefined;
+if (!r.rawBodyOnly && rawBody.trim().length > 0) {
+try { parsedJson = JSON.parse(rawBody); } catch (_) {
+return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 400, { error: "Invalid JSON body" }, null);
+}
+}
+return invoke(rawBody, parsedJson);
+}, handleErr);
+}
+return invoke("", undefined);
+} else if (matched.allowedMethods.length > 0) {
+const __reqHrStart = performance.now();
+const __reqId = __aeNextReqId(webReq.headers.get("x-request-id"));
+return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 405, { error: `Method Not Allowed: ${method} ${pathname}` }, { Allow: matched.allowedMethods.join(", ") });
+}
 }
 const headers = {};
 webReq.headers.forEach((v, k) => { headers[k.toLowerCase()] = v; });
 return (async () => {
-const bodyBuf = (webReq.method !== "GET" && webReq.method !== "HEAD")
+const bodyBuf = (method !== "GET" && method !== "HEAD")
 ? Buffer.from(await webReq.arrayBuffer())
 : Buffer.alloc(0);
 const req = Object.assign(new __AeEventEmitter(), {
-method: webReq.method,
-url: u.pathname + u.search,
+method,
+url: pathname + search,
 headers,
 socket: { remoteAddress: (bunServer.requestIP && bunServer.requestIP(webReq)?.address) || "127.0.0.1" },
 destroy() {},
