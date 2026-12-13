@@ -6,6 +6,9 @@ function none() { return None; }
 function Ok(value) { return ok(value); }
 function Err(error) { return err(error); }
 function Some(value) { return some(value); }
+function __ae_to_string(v) {
+return v != null && typeof v === "object" && typeof v._tag === "string" ? v._tag : String(v);
+}
 function __ae_is_ok(v) { return Boolean(v && v._tag === "Ok"); }
 function __ae_is_err(v) { return Boolean(v && v._tag === "Err"); }
 function __ae_is_some(v) { return Boolean(v && v._tag === "Some"); }
@@ -389,11 +392,6 @@ return some(d1(raw, label));
 }
 return d1(raw, label);
 }
-let __aeNetMocks = null; // null = real network; array = test mode (unmocked calls return Err)
-function __ae_net_glob(pattern, target) {
-const parts = String(pattern).split("*").map((s) => s.replace(/[.+?^${}()|[\]\\\/-]/g, "\\$&"));
-return new RegExp("^" + parts.join(".*") + "$").test(target);
-}
 function __ae$requestScope(timeoutMs) {
 const group = __ae_taskContext?.getStore();
 if (group?.aborted) throw new Error("Task cancelled");
@@ -406,6 +404,11 @@ if (timer) clearTimeout(timer);
 group?.removeEventListener("abort", stop);
 if (group?.aborted) throw new Error("Task cancelled");
 } };
+}
+let __aeNetMocks = null; // null = real network; array = test mode (unmocked calls return Err)
+function __ae_net_glob(pattern, target) {
+const parts = String(pattern).split("*").map((s) => s.replace(/[.+?^${}()|[\]\\\/-]/g, "\\$&"));
+return new RegExp("^" + parts.join(".*") + "$").test(target);
 }
 async function __ae_net_request(method, url, body, opts) {
 const o = opts || {};
@@ -467,386 +470,17 @@ body: typeof body === "string" ? body : JSON.stringify(body === undefined ? null
 },
 };
 function __ae_net_test_mode() { __aeNetMocks = []; }
-let __aeAiMocks = null; // null = live provider; array = test mode (unmocked calls return Err)
-function __ae_ai_test_mode() { __aeAiMocks = []; }
-function __ae_ai_env(k) {
-try {
-if (typeof env !== "undefined" && env && typeof env.get === "function") {
-const r = env.get(k);
-if (r && r._tag === "Some" && r.value) return String(r.value);
-}
-} catch (_) {}
-if (typeof process !== "undefined" && process.env && process.env[k]) {
-return String(process.env[k]);
-}
-return "";
-}
-const __aeMailbox = [];
-let __aeEmailTestMode = false;
-function __ae_email_reset() { __aeMailbox.length = 0; __aeEmailTestMode = true; }
-function __ae_bindProviders(__ae_ai_env) {
-function __ae_ai_match_mock(target) {
-if (__aeAiMocks === null) return null;
-const hay = String(target || "");
-for (let i = __aeAiMocks.length - 1; i >= 0; i--) {
-const m = __aeAiMocks[i];
-const pat = m.pattern;
-const hit = pat.includes("*")
-? __ae_net_glob(pat, hay)
-: hay.toLowerCase().includes(pat.toLowerCase());
-if (hit) return m.response;
-}
-return undefined;
-}
-function __ae_ai_strip_fences(raw) {
-const s = String(raw || "").trim();
-const fenced = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i.exec(s);
-return fenced ? fenced[1].trim() : s;
-}
-function __ae_ai_provider(model) {
-const m = String(model || __ae_ai_env("AI_MODEL") || "");
-const lower = m.toLowerCase();
-if (lower.startsWith("claude")) return { kind: "anthropic", model: m || "claude-3-5-sonnet-latest" };
-if (lower.startsWith("gemini")) return { kind: "gemini", model: m || "gemini-2.0-flash" };
-const baseUrl = __ae_ai_env("AI_BASE_URL") || __ae_ai_env("OPENAI_BASE_URL");
-if (baseUrl || __ae_ai_env("AI_API_KEY") || __ae_ai_env("OPENAI_API_KEY")) {
-return { kind: "openai", model: m || "gpt-4o-mini" };
-}
-if (__ae_ai_env("ANTHROPIC_API_KEY")) return { kind: "anthropic", model: m || "claude-3-5-sonnet-latest" };
-if (__ae_ai_env("GEMINI_API_KEY")) return { kind: "gemini", model: m || "gemini-2.0-flash" };
-return { kind: "openai", model: m || "gpt-4o-mini" };
-}
-async function __ae_ai_complete_raw(prompt, opts, jsonMode) {
-const o = opts || {};
-const promptStr = String(prompt ?? "");
-if (__aeAiMocks !== null) {
-const hit = __ae_ai_match_mock(promptStr);
-if (hit !== undefined) return ok(hit);
-return err("ai.complete blocked in tests: no ai.mock matches '" + promptStr.slice(0, 80) + "'");
-}
-if (typeof fetch !== "function") return err("ai: fetch is not available in this runtime");
-const { kind, model } = __ae_ai_provider(o.model);
-const timeoutMs = Number(o.timeout_ms) > 0 ? Number(o.timeout_ms) : 30000;
-const {controller, finish} = __ae$requestScope(timeoutMs);
-try {
-const sys = o.system ? String(o.system) : "";
-const temp = o.temperature !== undefined && o.temperature !== null ? Number(o.temperature) : undefined;
-const maxTok = o.max_tokens !== undefined && o.max_tokens !== null ? Number(o.max_tokens) : 1024;
-let url = "";
-let headers = { "Content-Type": "application/json" };
-let bodyObj = {};
-if (kind === "anthropic") {
-const key = __ae_ai_env("ANTHROPIC_API_KEY") || __ae_ai_env("AI_API_KEY");
-if (!key) return err("ai: missing ANTHROPIC_API_KEY for model '" + model + "'");
-url = (__ae_ai_env("AI_BASE_URL") || "https://api.anthropic.com/v1").replace(/\/+$/, "") + "/messages";
-headers["x-api-key"] = key;
-headers["anthropic-version"] = "2023-06-01";
-bodyObj = { model, max_tokens: maxTok, messages: [{ role: "user", content: promptStr }] };
-if (sys) bodyObj.system = sys;
-if (temp !== undefined) bodyObj.temperature = temp;
-} else if (kind === "gemini") {
-const key = __ae_ai_env("GEMINI_API_KEY") || __ae_ai_env("AI_API_KEY");
-if (!key) return err("ai: missing GEMINI_API_KEY for model '" + model + "'");
-const base = (__ae_ai_env("AI_BASE_URL") || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
-url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-bodyObj = { contents: [{ role: "user", parts: [{ text: promptStr }] }], generationConfig: { maxOutputTokens: maxTok } };
-if (sys) bodyObj.systemInstruction = { parts: [{ text: sys }] };
-if (temp !== undefined) bodyObj.generationConfig.temperature = temp;
-if (jsonMode) bodyObj.generationConfig.responseMimeType = "application/json";
-} else {
-const key = __ae_ai_env("AI_API_KEY") || __ae_ai_env("OPENAI_API_KEY");
-const base = (__ae_ai_env("AI_BASE_URL") || __ae_ai_env("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/+$/, "");
-if (!key && !base.includes("localhost") && !base.includes("127.0.0.1")) {
-return err("ai: missing OPENAI_API_KEY or AI_API_KEY (or set AI_BASE_URL for local Ollama)");
-}
-url = base + "/chat/completions";
-if (key) headers["Authorization"] = "Bearer " + key;
-const messages = [];
-if (sys) messages.push({ role: "system", content: sys });
-messages.push({ role: "user", content: promptStr });
-bodyObj = { model, messages, max_tokens: maxTok };
-if (temp !== undefined) bodyObj.temperature = temp;
-if (jsonMode) bodyObj.response_format = { type: "json_object" };
-}
-const init = { method: "POST", headers, body: JSON.stringify(bodyObj) };
-if (controller) init.signal = controller.signal;
-const res = await fetch(url, init);
-const text = await res.text();
-if (!res.ok) return err("ai HTTP " + res.status + ": " + text.slice(0, 300));
-const parsed = JSON.parse(text);
-let content = "";
-if (kind === "anthropic") {
-content = Array.isArray(parsed.content) ? parsed.content.map((c) => c.text || "").join("") : "";
-} else if (kind === "gemini") {
-const parts = parsed.candidates?.[0]?.content?.parts || [];
-content = parts.map((p) => p.text || "").join("");
-} else {
-content = parsed.choices?.[0]?.message?.content ?? "";
-}
-return ok(String(content));
-} catch (e) {
-if (e && e.name === "AbortError") return err("ai request timed out after " + timeoutMs + "ms");
-return err("ai error: " + __ae_errmsg(e));
-} finally {
-finish();
-}
-}
 const ai = {
-complete(prompt, opts) { return __ae_ai_complete_raw(prompt, opts, false); },
-async stream(prompt, opts) {
-const o = opts || {};
-const promptStr = String(prompt ?? "");
-const emitChunk = (chunk) => {
-if (!chunk) return;
-if (typeof o.on_token === "function") { try { o.on_token(chunk); } catch (_) {} }
-if (o.channel && typeof realtime !== "undefined" && realtime && typeof realtime.publish === "function") {
-try { realtime.publish(String(o.channel), chunk); } catch (_) {}
-}
-};
-if (__aeAiMocks !== null) {
-const hit = __ae_ai_match_mock(promptStr);
-if (hit === undefined) return err("ai.stream blocked in tests: no ai.mock matches '" + promptStr.slice(0, 80) + "'");
-const parts = String(hit).match(/\S+\s*|\s+/g) || [String(hit)];
-let acc = "";
-for (const p of parts) { acc += p; emitChunk(p); }
-return ok(acc);
-}
-if (typeof fetch !== "function") return err("ai.stream: fetch is not available in this runtime");
-const { kind, model } = __ae_ai_provider(o.model);
-const timeoutMs = Number(o.timeout_ms) > 0 ? Number(o.timeout_ms) : 60000;
-const {controller, finish} = __ae$requestScope(timeoutMs);
-try {
-const sys = o.system ? String(o.system) : "";
-const temp = o.temperature !== undefined && o.temperature !== null ? Number(o.temperature) : undefined;
-const maxTok = o.max_tokens !== undefined && o.max_tokens !== null ? Number(o.max_tokens) : 1024;
-let url = "";
-let headers = { "Content-Type": "application/json", "Accept": "text/event-stream" };
-let bodyObj = {};
-if (kind === "anthropic") {
-const key = __ae_ai_env("ANTHROPIC_API_KEY") || __ae_ai_env("AI_API_KEY");
-if (!key) return err("ai.stream: missing ANTHROPIC_API_KEY for model '" + model + "'");
-url = (__ae_ai_env("AI_BASE_URL") || "https://api.anthropic.com/v1").replace(/\/+$/, "") + "/messages";
-headers["x-api-key"] = key;
-headers["anthropic-version"] = "2023-06-01";
-bodyObj = { model, max_tokens: maxTok, stream: true, messages: [{ role: "user", content: promptStr }] };
-if (sys) bodyObj.system = sys;
-if (temp !== undefined) bodyObj.temperature = temp;
-} else if (kind === "gemini") {
-const key = __ae_ai_env("GEMINI_API_KEY") || __ae_ai_env("AI_API_KEY");
-if (!key) return err("ai.stream: missing GEMINI_API_KEY for model '" + model + "'");
-const base = (__ae_ai_env("AI_BASE_URL") || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
-url = `${base}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`;
-bodyObj = { contents: [{ role: "user", parts: [{ text: promptStr }] }], generationConfig: { maxOutputTokens: maxTok } };
-if (sys) bodyObj.systemInstruction = { parts: [{ text: sys }] };
-if (temp !== undefined) bodyObj.generationConfig.temperature = temp;
-} else {
-const key = __ae_ai_env("AI_API_KEY") || __ae_ai_env("OPENAI_API_KEY");
-const base = (__ae_ai_env("AI_BASE_URL") || __ae_ai_env("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/+$/, "");
-if (!key && !base.includes("localhost") && !base.includes("127.0.0.1")) {
-return err("ai.stream: missing OPENAI_API_KEY or AI_API_KEY");
-}
-url = base + "/chat/completions";
-if (key) headers["Authorization"] = "Bearer " + key;
-const messages = [];
-if (sys) messages.push({ role: "system", content: sys });
-messages.push({ role: "user", content: promptStr });
-bodyObj = { model, messages, max_tokens: maxTok, stream: true };
-if (temp !== undefined) bodyObj.temperature = temp;
-}
-const init = { method: "POST", headers, body: JSON.stringify(bodyObj) };
-if (controller) init.signal = controller.signal;
-const res = await fetch(url, init);
-if (!res.ok) return err("ai.stream HTTP " + res.status + ": " + (await res.text()).slice(0, 300));
-if (!res.body || typeof res.body.getReader !== "function") {
-const txt = await res.text();
-emitChunk(txt);
-return ok(txt);
-}
-const reader = res.body.getReader();
-const dec = new TextDecoder("utf-8");
-let buf = "";
-let full = "";
-while (true) {
-const { done, value } = await reader.read();
-if (done) break;
-buf += dec.decode(value, { stream: true });
-let nl;
-while ((nl = buf.indexOf("\n")) >= 0) {
-const line = buf.slice(0, nl).trim();
-buf = buf.slice(nl + 1);
-if (!line.startsWith("data:")) continue;
-const payload = line.slice(5).trim();
-if (!payload || payload === "[DONE]") continue;
-try {
-const ev = JSON.parse(payload);
-let delta = "";
-if (kind === "anthropic") {
-if (ev.type === "content_block_delta" && ev.delta && typeof ev.delta.text === "string") delta = ev.delta.text;
-} else if (kind === "gemini") {
-const parts = ev.candidates?.[0]?.content?.parts || [];
-delta = parts.map((p) => p.text || "").join("");
-} else {
-delta = ev.choices?.[0]?.delta?.content ?? "";
-}
-if (delta) { full += delta; emitChunk(delta); }
-} catch (_) {}
-}
-}
-return ok(full);
-} catch (e) {
-if (e && e.name === "AbortError") return err("ai.stream timed out after " + timeoutMs + "ms");
-return err("ai.stream error: " + __ae_errmsg(e));
-} finally {
-finish();
-}
-},
-async extract(dec, modelName, schemaJson, prompt, opts) {
-const o = Object.assign({}, opts || {});
-const contract = `Return ONLY a single valid JSON object matching Aether model ${modelName} with schema ${schemaJson}. No markdown fences, no commentary.`;
-o.system = o.system ? `${o.system}\n\n${contract}` : contract;
-const rawRes = await __ae_ai_complete_raw(prompt, o, true);
-if (rawRes._tag === "Err") return rawRes;
-const cleaned = __ae_ai_strip_fences(rawRes.value);
-return __ae_json_decode(dec, cleaned);
-},
-async embed(text, opts) {
-const o = opts || {};
-const input = String(text ?? "");
-if (__aeAiMocks !== null) {
-const hit = __ae_ai_match_mock(input);
-if (hit === undefined) return err("ai.embed blocked in tests: no ai.mock matches '" + input.slice(0, 80) + "'");
-try {
-const arr = JSON.parse(__ae_ai_strip_fences(hit));
-if (!Array.isArray(arr) || !arr.every((n) => typeof n === "number" && Number.isFinite(n))) {
-return err("ai.embed mock must be a JSON array of numbers");
-}
-return ok(arr);
-} catch (e) {
-return err("ai.embed invalid mock JSON: " + __ae_errmsg(e));
-}
-}
-if (typeof fetch !== "function") return err("ai.embed: fetch is not available in this runtime");
-const model = String(o.model || __ae_ai_env("AI_EMBED_MODEL") || "text-embedding-3-small");
-const timeoutMs = Number(o.timeout_ms) > 0 ? Number(o.timeout_ms) : 30000;
-const {controller, finish} = __ae$requestScope(timeoutMs);
-try {
-const isGemini = model.toLowerCase().includes("gemini") || (!__ae_ai_env("OPENAI_API_KEY") && !__ae_ai_env("AI_API_KEY") && Boolean(__ae_ai_env("GEMINI_API_KEY")));
-let url = "";
-let headers = { "Content-Type": "application/json" };
-let bodyObj = {};
-if (isGemini) {
-const key = __ae_ai_env("GEMINI_API_KEY") || __ae_ai_env("AI_API_KEY");
-if (!key) return err("ai.embed: missing GEMINI_API_KEY");
-const gModel = model.includes("embedding") ? model : "text-embedding-004";
-const base = (__ae_ai_env("AI_BASE_URL") || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
-url = `${base}/models/${encodeURIComponent(gModel)}:embedContent?key=${encodeURIComponent(key)}`;
-bodyObj = { content: { parts: [{ text: input }] } };
-} else {
-const key = __ae_ai_env("AI_API_KEY") || __ae_ai_env("OPENAI_API_KEY");
-const base = (__ae_ai_env("AI_BASE_URL") || __ae_ai_env("OPENAI_BASE_URL") || "https://api.openai.com/v1").replace(/\/+$/, "");
-if (!key && !base.includes("localhost") && !base.includes("127.0.0.1")) {
-return err("ai.embed: missing OPENAI_API_KEY or AI_API_KEY");
-}
-url = base + "/embeddings";
-if (key) headers["Authorization"] = "Bearer " + key;
-bodyObj = { model, input };
-}
-const init = { method: "POST", headers, body: JSON.stringify(bodyObj) };
-if (controller) init.signal = controller.signal;
-const res = await fetch(url, init);
-const body = await res.text();
-if (!res.ok) return err("ai.embed HTTP " + res.status + ": " + body.slice(0, 300));
-const parsed = JSON.parse(body);
-const vec = isGemini ? parsed.embedding?.values : parsed.data?.[0]?.embedding;
-if (!Array.isArray(vec)) return err("ai.embed: provider returned no embedding vector");
-return ok(vec.map(Number));
-} catch (e) {
-if (e && e.name === "AbortError") return err("ai.embed timed out after " + timeoutMs + "ms");
-return err("ai.embed error: " + __ae_errmsg(e));
-} finally {
-finish();
-}
-},
 cosine(a, b) {
 if (!Array.isArray(a) || !Array.isArray(b) || a.length === 0 || a.length !== b.length) return 0;
 let dot = 0, na = 0, nb = 0;
-for (let i = 0; i < a.length; i++) {
-const x = Number(a[i]) || 0;
-const y = Number(b[i]) || 0;
-dot += x * y; na += x * x; nb += y * y;
-}
-const denom = Math.sqrt(na) * Math.sqrt(nb);
-return denom > 0 ? dot / denom : 0;
-},
-mock(pattern, response) {
-if (__aeAiMocks === null) __aeAiMocks = [];
-__aeAiMocks.push({
-pattern: String(pattern),
-response: typeof response === "string" ? response : JSON.stringify(response === undefined ? "" : response),
-});
+for (let i = 0; i < a.length; i++) { const x = Number(a[i]) || 0, y = Number(b[i]) || 0; dot += x * y; na += x * x; nb += y * y; }
+const d = Math.sqrt(na) * Math.sqrt(nb);
+return d === 0 ? 0 : dot / d;
 },
 };
-const email = {
-async send(a, b, c, d) {
-const opts = (a && typeof a === "object" && !Array.isArray(a))
-? a
-: Object.assign({ to: a, subject: b, body: c }, d || {});
-const to = String(opts.to || "").trim();
-const subject = String(opts.subject || "").trim();
-const body = String(opts.body ?? "");
-const html = opts.html ? String(opts.html) : "";
-const from = String(opts.from || __ae_ai_env("AETHER_EMAIL_FROM") || "noreply@aether.local");
-if (!to) return err("email.send: 'to' address is required");
-const msgId = "msg-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
-const record = { id: msgId, to, from, subject, body, html, sent_at: new Date().toISOString() };
-const resendKey = !__aeEmailTestMode ? __ae_ai_env("RESEND_API_KEY") : "";
-const sgKey = !__aeEmailTestMode ? __ae_ai_env("SENDGRID_API_KEY") : "";
-const pmKey = !__aeEmailTestMode ? __ae_ai_env("POSTMARK_TOKEN") : "";
-try {
-if (resendKey && typeof fetch === "function") {
-const res = await fetch("https://api.resend.com/emails", {
-method: "POST",
-headers: { "Content-Type": "application/json", "Authorization": "Bearer " + resendKey },
-body: JSON.stringify({ from, to: [to], subject, text: body, ...(html ? { html } : {}) }),
-});
-if (!res.ok) return err("Resend HTTP " + res.status + ": " + (await res.text()).slice(0, 200));
-const j = await res.json();
-return ok(String(j.id || msgId));
-}
-if (sgKey && typeof fetch === "function") {
-const content = [{ type: "text/plain", value: body }];
-if (html) content.push({ type: "text/html", value: html });
-const res = await fetch("https://api.sendgrid.com/v3/mail/send", {
-method: "POST",
-headers: { "Content-Type": "application/json", "Authorization": "Bearer " + sgKey },
-body: JSON.stringify({ personalizations: [{ to: [{ email: to }] }], from: { email: from }, subject, content }),
-});
-if (!res.ok) return err("SendGrid HTTP " + res.status + ": " + (await res.text()).slice(0, 200));
-return ok(msgId);
-}
-if (pmKey && typeof fetch === "function") {
-const res = await fetch("https://api.postmarkapp.com/email", {
-method: "POST",
-headers: { "Content-Type": "application/json", "X-Postmark-Server-Token": pmKey },
-body: JSON.stringify({ From: from, To: to, Subject: subject, TextBody: body, ...(html ? { HtmlBody: html } : {}) }),
-});
-if (!res.ok) return err("Postmark HTTP " + res.status + ": " + (await res.text()).slice(0, 200));
-return ok(msgId);
-}
-__aeMailbox.push(record);
-if (__aeMailbox.length > 200) __aeMailbox.shift();
-return ok(msgId);
-} catch (e) {
-return err("email.send error: " + __ae_errmsg(e));
-}
-},
-sent() { return __aeMailbox.length; },
-last_to() { return __aeMailbox.length ? some(__aeMailbox[__aeMailbox.length - 1].to) : None; },
-last_subject() { return __aeMailbox.length ? some(__aeMailbox[__aeMailbox.length - 1].subject) : None; },
-};
-return {ai, email};
-}
-const {ai, email} = __ae_bindProviders(__ae_ai_env);
+const email = {};
+function __ae_ai_env() { return ""; }
 function __ae_pure_sha256_bytes(bytes) {
 const K = [
 0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
@@ -1000,7 +634,7 @@ return {route, params, allowedMethods};
 if (method !== null) return {route: null, params: {}, allowedMethods};
 return table.fallback ? {route: table.fallback, params: {}} : null;
 }
-export { ok, err, some, None, none, Ok, Err, Some,
+export { ok, err, some, None, none, Ok, Err, Some, __ae_to_string,
 __ae_routeTable, __ae_matchRoute, __ae_is_ok, __ae_is_err, __ae_is_some, __ae_is_none, __ae_unwrap, __ae_unwrap_or,
 __ae_is_empty, __ae_first, __ae_last, __ae_map_get, __ae_map_has, __ae_try, __ae_ok_or,
 __ae_eq, __ae_assert_eq, __ae_includes, __ae_len, len, uid, now, print, floor, ceil, round, min, max, abs,
