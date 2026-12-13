@@ -40,14 +40,14 @@ The following table comes from the compiler’s component definitions. Each row 
 | `Link` | `to`, `label`, `variant`, `control_id`, `class`, `key` |
 | `Modal` | `open`, `title`, `subtitle`, `on_close`, `class`, `key` |
 | `Motion` | `effect`, `duration`, `delay`, `amount`, `paused`, `class`, `key` |
-| `Page` | `title`, `theme`, `class`, `key` |
+| `Page` | `title`, `theme`, `lang`, `class`, `key` |
 | `Particles` | `kind`, `count`, `seed`, `wind`, `gravity`, `speed`, `size`, `color`, `opacity` |
 | `Price` | `cents`, `size`, `class`, `key` |
 | `ProgressBar` | `value`, `max`, `label`, `class`, `key` |
 | `Rect` | `x`, `y`, `width`, `height`, `fill`, `end`, `stroke`, `weight`, `opacity` |
 | `Row` | `gap`, `align`, `justify`, `compact`, `width`, `grow`, `radius`, `tone`, `hide_on`, `class`, `key` |
 | `Scene` | `width`, `height`, `alt`, `class`, `key` |
-| `Select` | `value`, `options`, `label`, `disabled`, `control_id`, `on_cancel`, `class`, `key` |
+| `Select` | `value`, `options`, `label`, `disabled`, `control_id`, `on_change`, `on_cancel`, `class`, `key` |
 | `Shader` | `kind`, `field`, `color`, `accent`, `speed`, `intensity` |
 | `Shape` | `path`, `fill`, `end`, `opacity`, `stroke`, `weight`, `class`, `key` |
 | `Slot` | `key` |

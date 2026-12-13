@@ -44,7 +44,7 @@ For stricter diagnostics, pass `"strict": true` to `orkalio_check`, `orkalio_tes
 <!-- tools -->
 | MCP tool | Purpose |
 |---|---|
-| `orkalio_spec` | Read the Orkalio language rules and the CLI and MCP workflow for agents. Pass core: true for the language alone. |
+| `orkalio_spec` | Read the Orkalio language rules and the CLI and MCP workflow for agents. Pass section ('core', 'fullstack', 'service', 'ui', or 'full') or core: true for a smaller slice. |
 | `orkalio_check` | Check types, effects and server/client boundaries. Return diagnostics and suggested_fixes. |
 | `orkalio_fix` | Automatically apply all deterministic compiler suggested_fixes in place across the project. |
 | `orkalio_outline` | Return a compact multi-file semantic outline (models, enums, services, views, routes, functions, line ranges). |

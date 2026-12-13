@@ -37,7 +37,7 @@ In a project folder, omit `[file.oki]` to use the entry from `orkalio.json`. App
 | `orkalio pkg audit [dir]` | `--locked` `--json` | Check dependency permissions and integrity |
 | `orkalio pkg publish [dir]` | `--registry dir` | Save a version to a local registry |
 | `orkalio pkg pack [dir]` | `--out file.tar.gz` `--dry-run` `--json` | Create a package archive |
-| `orkalio spec` | `--core` | Read the language reference |
+| `orkalio spec` | `--core` `--fullstack` `--service` `--ui` | Read the language reference |
 | `orkalio context [file.oki]` | `--json` | Summarize the project for an agent |
 | `orkalio lsp` | — | Start the editor server over stdio |
 | `orkalio mcp` | — | Start the MCP server over stdio |
