@@ -1,7 +1,8 @@
-// Aether Official Documentation Portal — Live REST API, Playground & Inline Tests (v1.0.0)
+// Orkalio Official Documentation Portal — Live REST API, Playground & Inline Tests
 
-import "./models.ae"
-import "./content.ae"
+import "./models"
+import "./content"
+import "./spanish"
 
 extern fn run_playground(mode: String, source: String) -> Result<String, String> from "./playground.mjs" uses [fs.write]
 
@@ -31,7 +32,7 @@ service DocsApi {
   @cache 300
   @rate_limit 240
   fn spec() -> Result<String, String> {
-    ok(ai_spec_v09())
+    ok(ai_spec())
   }
 
   @get "/api/docs/benchmarks"
@@ -55,25 +56,41 @@ service DocsApi {
   }
 }
 
-test "all 11 documentation sections exist with syntax snippets" {
+test "all 12 documentation sections exist with syntax snippets" {
   let secs = all_sections()
-  assert secs.len() == 11
+  assert secs.len() == 12
   assert secs.all((s) => !s.snippet_code.is_empty() && !s.highlights.is_empty())
 }
 
 test "instant search finds OpenAPI, @ref, CodeBlock, MCP, Packages and Playground sections" {
+  assert search_sections("--iterations").any((s) => s.slug == "cli")
+  assert search_sections("orkalio_schema").any((s) => s.slug == "agents")
   let oa = search_sections("openapi")
   assert oa.len() >= 1
   let fk = search_sections("@ref")
   assert fk.any((s) => s.slug == "models")
   let cb = search_sections("CodeBlock")
   assert cb.any((s) => s.slug == "ui")
-  let mcp = search_sections("aether_context")
+  let mcp = search_sections("orkalio_context")
   assert mcp.any((s) => s.slug == "agents")
   let pkg = search_sections("E0309")
   assert pkg.any((s) => s.slug == "packages")
   let ws = search_sections("optimistic")
   assert ws.any((s) => s.slug == "playground")
+}
+
+test "Project templates are discoverable by command and localized description" {
+  assert search_sections("orkalio new mobile").any((s) => s.slug == "overview")
+  assert search_sections("cola local").any((s) => s.slug == "overview")
+  assert starter_commands(false).any((c) => c.id == "api" && c.example == "orkalio new api demo")
+}
+
+test "Agent tools expose the project workflow" {
+  let tools = all_mcp_tools()
+  assert tools.any((t) => t.name == "orkalio_new")
+  assert tools.any((t) => t.name == "orkalio_generate")
+  assert tools.any((t) => t.name == "orkalio_verify")
+  assert search_sections("orkalio_plan").any((s) => s.slug == "agents")
 }
 
 test "error code filter matches E0301 and E0120 accurately" {
@@ -82,16 +99,34 @@ test "error code filter matches E0301 and E0120 accurately" {
   assert e301[0].category == "Realm, Async & Sandbox"
   let e120 = filter_errors("E0120")
   assert e120.len() == 1
+  assert filter_errors("E0143").len() == 1
+  assert filter_errors("E0145").len() == 1
+  assert search_sections("E0145").any((s) => s.slug == "cli")
+  assert search_sections("E0144").any((s) => s.slug == "cli")
+  assert search_sections("queue.retry").any((s) => s.slug == "api")
 }
 
-test "REST DocsApi endpoints return sections, spec and 404 on unknown slug" {
+test "Spanish navigation keeps each route and its searchable content" {
+  let secs = all_sections().map((s) => section_es(s))
+  assert secs.len() == 12
+  assert secs.all((s) => !s.title.is_empty() && !s.highlights.is_empty() && !s.snippet_code.is_empty())
+  assert secs.all((s) => all_sections()[section_index(s.slug)].slug == s.slug)
+  assert search_in(secs, " PERMISOS ", true).any((s) => s.slug == "effects")
+  assert search_in(secs, "importaciones", true).any((s) => s.slug == "overview")
+  assert search_in(secs, "tienda", true).any((s) => s.slug == "store")
+  assert all_cli_commands(true).any((c) => c.cmd == "orkalio new" && c.summary.contains("Crea"))
+}
+
+test "REST DocsApi returns sections, spec and an error for an unknown slug" {
   assert DocsApi.list_sections().is_ok()
   assert DocsApi.get_section("overview").is_ok()
   assert DocsApi.get_section("playground").is_ok()
   assert DocsApi.get_section("does-not-exist").is_err()
   match DocsApi.spec() {
     Ok(text) => {
-      assert text.contains("v1.3.0")
+      assert text.starts_with("# Orkalio (.oki) v")
+      assert text.contains("verify --json")
+      assert text.contains("theme Aurora")
       assert text.contains("CodeBlock")
       assert text.contains("context [--json]")
       assert text.contains("E0309")
@@ -99,7 +134,7 @@ test "REST DocsApi endpoints return sections, spec and 404 on unknown slug" {
       assert text.contains("ai.stream")
       assert text.contains("FileUpload")
       assert text.contains("Chart")
-      assert text.contains("aether sdk")
+      assert text.contains("orkalio sdk")
       assert text.contains("/_aether/metrics")
     }
     Err(_) => { assert false }

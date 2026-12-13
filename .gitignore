@@ -3,3 +3,6 @@
 *.db-wal
 *.db-shm
 .DS_Store
+/leer.html
+/.aether-dev/
+/dist/web/guides/

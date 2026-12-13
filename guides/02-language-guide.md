@@ -1,69 +1,83 @@
-# 02 · Language Guide (v0.9)
+# Types, modules and services
 
-Aether is a single, canonical, expression-oriented language designed for **local reasoning** and **zero-boilerplate full-stack development**.
+Save each example as a separate `.oki` file. Pass the filename to `orkalio test`. The last expression in a function is its return value.
 
----
+## Values and loops
 
-## 1. Bindings, Functions & Control Flow
+Use `let` for a value and `let mut` when you need to assign to it later. A range like `0..3` stops before 3. Use `0..=3` to include it.
 
-- **Immutable by default:** `let x = 10` (`E0115` on reassignment). Use `let mut count = 0` when mutation is intentional. Never `const` or `var` (auto-fixed by `aether fix`).
-- **Functions:** `fn name(a: Int, b: String) -> Result<Int, String> uses [...] { ... }` — implicit return of the last expression.
-- **Zero function coloring:** Never write `async` or `await`. The compiler computes transitive async call graphs automatically and rejects async calls inside `derived`, `render`, or `db.transaction` (`E0304`–`E0306`).
-- **Loops & ranges:**
-  ```aether
-  for i in 0..5 { ... }      // 0, 1, 2, 3, 4
-  for i in 1..=5 { ... }     // 1, 2, 3, 4, 5 (inclusive)
-  let mut n = 3
-  while n > 0 {
-    n -= 1
-    if n == 1 { continue }
-    if n == 0 { break }
+```oki
+fn subtotal(prices: List<Int>) -> Int {
+  let mut total = 0
+  for price in prices {
+    total += price
   }
-  ```
-- **Strings & raw strings:** Regular strings interpolate `{expr}`. Use `r"..."` or `r#"{"k": "v"}"#` for raw JSON, regex, or literals without escaping `{`.
-- **Map literals:** `{ "status": "ok", "code": 200 }` and empty map `{:}`, with `m["k"]`, `m.get("k") -> Option<V>`, `m.has("k")`, `m.set("k", v)`, `m.remove("k") -> Bool`, `m.keys()`, `m.values()`.
+  total
+}
 
----
+test "adds prices" {
+  assert subtotal([10, 15, 5]) == 30
+}
+```
 
-## 2. No `null` — `Option<T>`, `Result<T, E>`, `enum` & Exhaustive `match`
+## Generic functions
 
-```aether
+A top-level function can use type parameters. Each type parameter must occur in an input. The compiler infers the types at each call, including inside collections. Service methods, view methods and external functions use concrete signatures.
+
+```oki
+fn first_or<T>(items: List<T>, fallback: T) -> T {
+  items.first().unwrap_or(fallback)
+}
+
+test "select a value" {
+  assert first_or([1, 2], 3) == 1
+  assert first_or([], "empty") == "empty"
+}
+```
+
+Passing `true` as the fallback for a list of integers produces `E0111`.
+
+## Optional values and errors
+
+Use `Option<T>` for a value that can be absent. Use `Result<T, E>` to report why an operation failed. A `match` expression must cover all cases. If you add another order state, the compiler will point out the missing branch.
+
+```oki
 enum OrderStatus {
   Pending
   Paid
   Cancelled(String)
 }
 
-fn describe(s: OrderStatus) -> String {
-  match s {
+fn describe(status: OrderStatus) -> String {
+  match status {
     OrderStatus.Pending => "Waiting for payment"
     OrderStatus.Paid => "Confirmed"
-    OrderStatus.Cancelled(reason) => "Cancelled: {reason}"
+    OrderStatus.Cancelled(reason) => "Cancelled ({reason})"
   }
+}
+
+fn first_status(items: List<OrderStatus>) -> Result<String, String> {
+  let status = items.first().ok_or("No orders")?
+  ok(describe(status))
+}
+
+test "describes the first order" {
+  assert first_status([OrderStatus.Paid]).unwrap_or("") == "Confirmed"
+  assert describe(OrderStatus.Cancelled("Duplicate")) == "Cancelled (Duplicate)"
 }
 ```
 
-- Always use dot notation (`OrderStatus.Paid`, `OrderStatus.values()`), never `::`.
-- `match` is **statically exhaustive** (`E0120`) across enums, `Option`, `Result`, `Bool`, and literals — inside both functions and UI `render {}`.
-- Use `if let Some(x) = opt { ... }`, `.unwrap_or(fallback)`, or `?` with `.ok_or("Not found")` for clean error propagation (`E0401`–`E0404`).
+## Imports
 
----
+In `app.oki` use `import "./src/models"` to read `src/models.oki`. Resolution starts in the folder of the importing file and prefers the same suffix. In mixed projects you can choose a module explicitly, for example `import "./src/models.ae"`. The compiler reports missing files with `E0041` and cycles with `E0040`.
 
-## 3. Multi-File Modules (`import`)
+Bare names refer to packages. After `orkalio add utils --path ../utils`, use `import "utils"` for the library or `import { clamp } from "utils/lib"` for one function. Run `orkalio pkg audit` to review its declared capabilities.
 
-```aether
-import "./models.ae"
-import "./store.ae" as store
-import { Product, Review as ItemReview } from "./models.ae"
-```
+## A model, an HTTP endpoint and a database test
 
-Diamond imports are deduplicated; cycles (`E0040`), missing files (`E0041`), missing exports (`E0042`), and shadowing (`E0045`) are caught with per-file spans.
+Save this file as `catalog.oki`. Run `orkalio test catalog.oki`, then `orkalio openapi catalog.oki` to find the GET route. The test creates records in its own database. Starting a server will not seed it with those records.
 
----
-
-## 4. `model` — Shared Schema, SQLite Tables & Foreign Keys (`@ref`)
-
-```aether
+```oki
 model Product {
   id: String
   @unique slug: String
@@ -75,80 +89,42 @@ model Review {
   id: String
   @ref(Product, cascade) @index product_id: String
   rating: Int where rating >= 1 && rating <= 5
-  comment: String = ""
 }
-```
 
-- Every `model` compiles to a typed SQLite table with automatic schema evolution (`ALTER TABLE ADD COLUMN`).
-- `@ref(Target[, restrict|cascade|set_null])` enforces real Foreign Keys on **both** SQLite (`PRAGMA foreign_keys = ON`) and the JSON fallback store (`E0140`/`E0141`).
-- `@index` and `@unique` create SQLite indexes automatically.
-- Update records immutably with `.with(field: value)`.
-
----
-
-## 5. `service` — Typed RPC, Declarative REST/Webhooks, Policies & Cron
-
-```aether
 service Store {
   @get "/api/products"
   @cache 30
   @rate_limit 120
   fn list(category: String) -> Result<List<Product>, String> uses [db.read] {
-    if category.is_empty() {
-      ok(db.all("Product"))
-    } else {
-      ok(db.where("Product", category: category, order_by: "-price_cents", limit: 50))
-    }
-  }
-
-  @post "/webhooks/stripe"
-  fn stripe_hook(body: String) -> Result<Bool, String> uses [db.write, secrets] {
-    let sig = http.header("x-stripe-signature").unwrap_or("")
-    let expected = auth.hmac_sha256("whsec_live", body)
-    if !auth.timing_safe_eq(sig, expected) { return err("Invalid signature") }
-    ok(true)
-  }
-
-  @every 60
-  fn refresh_stats() uses [db.read, log] {
-    log.info("Products: {db.count(\"Product\")}")
-  }
-
-  @cron "0 9 * * *"
-  fn daily_report() uses [db.read, log] {
-    log.info("Daily report triggered")
+    ok(db.where("Product", category: category, order_by: "-price_cents", limit: 50))
   }
 }
-```
 
-- **Database API (`db.*`):** `db.all`, `db.find` (`Option`), `db.exists`, `db.where` / `db.first` / `db.count` (filters: exact, `_gt`, `_gte`, `_lt`, `_lte`, `_ne`, `_contains`, `_in`, `order_by`, `limit`, `offset`), `db.insert`, `db.upsert`, `db.update`, `db.patch`, `db.delete`, `db.delete_where`, and ACID `db.transaction(() => { ... })`.
-- **Policies:** `@rate_limit <rpm>` enforces per-IP sliding windows (`429` + `Retry-After`), `@cache <ttl_secs>` caches `GET` responses (`X-Aether-Cache: HIT|MISS`) and auto-invalidates on any DB write.
-- **Auto OpenAPI 3.1:** Every route and RPC method is published at `/_aether/openapi.json` and interactive `/_aether/docs`.
-
----
-
-## 6. Unified `snake_case` Standard Library
-
-| Type | Built-in Methods |
-|---|---|
-| `String` | `.len()`, `.is_empty()`, `.trim()`, `.to_lower()`, `.to_upper()`, `.contains(s)`, `.starts_with(s)`, `.ends_with(s)`, `.split(sep)`, `.chars()`, `.repeat(n)`, `.replace(a, b)`, `.slice(a, b)`, `.parse_int()`, `.parse_float()` |
-| `List<T>` | `.len()`, `.is_empty()`, `.first()`, `.last()`, `.find(f)`, `.contains(x)`, `.push(x)`, `.filter(f)`, `.map(f)`, `.flat_map(f)`, `.reduce(init, f)`, `.sum()`, `.unique()`, `.any(f)`, `.all(f)`, `.sorted(f)`, `.take(n)`, `.skip(n)`, `.reverse()`, `.join(sep)` |
-| `Map<K, V>` | `m[k]`, `.get(k)`, `.has(k)`, `.set(k, v)`, `.remove(k)`, `.keys()`, `.values()`, `.len()` |
-| `Option` / `Result` | `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap()`, `.unwrap_or(def)`, `.ok_or(msg)` |
-| Universal | `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `time.wait/now/iso`, `rand.int/float/bool/uuid/pick`, `log.info/warn/error` |
-
----
-
-## 7. Inline Tests (`test`)
-
-```aether
-test "cascade delete removes reviews" {
-  let p = Product(id: "p1", slug: "lamp", category: "Home", price_cents: 4900)
-  db.insert("Product", p)
-  db.insert("Review", Review(id: "r1", product_id: "p1", rating: 5, comment: "Great"))
+test "lists products and removes their reviews on delete" {
+  db.insert("Product", Product(id: "p1", slug: "lamp", category: "Home", price_cents: 4900))
+  db.insert("Review", Review(id: "r1", product_id: "p1", rating: 5))
+  assert Store.list("Home").unwrap_or([]).len() == 1
   db.delete("Product", "p1")
   assert !db.exists("Review", "r1")
 }
 ```
 
-Every `test` runs in an isolated `:memory:` SQLite database with mockable `auth.act_as(...)`, `env.set(...)`, `http.set_header(...)`, `net.mock(...)`, and in-memory `fs.*`.
+- Request `GET /api/products?category=Home`. The string parameter comes from the query. `@cache 30` sets the response lifetime in seconds. Check `X-Aether-Cache` for the cache result.
+- `@ref(Product, cascade)` deletes associated reviews when their product is deleted. Choose `restrict` if a review should prevent deletion.
+- `db.find` returns an option. `db.patch` changes selected fields. A transaction groups related writes. Review SQL from `orkalio migrate` before applying a schema change.
+- For the other HTTP methods, see [the API generator](01-getting-started.md#generate-features). For the client, see [a live view](04-ui-components.md).
+
+## Common methods
+
+| Type | Built-in Methods |
+|---|---|
+| `String` | `.len()`, `.is_empty()`, `.trim()`, `.to_lower()`, `.to_upper()`, `.contains(s)`, `.starts_with(s)`, `.ends_with(s)`, `.split(sep)`, `.chars()`, `.repeat(n)`, `.replace(a, b)`, `.slice(a, b)`, `.parse_int()`, `.parse_float()` |
+| `List<T>` | `.len()`, `.is_empty()`, `.first()`, `.last()`, `.find(f)`, `.contains(x)`, `.push(x)`, `.filter(f)`, `.map(f)`, `.flat_map(f)`, `.flat()`, `.concat(other)`, `.reduce(init, f)`, `.sum()`, `.unique()`, `.any(f)`, `.all(f)`, `.sorted(f)`, `.take(n)`, `.skip(n)`, `.reverse()`, `.join(sep)` |
+| `Int` / `Float` | `.to_string()`, `.toFixed(digits)` with 0 to 100 decimals, `.toString(radix)` with a base from 2 to 36 |
+| `Map<K, V>` | `m[k]`, `.get(k)`, `.has(k)`, `.set(k, v)`, `.remove(k)`, `.keys()`, `.values()`, `.len()` |
+| `Option` / `Result` | `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap()`, `.unwrap_or(def)`, `.ok_or(msg)` |
+| Universal | `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `time.wait/now/iso`, `rand.int/float/bool/uuid/pick`, `log.info/warn/error` |
+
+`concat` appends items or spreads each list argument by one level. Strict mode checks the combined element type. `flat()` removes one level. Use an integer literal for the depth when you want the compiler to infer the exact nesting.
+
+Use a synchronous named function or an immutable alias as a callback. `map` and `filter` supply one element. `reduce` supplies the accumulator and the element. `sorted` supplies two elements to its comparator. Anonymous callbacks may omit trailing parameters.

@@ -1,3 +1,5 @@
+> Archived roadmap. For the current compiler, see [commands](06-cli-reference.md) and [project templates](01-getting-started.md).
+
 # 07 · Roadmap (`v0.3` → `v1.0`)
 
 Aether ships in rapid, verified, zero-dependency releases — every milestone tested on both **Bun** and **Node 24** with full CI verification.

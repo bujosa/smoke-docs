@@ -1,80 +1,74 @@
-# 05 · AI-Agent Protocol & MCP (v0.9)
+# Orkalio with an AI agent
 
-Aether is engineered from first principles so autonomous coding agents (Claude, Gemini, Codex, Cursor, Windsurf, custom agents) achieve **1-shot full-stack correctness** with minimal token overhead.
-
----
-
-## 1. The `v0.9` Single-Call Context Engine (`aether context`)
-
-Instead of spending 4–6 tool calls listing directories, reading multiple files, running a type-checker, and inspecting routes, an agent runs **one command**:
-
-```bash
-aether context apps/shop.ae
-# or structured JSON:
-aether context apps/shop.ae --json
-```
-
-In **~400 tokens (~1.8 KB)**, Aether returns:
-- Multi-file module graph with line counts
-- Live diagnostics health (`Status: OK` or exact errors + auto-fixable count)
-- All `model` definitions with `@ref`, `@index`, and `@unique`
-- All `enum` definitions
-- All `service` methods with HTTP REST/Webhook paths, `@cache`, `@rate_limit`, `@every`/`@cron`, and `uses [...]`
-- All `route` bindings and `view` states + `on_live` subscriptions
-- Top-level function and inline test counts
-
----
-
-## 2. Native Zero-Dependency MCP Server (`aether mcp`)
-
-Configure your agent or IDE to launch `aether mcp` over stdio — **10 structured tools**, zero external runtime dependencies:
+Start the server from the workspace where projects should be created. The host launches `orkalio mcp` over stdio. Use the executable's absolute path if it is not on PATH. A client that accepts an `mcpServers` object can use the following configuration.
 
 ```json
 {
   "mcpServers": {
-    "aether": {
-      "command": "/path/to/aether",
-      "args": ["mcp"]
-    }
+    "orkalio": { "command": "orkalio", "args": ["mcp"] }
   }
 }
 ```
 
-| # | MCP Tool | Purpose |
-|---|---|---|
-| 1 | `aether_spec` | Returns the ~1,000-token canonical `v0.9` language reference |
-| 2 | `aether_context` | Single-call ~400-token project snapshot (files, errors, models, routes, views, tests) |
-| 3 | `aether_check` | Full static check with spans, error codes, and machine-applicable `suggested_fixes` |
-| 4 | `aether_fix` | Deterministically applies safe compiler auto-fixes across all imported files |
-| 5 | `aether_outline` | Token-compact JSON map of models, services, RPC/REST routes, views, and effects |
-| 6 | `aether_symbol` | Inspect exact signature, file/line, and source slice of any symbol without reading whole files |
-| 7 | `aether_test` | Executes inline `test` blocks in isolated `:memory:` SQLite and returns pass/fail JSON |
-| 8 | `aether_build` | Compiles Backend, Web, and/or Mobile targets (supports `minify: true`) |
-| 9 | `aether_fmt` | Formats `.ae` files canonically (2-space indent, comment-preserving) |
-| 10 | `aether_openapi` | Generates full OpenAPI 3.1.0 JSON spec from `.ae` services |
+The server accepts one JSON-RPC request per line. This compiler reports protocol version `2024-11-05`. After initialization use [tools/list and tools/call](https://modelcontextprotocol.io/specification/2024-11-05/server/tools) to read schemas and invoke one tool at a time. The previous commands `aether mcp` and `toco mcp` retain their own tool prefixes and file formats.
 
----
+## Build an API from an empty workspace
 
-## 3. Recommended Autonomous Agent Loop
+Read the proposed changes before using the matching write tool. Each row gives a tool name and its arguments. Use a different folder if `shop` already exists.
 
-1. **Orient in 1 call:** `aether_spec` (once per session, or fetch [`llms.txt`](../llms.txt)) + `aether_context(file)`.
-2. **Edit & verify:** Edit the minimal `.ae` file(s) and call `aether_check(file)`.
-3. **Deterministic self-healing:** If `fixable_count > 0`, call `aether_fix(file)` to heal common LLM habits automatically:
-   - `const` / `var` -> `let` / `let mut`
-   - `===` / `!==` -> `==` / `!=`
-   - `function` / `def` -> `fn`
-   - `async` / `await` -> stripped cleanly
-   - `Enum::Variant` -> `Enum.Variant`
-   - `null` / `undefined` -> `None`
-   - Missing `uses [...]` capabilities & UI prop/tag typos -> exact replacement
-4. **Verify behavior:** Run `aether_test(file)` (~1ms isolated SQLite + `net.mock`).
-5. **Ship:** Run `aether_build(file, target: "all", minify: true)`.
+| Tool | Arguments |
+|---|---|
+| `orkalio_examples` | `{"es":true}` |
+| `orkalio_plan` | `{"template":"api","name":"shop"}` |
+| `orkalio_new` | `{"template":"api","name":"shop"}` |
+| `orkalio_plan` | `{"dir":"shop","kind":"crud","name":"Product"}` |
+| `orkalio_generate` | `{"dir":"shop","kind":"crud","name":"Product"}` |
+| `orkalio_context` | `{"file":"shop/app.oki"}` |
+| `orkalio_verify` | `{"dir":"shop","minify":true}` |
+| `orkalio_openapi` | `{"file":"shop/app.oki"}` |
 
----
+Expect four passing tests. The build goes to `shop/dist/server`. You can inspect `/api/products` and `/api/products/{id}` in the contract. These example routes are public. Plan access controls before exposing a writable service.
 
-## 4. Blind-Agent Benchmark
+## Work on an existing app
 
-When an unprimed agent with **zero access to Aether's source code** was given only `aether spec` and asked to build a 283-line full-stack Todo App:
-- **Attempt 1:** 0 syntax errors, 0 type errors, 4 missing `uses [net]` annotations.
-- **One `aether fix` call:** 0 errors, 0 warnings.
-- **Verification:** 5/5 inline tests passed (~1ms), Backend + Web + Mobile compiled cleanly in 2ms.
+1. Call `orkalio_spec` once. Use `orkalio_context` for an overview and `orkalio_symbol` for the relevant implementation. For UI properties try `orkalio_ui` with `{"component":"Button"}`.
+2. Read the JSON text in `content[0].text`. Check `isError` and the report's `ok` field. Inspect `diagnostics[].suggested_fixes` before calling `orkalio_fix`. It edits files in place.
+3. Run `orkalio_verify` on trusted code. It executes inline tests, then compiles only if checks and tests pass. For a package it skips the build unless you select a target. Pass `dir` for project defaults. Explicit `target` overrides the manifest.
+4. Pass `"es":true` on both `orkalio_plan` and `orkalio_new` to generate a starter guide in Spanish. Confirm `language` is `es` in the plan. Tools for creating and generating take workspace-relative paths. `orkalio_plan` previews changes without writing. Use your editor for arbitrary source changes. The deployment tool creates local files only.
+5. To compare installed direct dependencies against the lockfile, call `orkalio_pkg_audit` with `{"dir":"shop","locked":true}`. Check both `isError` and `ok`. Resolve reported differences before updating the lockfile.
+
+For stricter diagnostics, pass `"strict": true` to `orkalio_check`, `orkalio_test`, `orkalio_build` or `orkalio_verify`. The option applies to a single call. Check `error_count` after `orkalio_check`. A type error stops `orkalio_verify` before tests and output generation.
+
+## Tool reference
+
+<!-- tools -->
+| MCP tool | Purpose |
+|---|---|
+| `orkalio_spec` | Read the Orkalio language rules and the CLI and MCP workflow for agents. Pass core: true for the language alone. |
+| `orkalio_check` | Check types, effects and server/client boundaries. Return diagnostics and suggested_fixes. |
+| `orkalio_fix` | Automatically apply all deterministic compiler suggested_fixes in place across the project. |
+| `orkalio_outline` | Return a compact multi-file semantic outline (models, enums, services, views, routes, functions, line ranges). |
+| `orkalio_test` | Run inline tests with an isolated SQLite in-memory database. |
+| `orkalio_build` | Compile the project using its manifest target by default. Choose either dir or file. |
+| `orkalio_verify` | Check and run tests before building. Libraries skip build unless target is explicit. |
+| `orkalio_examples` | List the starter catalog or read a complete example with template. Does not create files. |
+| `orkalio_ui` | List built-in UI components or inspect the accepted properties of a component. |
+| `orkalio_new` | Create a starter in an empty project folder. Set dry_run=true to preview. |
+| `orkalio_generate` | Add one checked module and its import. CRUD creates public REST example routes. Set dry_run=true to preview. |
+| `orkalio_plan` | Preview without writing. Provide a project name and optional template, or kind and a module name for an existing project. |
+| `orkalio_symbol` | Inspect a single symbol (Model, Enum, Service, Service.method, View, or fn) and return its exact file, line range, signature, and source snippet. |
+| `orkalio_fmt` | Format the source file (2-space indentation, comment-preserving, idempotent). |
+| `orkalio_schema` | Export JSON Schema for one Orkalio model or enum, including reachable types and supported where constraints. |
+| `orkalio_openapi` | Generate an OpenAPI 3.1.0 JSON specification from the project's models, enums, HTTP routes, and RPC endpoints. |
+| `orkalio_context` | Single-call ultra-compact project snapshot (files, packages, health/errors, models + FKs, services + REST/cache/rate_limit/cron, views + routes, tests) designed for instant AI-agent onboarding. |
+| `orkalio_pkg_preview` | Preview the files, declared permissions and SHA-256 content digest of a package. Does not create an archive or publish anything. |
+| `orkalio_pkg_audit` | Check dependency permissions, compilation, extern bindings and SHA-256 integrity. Set locked=true to compare installed direct dependencies with orkalio.lock. |
+| `orkalio_migrate` | Generate full SQLite or PostgreSQL DDL, or pass from to plan an additive migration. A blocked plan reports blockers and returns no SQL. Never executes SQL. |
+| `orkalio_bench` | Benchmark Orkalio compiler pipeline latency (analyze + Server/Web/Mobile/Edge emit in microseconds, KLOC/s) and output bundle/AI-context sizes. |
+| `orkalio_deploy` | Generate a complete zero-dependency production deployment bundle (Dockerfile, docker-compose.yml, fly.toml, render.yaml, wrangler.toml, SQLite+PostgreSQL migrations, and minified Server/Web/Mobile/Edge builds). |
+| `orkalio_sdk` | Generate a zero-dependency typed TypeScript or Python client SDK directly from the project's models, enums, and services. |
+<!-- /tools -->
+
+## Checking generated projects
+
+Use `orkalio_verify` with `{"dir":"notes","minify":true}` in a trusted workspace. Check the returned test count and artifact targets. Use `orkalio_test` to inspect individual cases and their optional `logs` arrays. A printed value stays inside that test's result. A failed case stops verification before the build. Run a separate type check for the generated Expo project before testing on a device.

@@ -1,5 +1,5 @@
-// Aether Official Documentation Portal — Data Models (v0.9.1)
-// Dogfooded: this entire documentation site + REST API + Mobile Reader is written in Aether (.ae).
+// Orkalio Official Documentation Portal — Data Models
+// Shared by the web and mobile views and the REST API.
 
 model DocSection {
   id: String
@@ -27,7 +27,7 @@ model BenchmarkItem {
 model CliCommand {
   id: String
   cmd: String
-  speed: String
+  example: String
   summary: String
 }
 
@@ -41,7 +41,6 @@ model ErrorCodeEntry {
 model McpToolEntry {
   id: String
   name: String
-  version: String
   summary: String
 }
 

@@ -1,0 +1,43 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const compiler = process.env.ORKALIO_BIN || "orkalio";
+const content = readFileSync(new URL("../docs/content.oki", import.meta.url), "utf8");
+const tmp = mkdtempSync(join(tmpdir(), "orkalio-examples-"));
+let verified = 0;
+let failed = 0;
+function check(label, code) {
+  const path = join(tmp, "app.oki");
+  writeFileSync(path, code + "\n");
+  try {
+    execFileSync(compiler, ["check", path], {cwd: tmp, stdio: "pipe"});
+    if (/^test "/m.test(code)) execFileSync(compiler, ["test", path], {cwd: tmp, stdio:"pipe"});
+    console.log("OK", label);
+    verified++;
+  } catch (err) {
+    console.error(label, String(err.stdout) + String(err.stderr));
+    failed++;
+  }
+}
+try {
+  const sections = [...content.matchAll(/snippet_lang: "oki",\s*snippet_code: r(#+)"([\s\S]*?)"\1,/g)];
+  const presets = [...content.slice(content.indexOf("fn playground_preset"), content.indexOf("fn all_benchmarks")).matchAll(/=> r(#+)"([\s\S]*?)"\1(?=\s*\n)/g)];
+  if (sections.length !== (content.match(/snippet_lang: "oki"/g) || []).length || sections.length < 6 || presets.length !== 4) {
+    throw Error("Some examples are missing. Check the extraction patterns.");
+  }
+  for (const [i, [, ,source]] of sections.entries()) check("section " + (i+1), source);
+  for (const [i, [, ,source]] of presets.entries()) check("preset " + (i+1), source);
+  const guides = new URL("../guides/", import.meta.url);
+  for (const file of readdirSync(guides).filter(name => /^0[0-6]-.*\.md$/.test(name)).sort()) {
+    const text = readFileSync(new URL(file, guides), "utf8");
+    const examples = [...text.matchAll(/^```oki\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
+    if (examples.length !== (text.match(/^```oki\b/gm) || []).length) throw Error("Unclosed example in " + file);
+    for (const [index, [,code]] of examples.entries()) check(file + " #" + (index+1), code);
+  }
+} finally {
+  rmSync(tmp, {recursive:true,force:true});
+}
+console.log(verified, "verified,", failed, "failed");
+if (failed) process.exitCode = 1;

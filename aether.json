@@ -1,7 +1,0 @@
-{
-  "name": "aether-docs",
-  "version": "1.0.0",
-  "entry": "docs.ae",
-  "targets": ["server", "web", "mobile"],
-  "minify": true
-}

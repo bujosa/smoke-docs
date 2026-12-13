@@ -6,6 +6,10 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { fileURLToPath } from "node:url";
+for (const __k of Object.keys(process.env)) {
+const __old = "AETHER_" + __k.slice(8);
+if (__k.startsWith("ORKALIO_") && process.env[__old] === undefined) process.env[__old] = process.env[__k];
+}
 function ok(value) { return { _tag: "Ok", value }; }
 function err(error) { return { _tag: "Err", error }; }
 function some(value) { return { _tag: "Some", value }; }
@@ -18,9 +22,10 @@ function __ae_is_ok(v) { return Boolean(v && v._tag === "Ok"); }
 function __ae_is_err(v) { return Boolean(v && v._tag === "Err"); }
 function __ae_is_some(v) { return Boolean(v && v._tag === "Some"); }
 function __ae_is_none(v) { return Boolean(v && v._tag === "None"); }
+class __ae$Panic extends Error {}
 function __ae_unwrap(v) {
 if (v && (v._tag === "Ok" || v._tag === "Some")) return v.value;
-throw new Error("Aether unwrap failed: " + JSON.stringify(v));
+throw new __ae$Panic("unwrap failed: the value is " + __ae_show(v, true));
 }
 function __ae_unwrap_or(v, fallback) {
 if (v && (v._tag === "Ok" || v._tag === "Some")) return v.value;
@@ -86,7 +91,42 @@ for (let i = 0; i < 16; i++) out += Math.floor(Math.random() * 16).toString(16);
 return out;
 }
 function now() { return Date.now(); }
-function print(...args) { console.log(...args); }
+function __ae_show(v, nested) {
+if (typeof v === "string") return nested ? JSON.stringify(v) : v;
+if (v === null || v === undefined) return "none";
+if (typeof v === "function") return "<fn>";
+if (typeof v !== "object") return String(v);
+if (Array.isArray(v)) return "[" + v.map((x) => __ae_show(x, true)).join(", ") + "]";
+const proto = Object.getPrototypeOf(v);
+if (proto !== Object.prototype && proto !== null) return null;
+if (typeof v._tag === "string") {
+if (v._tag === "None") return "none";
+if (v._tag === "Ok") return "ok(" + __ae_show(v.value, true) + ")";
+if (v._tag === "Err") return "err(" + __ae_show(v.error, true) + ")";
+if (v._tag === "Some") return "some(" + __ae_show(v.value, true) + ")";
+return "value" in v ? v._tag + "(" + __ae_show(v.value, true) + ")" : v._tag;
+}
+const fields = Object.keys(v).map((k) => {
+const shown = __ae_show(v[k], true);
+return (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : JSON.stringify(k)) + ": " + (shown === null ? String(v[k]) : shown);
+});
+return "{" + fields.join(", ") + "}";
+}
+function __ae_text(v) {
+const shown = __ae_show(v, false);
+return shown === null ? String(v) : shown;
+}
+function __ae_assert_eq(left, right, equal, label) {
+if (__ae_eq(left, right) === equal) return;
+const show = (v) => { const s = __ae_show(v, true); return s === null ? String(v) : s; };
+throw new __ae$Panic(label + "\n  left:  " + show(left) + "\n  right: " + show(right));
+}
+function print(...args) {
+console.log(...args.map((a) => {
+const shown = __ae_show(a, false);
+return shown === null ? a : shown;
+}));
+}
 function floor(n) { return Math.floor(Number(n)); }
 function ceil(n) { return Math.ceil(Number(n)); }
 function round(n) { return Math.round(Number(n)); }
@@ -149,8 +189,23 @@ if (!Object.prototype.hasOwnProperty.call(m, key)) return false;
 delete m[key];
 return true;
 }
+let __ae_taskContext;
 const time = {
-wait(ms) { return new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0))); },
+wait(ms) {
+return new Promise((resolve, reject) => {
+const signal = __ae_taskContext?.getStore();
+const timer = setTimeout(() => {
+signal?.removeEventListener("abort", cancel);
+resolve();
+}, Math.max(0, Number(ms) || 0));
+function cancel() {
+clearTimeout(timer);
+reject(new Error("Task cancelled"));
+}
+if (signal?.aborted) cancel();
+else signal?.addEventListener("abort", cancel, {once:true});
+});
+},
 now() { return Date.now(); },
 iso() { return new Date().toISOString(); },
 };
@@ -188,6 +243,64 @@ return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20
 pick(list) {
 if (!Array.isArray(list) || list.length === 0) return None;
 return some(list[Math.floor(this.float() * list.length)]);
+},
+};
+const math = {
+sin(x) { return Math.sin(Number(x)); },
+cos(x) { return Math.cos(Number(x)); },
+sqrt(x) { return Math.sqrt(Number(x)); },
+atan2(y, x) { return Math.atan2(Number(y), Number(x)); },
+pi() { return Math.PI; },
+lerp(a, b, t) {
+const from = Number(a), to = Number(b), at = Number(t);
+return at === 1 ? to : from + (to - from) * at;
+},
+};
+const physics = {
+fall(y0, vy, g, t) {
+const at = Number(t);
+return Number(y0) + Number(vy) * at + 0.5 * Number(g) * at * at;
+},
+bounce(y0, vy, g, floor, restitution, t) {
+const ground = Number(floor), a = Math.abs(Number(g)), at = Math.max(0, Number(t));
+const e = Math.min(1, Math.max(0, Number(restitution)));
+const down = Number(g) > 0 || (Number(g) === 0 && ground >= Number(y0)) ? 1 : -1;
+const h0 = Math.max(0, (ground - Number(y0)) * down), u = -Number(vy) * down;
+const place = h => ground - down * Math.max(0, h);
+if (a === 0) {
+if (!(u < 0) || at * -u <= h0) return place(h0 + u * at);
+return place(e * (at * -u - h0));
+}
+const impact = Math.sqrt(u * u + 2 * a * h0), first = (u + impact) / a;
+if (!(at > first)) return place(h0 + u * at - 0.5 * a * at * at);
+let rest = at - first, speed = e * impact, flight = 2 * speed / a;
+if (!(flight > 0)) return ground;
+if (e === 1) rest %= flight;
+for (let i = 0; i < 256 && rest > flight; i++) {
+rest -= flight;
+speed *= e;
+flight = 2 * speed / a;
+}
+if (rest > flight) {
+const left = 1 - rest * (1 - e) / flight;
+if (!(left > 0)) return ground;
+const done = Math.pow(e, Math.floor(Math.log(left) / Math.log(e)));
+rest = Math.max(0, rest - flight * (1 - done) / (1 - e));
+speed *= done;
+flight = 2 * speed / a;
+while (rest > flight && flight > 0) {
+rest -= flight;
+speed *= e;
+flight = 2 * speed / a;
+}
+if (!(flight > 0)) return ground;
+}
+return place(speed * rest - 0.5 * a * rest * rest);
+},
+hit(x1, y1, r1, x2, y2, r2) {
+const dx = Number(x2) - Number(x1), dy = Number(y2) - Number(y1);
+const reach = Math.abs(Number(r1)) + Math.abs(Number(r2));
+return dx * dx + dy * dy <= reach * reach;
 },
 };
 function __ae_kind(v) {
@@ -293,6 +406,19 @@ function __ae_net_glob(pattern, target) {
 const parts = String(pattern).split("*").map((s) => s.replace(/[.+?^${}()|[\]\\\/-]/g, "\\$&"));
 return new RegExp("^" + parts.join(".*") + "$").test(target);
 }
+function __ae$requestScope(timeoutMs) {
+const group = __ae_taskContext?.getStore();
+if (group?.aborted) throw new Error("Task cancelled");
+const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+const stop = () => controller?.abort();
+group?.addEventListener("abort", stop, {once:true});
+return { controller, finish() {
+if (timer) clearTimeout(timer);
+group?.removeEventListener("abort", stop);
+if (group?.aborted) throw new Error("Task cancelled");
+} };
+}
 async function __ae_net_request(method, url, body, opts) {
 const o = opts || {};
 const target = String(url);
@@ -309,8 +435,7 @@ return err(label + " blocked in tests: no net.mock matches '" + target + "'");
 }
 if (typeof fetch !== "function") return err(label + ": fetch is not available in this runtime");
 const timeoutMs = Number(o.timeout_ms) > 0 ? Number(o.timeout_ms) : 10000;
-const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+const {controller, finish} = __ae$requestScope(timeoutMs);
 try {
 const headers = {};
 if (o.headers && typeof o.headers === "object") {
@@ -333,7 +458,7 @@ return ok(text);
 if (e && e.name === "AbortError") return err(label + " timed out after " + timeoutMs + "ms");
 return err("Network error: " + __ae_errmsg(e));
 } finally {
-if (timer) clearTimeout(timer);
+finish();
 }
 }
 const net = {
@@ -363,14 +488,15 @@ const r = env.get(k);
 if (r && r._tag === "Some" && r.value) return String(r.value);
 }
 } catch (_) {}
-if (typeof globalThis !== "undefined" && globalThis.__aeEdgeEnv && globalThis.__aeEdgeEnv[k]) {
-return String(globalThis.__aeEdgeEnv[k]);
-}
 if (typeof process !== "undefined" && process.env && process.env[k]) {
 return String(process.env[k]);
 }
 return "";
 }
+const __aeMailbox = [];
+let __aeEmailTestMode = false;
+function __ae_email_reset() { __aeMailbox.length = 0; __aeEmailTestMode = true; }
+function __ae_bindProviders(__ae_ai_env) {
 function __ae_ai_match_mock(target) {
 if (__aeAiMocks === null) return null;
 const hay = String(target || "");
@@ -413,8 +539,7 @@ return err("ai.complete blocked in tests: no ai.mock matches '" + promptStr.slic
 if (typeof fetch !== "function") return err("ai: fetch is not available in this runtime");
 const { kind, model } = __ae_ai_provider(o.model);
 const timeoutMs = Number(o.timeout_ms) > 0 ? Number(o.timeout_ms) : 30000;
-const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+const {controller, finish} = __ae$requestScope(timeoutMs);
 try {
 const sys = o.system ? String(o.system) : "";
 const temp = o.temperature !== undefined && o.temperature !== null ? Number(o.temperature) : undefined;
@@ -475,7 +600,7 @@ return ok(String(content));
 if (e && e.name === "AbortError") return err("ai request timed out after " + timeoutMs + "ms");
 return err("ai error: " + __ae_errmsg(e));
 } finally {
-if (timer) clearTimeout(timer);
+finish();
 }
 }
 const ai = {
@@ -501,8 +626,7 @@ return ok(acc);
 if (typeof fetch !== "function") return err("ai.stream: fetch is not available in this runtime");
 const { kind, model } = __ae_ai_provider(o.model);
 const timeoutMs = Number(o.timeout_ms) > 0 ? Number(o.timeout_ms) : 60000;
-const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+const {controller, finish} = __ae$requestScope(timeoutMs);
 try {
 const sys = o.system ? String(o.system) : "";
 const temp = o.temperature !== undefined && o.temperature !== null ? Number(o.temperature) : undefined;
@@ -585,7 +709,7 @@ return ok(full);
 if (e && e.name === "AbortError") return err("ai.stream timed out after " + timeoutMs + "ms");
 return err("ai.stream error: " + __ae_errmsg(e));
 } finally {
-if (timer) clearTimeout(timer);
+finish();
 }
 },
 async extract(dec, modelName, schemaJson, prompt, opts) {
@@ -616,8 +740,7 @@ return err("ai.embed invalid mock JSON: " + __ae_errmsg(e));
 if (typeof fetch !== "function") return err("ai.embed: fetch is not available in this runtime");
 const model = String(o.model || __ae_ai_env("AI_EMBED_MODEL") || "text-embedding-3-small");
 const timeoutMs = Number(o.timeout_ms) > 0 ? Number(o.timeout_ms) : 30000;
-const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+const {controller, finish} = __ae$requestScope(timeoutMs);
 try {
 const isGemini = model.toLowerCase().includes("gemini") || (!__ae_ai_env("OPENAI_API_KEY") && !__ae_ai_env("AI_API_KEY") && Boolean(__ae_ai_env("GEMINI_API_KEY")));
 let url = "";
@@ -653,7 +776,7 @@ return ok(vec.map(Number));
 if (e && e.name === "AbortError") return err("ai.embed timed out after " + timeoutMs + "ms");
 return err("ai.embed error: " + __ae_errmsg(e));
 } finally {
-if (timer) clearTimeout(timer);
+finish();
 }
 },
 cosine(a, b) {
@@ -675,9 +798,6 @@ response: typeof response === "string" ? response : JSON.stringify(response === 
 });
 },
 };
-const __aeMailbox = [];
-let __aeEmailTestMode = false;
-function __ae_email_reset() { __aeMailbox.length = 0; __aeEmailTestMode = true; }
 const email = {
 async send(a, b, c, d) {
 const opts = (a && typeof a === "object" && !Array.isArray(a))
@@ -736,6 +856,9 @@ sent() { return __aeMailbox.length; },
 last_to() { return __aeMailbox.length ? some(__aeMailbox[__aeMailbox.length - 1].to) : None; },
 last_subject() { return __aeMailbox.length ? some(__aeMailbox[__aeMailbox.length - 1].subject) : None; },
 };
+return {ai, email};
+}
+const {ai, email} = __ae_bindProviders(__ae_ai_env);
 function __ae_pure_sha256_bytes(bytes) {
 const K = [
 0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
@@ -845,6 +968,253 @@ return err("crypto.decrypt failed: " + __ae_errmsg(e));
 }
 },
 };
+__ae_taskContext = new AsyncLocalStorage();
+async function __ae_parallel(mode, input, limit, timeout, apply) {
+if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2147483647) {
+return err("Invalid task timeout");
+}
+if (!Number.isSafeInteger(limit) || limit < 1 || limit > 32) {
+return err("Invalid task limit");
+}
+if (!Array.isArray(input)) return err("Expected a task list");
+const parent = __ae_taskContext.getStore();
+if (parent?.aborted) return err("Task cancelled");
+const controller = new AbortController();
+const signal = controller.signal;
+const deadline = globalThis.performance.now() + timeout;
+const items = apply ? input.slice() : input;
+const values = new Array(items.length);
+let cursor = 0, outcome, panic;
+const finish = result => {
+if (!signal.aborted) {
+outcome = result;
+controller.abort();
+}
+};
+const stop = () => finish(err("Task cancelled"));
+const expire = () => finish(err("Task timed out"));
+parent?.addEventListener("abort", stop, {once:true});
+const timer = setTimeout(expire, timeout);
+async function worker() {
+let turns = 0;
+while (!signal.aborted && cursor < items.length) {
+if (++turns % 256 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+if (signal.aborted || cursor >= items.length) return;
+if (globalThis.performance.now() >= deadline) return expire();
+const index = cursor++;
+let result;
+try {
+result = apply ? await apply(items[index]) : await items[index]();
+} catch (e) {
+if (e instanceof __ae$Panic) {
+panic ??= e;
+stop();
+return;
+}
+result = e?.__aeBail === true ? e.v : err(__ae_errmsg(e));
+}
+if (signal.aborted) return;
+if (globalThis.performance.now() >= deadline) return expire();
+if (!__ae_is_ok(result) && !__ae_is_err(result)) result = ok(result === undefined ? true : result);
+else if (__ae_is_err(result) && typeof result.error !== "string") {
+return finish(err("A parallel task error must be a String"));
+}
+if (mode === "race" || (mode === "any" && __ae_is_ok(result))) return finish(result);
+if (mode === "settle" || mode === "any") values[index] = result;
+else if (__ae_is_err(result)) return finish(result);
+else values[index] = result.value;
+}
+}
+try {
+await __ae_taskContext.run(signal, () =>
+Promise.all(Array.from({length:Math.min(items.length, limit)}, worker)));
+if (panic) throw panic;
+return outcome ?? (mode === "any" ? values[0] : ok(values));
+} finally {
+clearTimeout(timer);
+parent?.removeEventListener("abort", stop);
+}
+}
+function __ae$scope() { return {children: new Set(), panic: null}; }
+function __ae$spawn(scope, run) {
+const children = scope.children;
+const parent = __ae_taskContext.getStore();
+if (parent?.aborted || children.size >= 32) {
+const reason = parent?.aborted ? "Task cancelled" : "Task limit exceeded";
+return {cancel: () => false, join: () => Promise.resolve(err(reason))};
+}
+const controller = new AbortController();
+const signal = controller.signal;
+let done = false;
+const cancel = () => {
+if (done || signal.aborted) return false;
+controller.abort();
+return true;
+};
+let panic;
+const handle = { cancel, async join() {
+const value = await result;
+if (panic) throw panic;
+return value;
+} };
+children.add(handle);
+parent?.addEventListener("abort", cancel, { once: true });
+const result = __ae_taskContext.run(signal, async () => {
+try {
+const value = await run();
+if (signal.aborted) return err("Task cancelled");
+if (!__ae_is_ok(value) && !__ae_is_err(value)) return ok(value === undefined ? true : value);
+return __ae_is_ok(value) || typeof value.error === "string"
+? value : err("A routine error must be a String");
+} catch (e) {
+if (e instanceof __ae$Panic) {
+panic = e;
+scope.panic ??= e;
+return;
+}
+if (signal.aborted) return err("Task cancelled");
+return e?.__aeBail === true ? e.v : err(__ae_errmsg(e));
+} finally {
+done = true;
+children.delete(handle);
+parent?.removeEventListener("abort", cancel);
+}
+});
+return handle;
+}
+async function __ae$drain(scope) {
+const active = Array.from(scope.children);
+for (const child of active) child.cancel();
+await Promise.allSettled(active.map(child => child.join()));
+if (scope.panic) throw scope.panic;
+}
+function __ae$channelWait(timeout, signal, register) {
+return new Promise(resolve => {
+const cancel = () => finish(err("Task cancelled"));
+const timer = setTimeout(() => finish(err("Channel timed out")), timeout);
+signal?.addEventListener("abort", cancel, {once:true});
+const cleanup = register(finish);
+function finish(value) {
+cleanup();
+clearTimeout(timer);
+signal?.removeEventListener("abort", cancel);
+resolve(value);
+}
+});
+}
+function __ae$channelError(timeout, signal) {
+if (signal?.aborted) return err("Task cancelled");
+if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2147483647) {
+return err("Invalid channel timeout");
+}
+}
+const __ae$channels = new WeakMap();
+function __ae$channel(capacity) {
+const valid = Number.isSafeInteger(capacity) && capacity >= 0 && capacity <= 65536;
+const writers = new Set(), readers = new Set();
+const buffer = [];
+let head = 0, count = 0, closed = false, transfers = 0;
+function ready(value) {
+if (++transfers % 512 !== 0) return value;
+return new Promise(resolve => setTimeout(resolve, 0, value));
+}
+function put(value) {
+buffer[(head + count) % capacity] = value;
+count++;
+}
+function take() {
+const writer = writers.values().next().value;
+if (count > 0) {
+const value = buffer[head];
+buffer[head] = undefined;
+head = (head + 1) % capacity;
+count--;
+if (writer) {
+put(writer.value);
+writer.finish(ok(true));
+}
+return ready(ok(value));
+}
+if (writer) {
+writer.finish(ok(true));
+return ready(ok(writer.value));
+}
+}
+const channel = {
+send(value, timeout = 30000) {
+const signal = __ae_taskContext.getStore();
+const failure = __ae$channelError(timeout, signal);
+if (failure) return failure;
+if (!valid) return err("Invalid channel capacity");
+if (closed) return err("Channel closed");
+const reader = readers.values().next().value;
+if (reader) {
+reader.finish(ok(value));
+return ready(ok(true));
+}
+if (count < capacity) {
+put(value);
+return ready(ok(true));
+}
+return __ae$channelWait(timeout, signal, finish => {
+const writer = {value, finish};
+writers.add(writer);
+return () => writers.delete(writer);
+});
+},
+receive(timeout = 30000) {
+const signal = __ae_taskContext.getStore();
+const failure = __ae$channelError(timeout, signal);
+if (failure) return failure;
+if (!valid) return err("Invalid channel capacity");
+const value = take();
+if (value) return value;
+if (closed) return err("Channel closed");
+return __ae$channelWait(timeout, signal, finish => {
+const reader = {finish, closed: () => finish(err("Channel closed"))};
+readers.add(reader);
+return () => readers.delete(reader);
+});
+},
+close() {
+if (closed) return false;
+closed = true;
+for (const writer of writers) writer.finish(err("Channel closed"));
+for (const reader of readers) {
+readers.delete(reader);
+reader.closed();
+}
+return true;
+}
+};
+__ae$channels.set(channel, {valid, take, readers, closed: () => closed});
+return channel;
+}
+function __ae$select(input, timeout) {
+const signal = __ae_taskContext.getStore();
+const failure = __ae$channelError(timeout, signal);
+if (failure) return failure;
+if (!Array.isArray(input) || input.length === 0 || input.length > 32) {
+return err("Invalid channel list");
+}
+const channels = Array.from(new Set(input), value => __ae$channels.get(value));
+if (channels.some(channel => !channel)) return err("Invalid channel list");
+if (channels.some(channel => !channel.valid)) return err("Invalid channel capacity");
+for (const channel of channels) {
+const item = channel.take();
+if (item) return item;
+}
+const open = channels.filter(channel => !channel.closed());
+if (!open.length) return err("Channel closed");
+return __ae$channelWait(timeout, signal, finish => {
+let remaining = open.length;
+const reader = {finish, closed() {
+if (--remaining === 0) finish(err("Channel closed"));
+}};
+for (const channel of open) channel.readers.add(reader);
+return () => { for (const channel of open) channel.readers.delete(reader); };
+});
+}
 function __ae_db_plain(v) {
 if (v && typeof v === "object" && v._tag === "Some") return v.value;
 if (v === undefined || (v && typeof v === "object" && v._tag === "None")) return null;
@@ -1019,7 +1389,7 @@ if (!f.unique) continue;
 const v = __ae_db_plain(record[f.name]);
 if (v === null || v === undefined) continue;
 if (rows.some((r) => r && r.id !== skipId && __ae_eq(__ae_db_plain(r[f.name]), v))) {
-throw new Error(`${op} failed: UNIQUE constraint failed: ${name}.${f.name}`);
+throw Object.assign(new Error(`${op} failed: UNIQUE constraint failed: ${name}.${f.name}`), { __aeConflict: true });
 }
 }
 }
@@ -1121,9 +1491,10 @@ if (o.limit != null) rows = rows.slice(0, Math.max(0, Number(o.limit) || 0));
 return rows;
 },
 insert(name, record) {
+schema[name]?.validate?.(record);
 requireId("db.insert", name, record);
 if (table(name).some((row) => row && row.id === record.id)) {
-throw new Error(`db.insert failed: duplicate id '${record.id}' in table '${name}' (use db.upsert to replace)`);
+throw Object.assign(new Error(`db.insert failed: duplicate id '${record.id}' in table '${name}' (use db.upsert to replace)`), { __aeConflict: true });
 }
 checkUnique("db.insert", name, record, null);
 const next = cloneTables(tables);
@@ -1135,6 +1506,7 @@ recordWrite(name);
 return record;
 },
 upsert(name, record) {
+schema[name]?.validate?.(record);
 requireId("db.upsert", name, record);
 checkUnique("db.upsert", name, record, record.id);
 const next = cloneTables(tables);
@@ -1149,6 +1521,7 @@ recordWrite(name);
 return record;
 },
 update(name, id, record) {
+schema[name]?.validate?.(record);
 checkUnique("db.update", name, record, id);
 const next = cloneTables(tables);
 if (!next.has(name)) next.set(name, []);
@@ -1163,6 +1536,7 @@ recordWrite(name);
 return record;
 },
 patch(name, id, fields) {
+schema[name]?.validate?.(fields);
 const next = cloneTables(tables);
 const rows = next.get(name);
 if (!rows) return None;
@@ -1213,23 +1587,27 @@ for (const m of dirty) recordWrite(m);
 return removedIds.size;
 },
 transaction(fn) {
+const undoJobs = __aeVolatileQueue.snapshot();
 txStack.push(tables);
 txDirty.push(new Set());
 let result;
 try {
 result = fn();
 } catch (e) {
+undoJobs();
 tables = txStack.pop();
 txDirty.pop();
 if (e && e.__aeBail === true) return e.v;
 throw e;
 }
 if (__ae_db_is_thenable(result)) {
+undoJobs();
 tables = txStack.pop();
 txDirty.pop();
 throw new Error("db.transaction callback must be synchronous");
 }
 if (result && result._tag === "Err") {
+undoJobs();
 tables = txStack.pop();
 txDirty.pop();
 return result;
@@ -1240,6 +1618,7 @@ if (txStack.length === 0) {
 try {
 persist(tables);
 } catch (e) {
+undoJobs();
 tables = snapshot;
 throw e;
 }
@@ -1338,19 +1717,21 @@ for (const f of t.cols) {
 if (f.unique) {
 conn.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ${q("uidx_" + t.name + "_" + f.name)} ON ${q(t.name)}(${q(f.name)})`);
 } else if (f.indexed) {
-conn.exec(`CREATE INDEX IF NOT EXISTS ${q("idx_" + t.name + "_" + f.name)} ON ${q(t.name)}(${q(f.name)})`);
+const name = f.name.toLowerCase() === "seq" ? "aether_seq_field_" + t.name : "idx_" + t.name + "_" + f.name;
+conn.exec(`CREATE INDEX IF NOT EXISTS ${q(name)} ON ${q(t.name)}(${q(f.name)})`);
 }
 }
 }
-function createTable(t) {
-const cols = t.cols.map((f) => {
-let def = `, ${q(f.name)} ${SQL_TYPE[f.kind]}`;
+function columnDef(f) {
+let def = `${q(f.name)} ${SQL_TYPE[f.kind]}`;
 if (f.ref) {
 const act = f.ref.onDelete === "cascade" ? "CASCADE" : f.ref.onDelete === "set_null" ? "SET NULL" : "RESTRICT";
 def += ` REFERENCES ${q(f.ref.model)}(id) ON DELETE ${act}`;
 }
 return def;
-}).join("");
+}
+function createTable(t) {
+const cols = t.cols.map((f) => ", " + columnDef(f)).join("");
 conn.exec(`CREATE TABLE IF NOT EXISTS ${q(t.name)} (id TEXT PRIMARY KEY, _seq INTEGER NOT NULL${cols})`);
 conn.exec(`CREATE INDEX IF NOT EXISTS ${q("idx_" + t.name + "_seq")} ON ${q(t.name)}(_seq)`);
 ensureIndexes(t);
@@ -1401,6 +1782,7 @@ for (const [name, def] of Object.entries(nextSchema || {})) {
 const fields = def.fields;
 schema[name] = {
 name,
+validate: def.validate,
 fields,
 cols: fields.filter((f) => f.name !== "id"),
 byName: new Map(fields.map((f) => [f.name, f])),
@@ -1409,18 +1791,22 @@ byName: new Map(fields.map((f) => [f.name, f])),
 stmtCache.clear();
 conn.exec("BEGIN IMMEDIATE");
 try {
+const existingTables = [];
 for (const t of Object.values(schema)) {
 const info = conn.prepare(`PRAGMA table_info(${q(t.name)})`).all();
-if (info.length === 0) {
-createTable(t);
-continue;
+if (info.length === 0) createTable(t);
+else existingTables.push([t, info]);
 }
+for (const [t, info] of existingTables) {
 const existing = new Map(info.map((c) => [String(c.name), String(c.type || "").toUpperCase()]));
 if (!existing.has("id") || !existing.has("_seq")) {
 throw new Error(`table '${t.name}' already exists but was not created by Aether`);
 }
-const rowCount = Number(conn.prepare(`SELECT COUNT(*) AS c FROM ${q(t.name)}`).get().c);
 const changed = t.cols.find((f) => existing.has(f.name) && existing.get(f.name) !== SQL_TYPE[f.kind]);
+const added = t.cols.filter((f) => !existing.has(f.name));
+const rowCount = changed || added.length
+? Number(conn.prepare(`SELECT COUNT(*) AS c FROM ${q(t.name)}`).get().c)
+: 0;
 if (changed) {
 if (rowCount > 0) {
 throw new Error(
@@ -1432,15 +1818,14 @@ conn.exec(`DROP TABLE ${q(t.name)}`);
 createTable(t);
 continue;
 }
-for (const f of t.cols) {
-if (existing.has(f.name)) continue;
+for (const f of added) {
 if (rowCount > 0 && !f.opt && !f.def) {
 throw new Error(
 `model '${t.name}' added required field '${f.name}' but table '${t.name}' has ${rowCount} existing row(s); ` +
 `give it a default ('${f.name}: Type = value') or make it Option<Type>`
 );
 }
-conn.exec(`ALTER TABLE ${q(t.name)} ADD COLUMN ${q(f.name)} ${SQL_TYPE[f.kind]}`);
+conn.exec(`ALTER TABLE ${q(t.name)} ADD COLUMN ${columnDef(f)}`);
 if (rowCount > 0 && f.def) {
 conn.prepare(`UPDATE ${q(t.name)} SET ${q(f.name)} = ? WHERE ${q(f.name)} IS NULL`).run(enc(f, f.def()));
 }
@@ -1570,8 +1955,18 @@ conn.exec(`ROLLBACK TO SAVEPOINT ae_${depth}`);
 conn.exec(`RELEASE SAVEPOINT ae_${depth}`);
 }
 }
+let jobStore;
 return {
 driver: "sqlite",
+__queueStore(create = true) {
+if (jobStore) return jobStore;
+if (!create && !tableExists("orkalio:jobs")) return null;
+const store = __ae_sqlite_queue(conn, prep, dbPath !== ":memory:");
+if (!txDepth) jobStore = store;
+return store;
+},
+__queueStorage: dbPath === ":memory:" ? "memory" : "sqlite",
+__resetQueue() { this.__queueStore(false)?.reset(); },
 __onChange(fn) {
 listeners.add(fn);
 return () => listeners.delete(fn);
@@ -1644,11 +2039,12 @@ return prep(`SELECT * FROM ${q(t.name)}${whereSql} ORDER BY _seq ASC${pageSql}`)
 },
 insert(name, record) {
 const t = tableOf(name);
+t.validate?.(record);
 if (!record || record.id === undefined || record.id === null) {
 throw new Error(`db.insert("${t.name}") requires a record with an 'id'`);
 }
 if (prep(`SELECT 1 AS x FROM ${q(t.name)} WHERE id = ?`).get(String(record.id))) {
-throw new Error(`db.insert failed: duplicate id '${record.id}' in table '${t.name}' (use db.upsert to replace)`);
+throw Object.assign(new Error(`db.insert failed: duplicate id '${record.id}' in table '${t.name}' (use db.upsert to replace)`), { __aeConflict: true });
 }
 insertRow(t, record, ++seq, "");
 recordWrite(t.name);
@@ -1656,6 +2052,7 @@ return record;
 },
 upsert(name, record) {
 const t = tableOf(name);
+t.validate?.(record);
 if (!record || record.id === undefined || record.id === null) {
 throw new Error(`db.upsert("${t.name}") requires a record with an 'id'`);
 }
@@ -1670,6 +2067,7 @@ return record;
 },
 update(name, id, record) {
 const t = tableOf(name);
+t.validate?.(record);
 if (t.cols.length === 0) return record;
 const sql = `UPDATE ${q(t.name)} SET ${t.cols.map((f) => `${q(f.name)} = ?`).join(", ")} WHERE id = ?`;
 const res = prep(sql).run(...t.cols.map((f) => enc(f, valueFor(f, record))), String(id));
@@ -1678,6 +2076,7 @@ return record;
 },
 patch(name, id, fields) {
 const t = tableOf(name);
+t.validate?.(fields);
 const keys = Object.keys(fields || {}).filter((k) => k !== "id");
 if (keys.length === 0) {
 const cur = prep(`SELECT * FROM ${q(t.name)} WHERE id = ?`).get(String(id));
@@ -2074,85 +2473,197 @@ const set = __aeWsRooms.get(String(channel || "default"));
 return set ? set.size : 0;
 },
 };
-const __aeQueueStore = [];
+function __ae_sqlite_queue(conn, prep, persistent) {
+conn.exec(`
+    CREATE TABLE IF NOT EXISTS "orkalio:jobs" (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE, topic TEXT NOT NULL, payload TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL,
+      owner TEXT, lease_until INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS "orkalio:runnable" ON "orkalio:jobs"(seq) WHERE status != 'dead';
+    CREATE TABLE IF NOT EXISTS "orkalio:queue_totals" (
+      id INTEGER PRIMARY KEY, completed INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT OR IGNORE INTO "orkalio:queue_totals"(id) VALUES(1);
+  `);
+const deadline = () => Date.now() + 30000;
+const changed = result => Number(result.changes) === 1;
+return {
+storage: persistent ? "sqlite" : "memory",
+reset() {
+conn.exec('DELETE FROM "orkalio:jobs"; UPDATE "orkalio:queue_totals" SET completed=0 WHERE id=1;');
+},
+insert(id, topic, payload, limit) {
+prep('INSERT INTO "orkalio:jobs"(id,topic,payload,max_attempts) VALUES(?,?,?,?)').run(id, topic, payload, limit);
+},
+retry(id) {
+return changed(prep(`UPDATE "orkalio:jobs" SET status='pending', attempts=0, owner=NULL, lease_until=0
+        WHERE id=? AND status='dead'`).run(id));
+},
+count(status, topic) {
+const sql = 'SELECT count(*) AS n FROM "orkalio:jobs" WHERE status=?';
+const row = topic ? prep(sql + ' AND topic=?').get(status, topic) : prep(sql).get(status);
+return Number(row.n);
+},
+stats() {
+const row = prep(`SELECT count(*) FILTER (WHERE status='pending') AS pending,
+        count(*) FILTER (WHERE status='running') AS running,
+        count(*) FILTER (WHERE status='dead') AS dead,
+        (SELECT completed FROM "orkalio:queue_totals" WHERE id=1) AS completed FROM "orkalio:jobs"`).get();
+return row;
+},
+*batch(workers) {
+const topics = Array.from(workers.keys());
+const end = prep(`SELECT MAX(seq) AS seq FROM "orkalio:jobs" WHERE status != 'dead'`).get().seq;
+if (!end) return;
+const next = prep(`SELECT seq,id,topic,payload FROM "orkalio:jobs"
+        WHERE status != 'dead' AND seq > ? AND seq <= ? AND lease_until <= ?
+        AND topic IN (${topics.map(() => "?").join(",")}) ORDER BY seq LIMIT 1`);
+let cursor = 0;
+while (cursor < end) {
+const now = Date.now();
+const row = next.get(cursor, end, now, ...topics);
+if (!row) break;
+cursor = row.seq;
+const owner = uid();
+const claim = prep(`UPDATE "orkalio:jobs" SET status='running', owner=?, lease_until=?
+          WHERE seq=? AND status != 'dead' AND lease_until <= ?`).run(owner, deadline(), cursor, now);
+if (changed(claim)) yield { ...row, owner };
+}
+},
+renew(job) {
+return changed(prep('UPDATE "orkalio:jobs" SET lease_until=? WHERE seq=? AND owner=?')
+.run(deadline(), job.seq, job.owner));
+},
+fail(job) {
+const row = prep(`UPDATE "orkalio:jobs" SET attempts=attempts+1,
+        status=CASE WHEN attempts+1 >= max_attempts THEN 'dead' ELSE 'running' END,
+        lease_until=? WHERE seq=? AND owner=? RETURNING status`).get(deadline(), job.seq, job.owner);
+if (!row) return "lost";
+return row.status === "dead" ? "dead" : "retry";
+},
+complete(job) {
+return db.transaction(() => {
+const removed = prep('DELETE FROM "orkalio:jobs" WHERE seq=? AND owner=?').run(job.seq, job.owner);
+if (!changed(removed)) return false;
+prep('UPDATE "orkalio:queue_totals" SET completed=completed+1 WHERE id=1').run();
+return true;
+});
+},
+};
+}
+function __ae_memory_queue() {
+let jobs = new Map();
+let completed = 0;
+let sequence = 0;
+return {
+storage: "memory",
+reset() { jobs.clear(); completed = sequence = 0; },
+snapshot() {
+const old = new Map(jobs);
+return () => { jobs = old; };
+},
+insert(id, topic, payload, limit) {
+jobs.set(id, { seq: ++sequence, id, topic, payload, limit, attempts: 0, status: "pending" });
+},
+retry(id) {
+const job = jobs.get(id);
+if (!job || job.status !== "dead") return false;
+jobs.set(id, { ...job, status: "pending", attempts: 0 });
+return true;
+},
+count(status, topic) {
+let n = 0;
+for (const j of jobs.values()) if (j.status === status && (!topic || topic === j.topic)) n++;
+return n;
+},
+stats() {
+return { pending: this.count("pending"), running: this.count("running"), dead: this.count("dead"), completed };
+},
+*batch(workers) {
+for (const job of Array.from(jobs.values())) {
+if (job.status !== "pending" || !workers.has(job.topic)) continue;
+job.status = "running";
+yield job;
+}
+},
+fail(job) {
+if (++job.attempts < job.limit) return "retry";
+job.status = "dead";
+return "dead";
+},
+complete(job) { jobs.delete(job.id); completed++; return true; },
+};
+}
 let __aeQueueWorkers = new Map();
 let __aeQueueRunning = false;
+const __aeVolatileQueue = db.__queueStore ? null : __ae_memory_queue();
+function __ae_queue_store() { return __aeVolatileQueue || db.__queueStore(); }
 function __ae_queue_register(workers) {
-__aeQueueWorkers = new Map();
-for (const w of workers || []) {
-__aeQueueWorkers.set(String(w.topic), w);
+__aeQueueWorkers = new Map(workers.map(w => [w.topic, w]));
+if (workers.length) __ae_queue_store();
 }
-}
-function __ae_queue_reset() { __aeQueueStore.length = 0; }
+function __ae_queue_reset() { __aeVolatileQueue ? __aeVolatileQueue.reset() : db.__resetQueue(); }
 function __ae_queue_stats() {
-let pending = 0, running = 0, completed = 0, dead = 0;
-for (const j of __aeQueueStore) {
-if (j.status === "pending") pending++;
-else if (j.status === "running") running++;
-else if (j.status === "completed") completed++;
-else if (j.status === "dead") dead++;
+const store = __aeVolatileQueue || db.__queueStore(false);
+const { pending, running, completed, dead } = store
+? store.stats() : { pending: 0, running: 0, completed: 0, dead: 0 };
+return {
+pending, running, completed, dead, total: pending + running + completed + dead,
+storage: store ? store.storage : db.__queueStorage, workers: Array.from(__aeQueueWorkers.keys()),
+};
 }
-return { pending, running, completed, dead, total: __aeQueueStore.length, workers: Array.from(__aeQueueWorkers.keys()) };
+async function __ae_run_job(store, job) {
+const worker = __aeQueueWorkers.get(job.topic);
+let owns = true;
+const timer = store.renew && setInterval(() => {
+try { owns = owns && store.renew(job); } catch (_) { owns = false; }
+}, 10000);
+try {
+while (owns) {
+let failed;
+try {
+const result = await worker.run(job.payload);
+failed = result && result._tag === "Err";
+} catch (_) {
+failed = true;
+}
+if (!owns) return false;
+if (!failed) return store.complete(job);
+const outcome = store.fail(job);
+if (outcome !== "retry") return outcome === "dead";
+}
+return false;
+} finally {
+if (timer) clearInterval(timer);
+}
 }
 const queue = {
 enqueue(topic, payload) {
-const t = String(topic || "default");
-const w = __aeQueueWorkers.get(t);
-const id = "job-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
-__aeQueueStore.push({
-id,
-topic: t,
-payload: String(payload ?? ""),
-status: "pending",
-attempts: 0,
-max_retries: w && w.retries > 0 ? w.retries : 3,
-last_error: "",
-created_at: Date.now(),
-});
+const name = String(topic || "default");
+const worker = __aeQueueWorkers.get(name);
+const id = "job-" + uid();
+__ae_queue_store().insert(id, name, String(payload ?? ""), worker ? worker.retries : 3);
 return id;
 },
-pending(topic) {
-const t = String(topic || "");
-return __aeQueueStore.filter((j) => j.status === "pending" && (!t || j.topic === t)).length;
-},
-dead_letters(topic) {
-const t = String(topic || "");
-return __aeQueueStore.filter((j) => j.status === "dead" && (!t || j.topic === t)).length;
-},
+retry(id) { return __ae_queue_store().retry(String(id)); },
+pending(topic) { return __ae_queue_store().count("pending", topic); },
+dead_letters(topic) { return __ae_queue_store().count("dead", topic); },
 async drain() {
-if (__aeQueueRunning) return 0;
+if (__aeQueueRunning || !__aeQueueWorkers.size) return 0;
 __aeQueueRunning = true;
 let processed = 0;
 try {
-for (const job of __aeQueueStore) {
-if (job.status !== "pending") continue;
-const worker = __aeQueueWorkers.get(job.topic);
-if (!worker || typeof worker.run !== "function") continue;
-job.status = "running";
-while (job.attempts < job.max_retries) {
-job.attempts += 1;
-try {
-const res = await worker.run(job.payload);
-if (res && typeof res === "object" && res._tag === "Err") {
-job.last_error = String(res.error || "Worker returned Err");
-} else {
-job.status = "completed";
-processed += 1;
-break;
+const store = __ae_queue_store();
+for (const job of store.batch(__aeQueueWorkers)) {
+if (await __ae_run_job(store, job)) processed++;
 }
-} catch (e) {
-job.last_error = String(e && e.message ? e.message : e);
-}
-}
-if (job.status !== "completed") {
-job.status = "dead";
-processed += 1;
-}
-}
+return processed;
 } finally {
 __aeQueueRunning = false;
 }
-return processed;
 },
 };
 function DocSection(input = {}) {
@@ -2252,9 +2763,9 @@ return __ae_fail(p, __ae_errmsg(e));
 function CliCommand(input = {}) {
 const id = input.id;
 const cmd = input.cmd;
-const speed = input.speed;
+const example = input.example;
 const summary = input.summary;
-return { id, cmd, speed, summary };
+return { id, cmd, example, summary };
 }
 function __ae_decode_CliCommand(v, p = "CliCommand") {
 const o = __ae_dec_object(v, p, "CliCommand");
@@ -2266,9 +2777,9 @@ input.id = __ae_dec_string(f, p + ".id");
 f = __ae_own(o, "cmd");
 if (f === undefined || f === null) __ae_fail(p + ".cmd", "missing required field");
 input.cmd = __ae_dec_string(f, p + ".cmd");
-f = __ae_own(o, "speed");
-if (f === undefined || f === null) __ae_fail(p + ".speed", "missing required field");
-input.speed = __ae_dec_string(f, p + ".speed");
+f = __ae_own(o, "example");
+if (f === undefined || f === null) __ae_fail(p + ".example", "missing required field");
+input.example = __ae_dec_string(f, p + ".example");
 f = __ae_own(o, "summary");
 if (f === undefined || f === null) __ae_fail(p + ".summary", "missing required field");
 input.summary = __ae_dec_string(f, p + ".summary");
@@ -2310,9 +2821,8 @@ return __ae_fail(p, __ae_errmsg(e));
 function McpToolEntry(input = {}) {
 const id = input.id;
 const name = input.name;
-const version = input.version;
 const summary = input.summary;
-return { id, name, version, summary };
+return { id, name, summary };
 }
 function __ae_decode_McpToolEntry(v, p = "McpToolEntry") {
 const o = __ae_dec_object(v, p, "McpToolEntry");
@@ -2324,9 +2834,6 @@ input.id = __ae_dec_string(f, p + ".id");
 f = __ae_own(o, "name");
 if (f === undefined || f === null) __ae_fail(p + ".name", "missing required field");
 input.name = __ae_dec_string(f, p + ".name");
-f = __ae_own(o, "version");
-if (f === undefined || f === null) __ae_fail(p + ".version", "missing required field");
-input.version = __ae_dec_string(f, p + ".version");
 f = __ae_own(o, "summary");
 if (f === undefined || f === null) __ae_fail(p + ".summary", "missing required field");
 input.summary = __ae_dec_string(f, p + ".summary");
@@ -2369,25 +2876,204 @@ return ReleaseEntry(input);
 return __ae_fail(p, __ae_errmsg(e));
 }
 }
-function ai_spec_v09() {
-return "# Aether (.ae) v1.3.0 — AI-Agent Quick Reference\n\nCompiles modular `.ae` files into Backend (Node/Bun HTTP REST/Webhooks + Native AI `ai.*`/`ai.stream` + Durable Queues `@worker`/`queue.*` + Email `email.*` + AES-256-GCM `crypto.*` + Turso/LibSQL Sync + Uploads + WebSockets + Prometheus `/_aether/metrics` + OpenAPI 3.1 + Cache/RateLimit + Cron + Live SSE + SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO + Optimistic UI + FileUpload + SVG Charts + Accordion), Mobile (Expo), Edge (`--target edge`), TS/Python SDKs (`aether sdk`), and Deploy Bundles (`aether deploy`).\n\n## Core Rules\n1. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`.\n2. NO `async`/`await` — inferred transitively across calls (`E0304`/`E0305`).\n3. Strict equality `==`/`!=` (NEVER `===`). Loops: `for x in xs {}`, `while cond {}`, `break`, `continue`. Ranges: `0..n` & `0..=n`.\n4. NO `null`/`undefined` — `Option<T>` (`some(x)`/`None`) & `Result<T, E>` (`ok(x)`/`err(e)`). Exhaustive `match` (`E0120`), `if let`, `.unwrap_or(def)`, `?` + `.ok_or(\"msg\")`.\n5. Raw strings: `r\"...\"`, `r#\"{\"a\":1}\"#`. Map literals: `{ \"k\": v }`, `{:}`.\n6. Explicit effects `uses [...]` (`E0301`/`E0302`):\n   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `ai`, `auth.user`, `auth.admin`\n   - Client-only: `ui`, `storage.local` | Mobile-only: `device.*` | Universal: `net`, `time`, `rand`, `log`\n\n## Declarations\n- `import \"./m.ae\"` | `import \"pkg\"` | `import \"pkg/sub\"` | `import \"pkg\" as p` | `import { A, B as C } from \"pkg\"` (`E0046` / `E0309` capability sandbox)\n- `enum E { Unit, Pay(T) }` — dot notation (`E.Unit`, `E.values()`), NEVER `::`.\n- `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }`\n- `service S { @get \"/api/x/:id\" @cache 30 @rate_limit 120 fn ...; @post \"/webhooks/h\" fn (body: String) ...; @every 60 fn ...; @cron \"0 9 * * *\" fn ... }`\n- `view V(p: T) uses [ui, net] { state x = init; derived d = expr; on_mount {} on_live [M] {} on_channel \"room\" (msg: String) {} fn act() { optimistic { ... } } render { ... Slot() ... } }` (`E0310`)\n- `realtime.publish(ch, msg)->Bool`, `realtime.presence(ch)->Int` (`GET /_aether/ws?channel=...`) | `--target all|server|web|mobile|edge`\n- `ai` (`uses [ai]`): `ai.complete`, `ai.stream(prompt, channel:, on_token:)`, `ai.extract(\"Model\", prompt)` (typed schema + `where` validation), `ai.embed(text)`, `ai.cosine(a, b)` (pure), `ai.mock(pat, res)` (test-only)\n- Data, Queues, Email, Crypto & Telemetry: `db.search`, Turso/LibSQL Sync, `queue.enqueue`/`drain` + `@worker \"topic\" @retries N` (`/_aether/queues`), `email.send` (`/_aether/mailbox`), `crypto.sha256`/`base64`/`encrypt`/`decrypt`, `http.cookie`, `/_aether/upload`, `/_aether/metrics`\n- `route \"/path/:id\" -> V` | `test \"name\" { assert cond }`\n\n## UI Primitives (35) & Helpers\n- Layout: `Page(theme: \"focus|store|dark|docs\")`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`\n- Display: `CodeBlock`, `Chart(kind: \"bar|line|area\", labels, values)`, `Accordion(title, open?)`, `Link`, `Spinner`, `Avatar`, `Table`, `Image`, `Price`, `SpecRow`, `Heading`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`\n- Controls: `Input(kind:)`, `Textarea`, `Select`, `Button`, `Checkbox`, `Tabs`, `FileUpload(label?, accept?, on_upload:)`\n- Helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.set_token/get_token/clear_token`, `storage.*`, `device.*`\n\n## CLI (21) & MCP (15 Tools)\n`aether new` · `add` · `install` · `pkg audit|pack` · `migrate [--dialect sqlite|postgres]` · `sdk [--lang ts|python]` · `bench` · `deploy` · `context [--json]` · `spec` · `check --json` · `fix --json` · `fmt` · `outline --json` · `openapi` · `doctor` · `test --json` · `dev` · `build --target all|edge [--minify]` · `lsp` · `mcp`";
+function ai_spec() {
+return "# Orkalio (.oki) v1.5.0-dev.12 — AI-Agent Quick Reference\n\nCompiles modular `.oki` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` & streaming + Local SQLite Job Queues `@worker`/`queue.*` + Email `email.*` + AES-256-GCM `crypto.*` + Turso/LibSQL Cloud Sync + Binary Uploads `/_aether/upload` + RFC 6455 WebSockets + Prometheus `/_aether/metrics` + OpenAPI 3.1 + Cache/RateLimit + Cron + Live SSE + SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO + Optimistic UI + FileUpload + SVG Charts + Accordion), Mobile (Expo), Edge Workers (`--target edge`), Typed TS/Python SDKs (`orkalio sdk`), and Deploy Bundles (`orkalio deploy`).\n\n## Start here\nSave as `hello.oki` and run `orkalio run hello.oki`. Run its tests with `orkalio test hello.oki`.\n```orkalio\nmodel Item { name: String price: Float }\nenum Size { Small, Large(Int) }\nlet TAX = 0.21   // a fixed top-level value is visible in every function\n\nfn total(items: List<Item>) -> Float {\n  items.map((item) => item.price).sum() * (1 + TAX)\n}\n\nfn half(n: Int) -> Result<Int, String> {\n  if n % 2 != 0 { return err(\"{n} is odd\") }\n  ok(floor(n / 2))\n}\n\nlet cart = [Item(name: \"Tea\", price: 4.5), Item(name: \"Cup\", price: 9.0)]\nfor item in cart { print(\"{item.name}: {item.price}\") }\nprint(\"Total: {total(cart)}\")\n\nmatch cart.find((item) => item.name == \"Tea\") {\n  some(item) => print(\"Found {item.name}\")\n  none => print(\"Not found\")\n}\n\nlet mut count = 0\nwhile count < 3 { count += 1 }\nif count == 3 { print(\"three\") } else { print(\"other\") }\n\nmatch Size.Large(42) {\n  Size.Small => print(\"small\")\n  Size.Large(n) => print(\"large {n}\")\n}\nprint(half(10), half(3))   // ok(5) err(\"3 is odd\")\nlet five = half(10)?       // here '?' would stop the program with \"error: ...\" on a failure\nprint(five)\n\ntest \"total adds prices and tax\" {\n  assert total([Item(name: \"A\", price: 100.0), Item(name: \"B\", price: 100.0)]) == 242.0\n}\n```\n\n## Core Rules\n1. A file holds declarations (`fn`, `model`, `enum`, `service`, `view`, `test`...) and, for programs, statements at the top level that run in order. Write either top-level statements or `fn main() { ... }`, not both. A top-level `let` with a fixed value (number, text, list, map, model, enum value, or arithmetic on other such values) is a constant: every function, test and importing file can read it, in any order, and nothing can change it. A top-level value that changes (`let mut`) or is computed while running (`let started = time.now()`) is visible only to the top-level statements, so pass it to functions as an argument. So is a top-level `let` named like a built-in (`email`, `max`, `time`): rename it to share it. Another file is read with `import \"./config\"`, which makes its declarations and constants visible, or with `import \"./config\" as cfg` to write `cfg.LIMIT`.\n2. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`. Every parameter has a type: `fn add(a: Int, b: Int) -> Int { a + b }`. The last expression is the result. `return` exits early. Leave out `-> Type` when a function returns nothing. A `let` may state its type: `let total: Float = 0.0`. Changing a list or map in place (`.push`, `.set`, `.remove`) needs `let mut`.\n3. Equality `==`/`!=` (NEVER `===`). Logic `&&`, `||`, `!` (NEVER `and`/`or`/`not`). Compound ops `+=`, `-=`, `*=`, `/=` (NEVER `i++`). `/` always gives a Float, so use `floor(a / b)` for an Int. Loops: `for x in xs {}`, `for i in 0..n {}`, `while cond {}`, `break`, `continue`. Branches: `if a {} else if b {} else {}`.\n4. NO `null`/`undefined` — use `Option<T>` (`some(x)`/`none`) & `Result<T, E>` (`ok(x)`/`err(e)`). Unwrap safely via `match` (exhaustive `E0120`), `if let some(x) = opt`, `.unwrap_or(def)`, or `?` + `.ok_or(\"msg\")`. A `Result` must be used (`E0123`): handle it with `match`, pass it on with `?`, or drop it on purpose with `let _ = save(x)`. In a test write `save(x).unwrap()`. `?` passes a failure to the caller, so that function returns `Result` (or `Option`). In the starting point (top-level statements or `fn main`) `?` stops the program: it prints `error: <reason>` and exits with code 1, as a failed `unwrap()` or `assert` does.\n5. Strings interpolate `{expr}` and show the value as `print` does. A quote inside the braces is written `\\\"`: `\"{greet(\\\"Ana\\\")}\"`. Use raw strings `r\"...\"` or `r#\"{\"a\":1}\"#` for JSON/regex without escaping `{`. `print(a, b)` shows `ok(5)`, `some(\"x\")`, `none`, `[\"a\", \"b\"]`, and `{name: \"Tea\"}` for a model or a map. A whole Float prints without decimals (`9.0` shows `9`) and any other Float in full (`0.1 + 0.2` shows `0.30000000000000004`), so round for display with `price.toFixed(2)`.\n6. Data with named fields is a `model`, built with `Item(name: \"Tea\", price: 4.5)` and read with `item.name`. Maps `Map<T>` have string keys: `{ \"key\": val }` and empty `{:}` (index `m[\"k\"]`, `.get(k)->Option`, `.has(k)`, `.set(k, v)`, `.remove(k)->Bool`, `.keys()`, `.values()`). Ranges: `0..n` & `0..=n`. An `enum` variant carries no value or one (`Large(Int)`); for several, carry a model: `Rect(Size)` and `Shape.Rect(s) => s.width * s.height`.\n7. NO `async`/`await` — calls wait for their result automatically (`E0304`/`E0305` reject async inside `derived`/`render`/synchronous list callbacks).\n8. Effects: a function that touches the outside world lists what it uses, `fn load() -> List<Task> uses [db.read] { ... }`, and so does every function that calls it. The compiler names the missing effect (`E0201`). The starting point of a program (top-level statements or `fn main`) needs no `uses`.\n   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `ai`, `auth.user`, `auth.admin`, `server.tasks`\n   - Client-only: `ui`, `storage.local` | Mobile-only: `device.camera|gps|haptics|push|biometrics` | Universal: `net`, `time`, `rand`, `log`\n9. Unified `snake_case` stdlib:\n   - `String`: `.len()`, `.is_empty()`, `.trim()`, `.to_lower()`, `.to_upper()`, `.contains(s)`, `.starts_with(s)`, `.ends_with(s)`, `.split(sep)`, `.chars()`, `.repeat(n)`, `.replace(a, b)`, `.slice(a, b)`, `.parse_int()->Option<Int>`, `.parse_float()->Option<Float>`\n   - `List<T>`: `.len()`, `.is_empty()`, `.first()->Option`, `.last()->Option`, `.find(f)->Option`, `.contains(x)`, `.push(x)`, `.filter(f)`, `.map(f)`, `.flat_map(f)`, `.flat()` (one level), `.concat(other)`, `.reduce(init, f)`, `.sum()`, `.unique()`, `.any(f)`, `.all(f)`, `.sorted()` (ascending numbers, strings or booleans), `.sorted((a, b) => a.price - b.price)` (a negative number puts `a` first), `.take(n)`, `.skip(n)`, `.reverse()`, `.join(sep)`\n   - `Int`/`Float`/`Bool`: `.to_string()` | `Option`/`Result`: `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap()`, `.unwrap_or(def)`, `.ok_or(msg)`\n   - Named synchronous functions and immutable aliases keep their signatures as list callbacks. `let f = double` then `xs.filter(even).map(f).reduce(0, add)`. Use one parameter for map/filter, two for reduce/sorted. Use `parallel.map` for bounded concurrent work or `for` to run sequentially.\n   - Numeric `.toFixed(digits)` accepts 0 through 100 decimal places and `.toString(radix)` accepts bases 2 through 36. Both arguments are optional. E0145 flags an out-of-range integer literal. Check computed values before calling.\n   - `match` and `if let` accept both `Some(n)` and `some(n)`, likewise `Ok`, `Err` and `None`. Match user enums by their qualified name. Keep `unwrap_or` defaults and propagated `?` errors type-compatible.\n   - Pure numeric functions accept Int and Float without `uses`. `math.pi()`, `math.sin(radians)`, `math.cos(radians)`, `math.atan2(y, x)`, `math.sqrt(value)`, `math.lerp(start, end, fraction)` and `physics.fall(y, velocity, gravity, seconds)` return Float. `physics.bounce(y, velocity, gravity, floor, restitution, seconds)` returns Float with restitution from 0 (stop) to 1 (elastic). `physics.hit(x1, y1, radius1, x2, y2, radius2)` tests contact between two circles and returns Bool.\n\n## Lambdas and generics\n- Local lambdas capture their scope. `let double = (n) => n * 2` then `double(21)`, or `((n) => n * 2)(21)`. Use immutable `let` for async functions. Storing them in lists, maps or other contexts that erase the await contract is E0305. A local async lambda must stay in known direct calls or concurrent groups. Local `?` returns a failure from that lambda only.\n- Generic top-level functions infer types from arguments. `fn identity<T>(x: T) -> T { x }` works with strings, models and collections. Declare each type parameter in a value parameter. Methods and externs use concrete signatures. Model parameters are inferred in constructors like `model Box<T> { value: T }` and `Box(value: 42)`. Use `fn twice<T: Number>(x: T) -> T { x+x }` for Int and Float. Persist concrete models with an id.\n\n## Concurrency (console and server)\n```orkalio\nfn price(id: Int) -> Int uses [time] { time.wait(10) id * 100 }\n\nprint(parallel.map([1, 2, 3], price))          // ok([100, 200, 300])\nprint(parallel.all([price(1), price(2)]))      // ok([100, 200])\n\nlet inbox = channel<String>()\nlet sender = spawn { inbox.send(\"hello\") }\nprint(inbox.receive())                         // ok(\"hello\")\nprint(sender.join())                           // ok(true)\n```\n- `parallel.map(items, work)` runs up to 8 jobs at once with 30000 ms for the entire group and returns ordered `Result<List<T>,String>`. To choose both write `parallel.map(items, 2, 1000, work)` (limit 1..32, timeout 1..2147483647 ms). `work` is a named function, an immutable local lambda or `(n) => ...`. `parallel.settle` has the same shapes and keeps per-item errors in `Result<List<Result<T,String>>,String>`. Empty input succeeds.\n- A job returns a plain value when it cannot fail, or `Result<T,String>` when it can. `err(reason)` fails the group. A job without a value yields `true`. A job that ends in `if` needs an `else` with the other value.\n- `parallel.all([task1(), () => task2()])` takes a literal list of 1..32 calls or zero-argument functions (named or anonymous) and an optional timeout, `parallel.all([...], 1000)`. `all` and `map` stop on the first observed error. `race` returns the first result, `any` the first success or the first input error if all fail. Cancellation interrupts cooperative waits and HTTP requests and joins started work. Side effects are not undone. A direct task call and its arguments obey the same rules as `() => call()`, including `?`. Assertions and invalid unwraps fail the caller even in `any` and `settle`.\n- `channel<String>()` waits for a reader. `channel<String>(16)` buffers 1..65536 messages FIFO. `send` returns `Result<Bool,String>` and `receive` returns `Result<T,String>`. Their optional final timeout is in ms, default 30000. `inbox.close()` rejects writers, then readers drain buffered values. `parallel.select([a, b])` receives just one message from 1..32 channels of the same type, breaks ties in input order and takes an optional timeout.\n- `spawn { ... }` is a statement or a direct let initializer. Up to 32 children run per lexical block. Use `handle.cancel()` to request cooperative cancellation, `handle.join()` to get its result as `Result<T,String>`. On block exit unfinished children are cancelled and joined. Use a queue for durable work.\n- Outside the starting point, a function that uses `parallel.*`, `spawn` or channels declares `uses [server.tasks]` plus the effects of its jobs.\n\n## Programs, servers and builds\n- Console: `orkalio run hello.oki` runs the file. `orkalio build --target console` creates `dist/console/main.mjs`.\n- First endpoint: `orkalio new endpoint greeting` creates a tested API. To write one by hand use `service Greetings { @get \"/hello\" fn hello() -> String { \"Hello, world!\" } }`. Save as hello.oki, run `orkalio dev hello.oki` and GET http://localhost:3000/hello. JSON strings include quotes. Path parameters may be `String` or `Int`; a non-numeric value for an `Int` gets a 400.\n- On Node/Bun servers `ORKALIO_HOST=127.0.0.1` binds to loopback. `ORKALIO_ORIGINS` accepts a comma-separated list of HTTP(S) origins. Use explicit authorization for private data.\n- Built-in routes and settings have two spellings. Every `/_aether/...` route also answers at `/_orkalio/...`, and a setting named `AETHER_X` may be written `ORKALIO_X`. A POST, PUT, PATCH or DELETE to an unknown path gets a 404 whose JSON lists the declared routes.\n- `orkalio build --target postgres` emits `dist/postgres/server.mjs`, `schema.sql` and `package.json`. Review and apply the SQL and install dependencies before starting with `ORKALIO_POSTGRES_URL`. Use idempotent workers. Default builds keep their original database driver.\n- Experimental `orkalio build --target native` uses rustc to create dist/native/main (main.exe on Windows) for pure console functions with immutable locals, print, scalar literals and string interpolation. Unsupported syntax fails explicitly. Use console for general programs.\n\n## Shared list in one file\nStart with `orkalio new simple tasks` or ask `orkalio_examples` for template `simple`. This is a public shared list with writable REST and RPC routes. Use explicit services for per-user authorization.\n```orkalio\nmodel Task { title: String done: Bool = false }\napi Task { crud }\npage Home {\n  title \"My tasks\"\n  input \"New task\" -> Task.create\n  for task in Task.all {\n    checkbox task.done\n    text task.title\n  }\n}\n```\nPlace model, api and page together. CRUD assigns id: String and creates TaskApi.list/by_id/create/update/remove and set_done for the flag. POST takes required fields. PUT replaces editable fields. PATCH /api/tasks/:id/done takes the desired Boolean. Page owns /, reads live data and supports one list. Optional input needs one required String. Optional checkbox needs a Bool. Use view for custom layouts.\n\n## Declarations\n- `import \"./m.oki\"` | `import \"pkg\"` | `import \"pkg/sub\"` | `import \"pkg\" as p` | `import { A, B as C } from \"pkg\"` — bare imports resolve via `orkalio.json` dependencies with compile-time capability sandboxing (`E0309` enforces package `permissions`).\n- `enum E { Unit, Pay(Type) }` — use `.` (`E.Unit`, `E.values()`), NEVER `::`.\n- `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }` — `db.*` requires `id: String` (`E0116`); `@ref(Target[, restrict|cascade|set_null])` enforces SQLite & JSON FKs; `rec.with(f: v)` updates immutably.\n- `fn f(a: T) -> R [uses [...]] [requires expr] { ... }` | `extern fn f(...) -> R from \"./mod.mjs\" uses [...]`\n- `service S { @get \"/api/x/:id\" @cache 30 @rate_limit 120 fn get_x(id: String) -> Result<X, String> ...; @post \"/webhooks/hook\" fn hook(body: String) ...; @every 60 fn tick() ...; @cron \"0 9 * * *\" fn daily() ... }` -> exposes typed RPC (`POST /_aether/rpc/S/m`), declarative HTTP REST/Webhook routes (`@get|@post|@put|@patch|@delete`), auto OpenAPI 3.1 (`/_aether/openapi.json` + `/_aether/docs`), a JSON body that fills the parameters by name (`{\"title\": \"Tea\"}` for `fn add(title: String)`; a lone `body: String` parameter receives the raw body), sliding-window `@rate_limit N` (429), DB-write-invalidated `@cache N` (X-Orkalio-Cache), and background jobs (`@every`/`@cron`).\n- `view V(p: T) uses [ui, net] { state x: T = init; derived d = expr; on_mount {} on_live [M1, M2] {} on_channel \"room\" (msg: String) {} fn act() { optimistic { ... } } render { ... Slot() ... } }` (`E0310` restricts `optimistic` to views; auto-rolls back state on `Err`).\n- `route \"/path/:id\" -> V` (`E0132` param check) | `test \"name\" { assert cond }` (isolated `:memory:` SQLite, auth, env, fs & `net.mock`). Call a service method as `S.method(args)`, in tests too. A failed `assert a == b` reports both values.\n\n- Literal route segments win over parameters. Avoid equivalent paths such as `/items/:id` and `/items/:slug`. Use `Option<T>` for optional query parameters.\n- `test --json` puts output in each case's optional `logs`. `verify --json` checks, tests, then builds. Check the exit status and parse stdout once.\n\n## Backend APIs\n- `db` (`db.read`/`db.write`): `db.all(\"M\")`, `db.find(\"M\", id)->Option<M>`, `db.exists(\"M\", id)->Bool`, `db.search(\"M\", query [, limit, offset])->List<M>`, `db.children(\"Child\", \"fk\", parent_id)->List<Child>`, `db.parent(\"Parent\", fk_id)->Option<Parent>`, `db.where(\"M\", f: v, f_gt|gte|lt|lte|ne|contains|in: ..., order_by: \"col\"|\"-col\", limit: Int, offset: Int)->List<M>`, `db.first(...)`, `db.count(...)`, `db.insert(\"M\", r)->M` (strict), `db.upsert(\"M\", r)->M`, `db.update(\"M\", id, r)->M`, `db.patch(\"M\", id, f: v, ...)->Option<M>`, `db.delete(\"M\", id)->Bool`, `db.delete_where(\"M\", f: v, ...)->Int`, `db.transaction(() => { ... ok(v) })`; optional zero-dep Turso/LibSQL HTTP cloud sync via `AETHER_DB_URL` + `AETHER_DB_TOKEN`.\n- `auth`: `auth.issue_token(id, role)`, `auth.verify_token(tok)`, `auth.hash_password(pwd)`, `auth.verify_password(pwd, hash)`, `auth.hmac_sha256(secret, payload)`, `auth.timing_safe_eq(a, b)` (`uses [secrets]`); `auth.user`, `auth.admin`; `auth.act_as(id, role)` (test-only).\n- REST unwraps the outer `Option` (404 for None) and `Result`. Model constraints apply to copies and writes (400), duplicate unique values return 409. Edge development sessions live for up to 24h on a single isolate and require a fresh sign-in after restarts.\n- `http` (server-only): `http.header(name)->Option<String>`, `http.cookie(name)->Option<String>`, `http.method()`, `http.path()`, `http.ip()`; `http.set_header(k, v)` (test-only).\n- `queue` (`db.read`/`db.write`) & `@worker \"topic\" @retries 3`: `queue.enqueue(topic, payload)->String`, `queue.pending(topic)->Int`, `queue.dead_letters(topic)->Int`, `queue.drain()->Int`, `queue.retry(jobId)->Bool`. Reads need db.read. Other operations need db.write. Use one worker per topic taking zero arguments or one String. @retries sets the total attempt limit (default 3). E0143 invalid topic/signature, E0144 duplicate topic.\n- Enqueue a record ID in the same db.transaction as the record. On a file-backed server, SQLite keeps pending jobs, dead letters and completed counts across restarts. Delivery may repeat. Make effects idempotent. After exhaustion, retry a dead job once per replay by its job ID. GET /_aether/queues reports counts, storage and topics. JSON, :memory: and edge queues are volatile. In tests and edge call queue.drain() explicitly outside transactions.\n- `email` (`uses [net]`): `email.send(to:, subject:, body:, html?:, from?:)->Result<String,String>` (Resend/SendGrid/Postmark/dev mailbox `GET /_aether/mailbox`), `email.sent()`/`last_to()`/`last_subject()` (test-only).\n- `crypto`: `crypto.sha256(s)`, `crypto.base64_encode(s)`, `crypto.base64_decode(s)->Result`, `crypto.uuid()` (pure universal); `crypto.encrypt(s)`/`decrypt(s)->Result` (AES-256-GCM, `uses [secrets]`).\n- `fs` (`fs.read`/`fs.write`, sandboxed): `fs.read_text(p)->Result<String,String>`, `fs.write_text(p, s)->Result<Bool,String>`, `fs.exists(p)->Bool`, `fs.delete(p)->Result<Bool,String>`.\n- `env` (`env`): `env.get(k)->Option<String>`, `env.require(k)->Result<String,String>`, `env.set(k, v)` (test-only).\n- `net` (`net`): `net.get(url [, headers, auth, timeout_ms])`, `net.post(url, body [, headers, auth, timeout_ms])`, `net.mock(pat, status, body)` (test-only).\n- `json`: `json.encode(x)`, `json.decode(\"M\", text)->Result<M, String>`.\n- `realtime` (`uses [net]`, Server/Web/Mobile): `realtime.publish(channel, payload)->Bool`, `realtime.presence(channel)->Int`; WebSocket endpoint `GET /_aether/ws?channel=<name>` + `on_channel \"room\" (msg: String) {}`.\n- `ai` (`uses [ai]`, Server/Edge): `ai.complete(prompt [, system, model, temperature, max_tokens])->Result<String,String>`, `ai.stream(prompt [, channel, on_token, system, model])->Result<String,String>` (live SSE/WS token streaming), `ai.extract(\"Model\", prompt [, system, model, temperature])->Result<Model,String>` (input JSON Schema via `orkalio_schema`, runtime `where` validation), `ai.embed(text [, model])->Result<List<Float>,String>`, `ai.cosine(a, b)->Float` (pure universal), `ai.mock(pattern, response)` (test-only).\n- Media & Observability: `POST /_aether/upload` (raw/JSON/multipart) + `GET /_aether/files/:key` (immutable ETag); automatic `X-Request-Id`, `Server-Timing: app;dur=...`, and `GET /_aether/metrics` (Prometheus text or `?format=json`).\n- Universal: `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `time.wait(ms)`, `time.now()`, `time.iso()`, `rand.int(a, b)`, `rand.float()`, `rand.bool()`, `rand.uuid()`, `rand.pick(xs)`, `log.info/warn/error`.\n\n## UI Primitives & Tokens\n- Shared themes use `theme Aurora { primary: \"#55368A\" background: \"#F8F6FC\" font: \"serif\" spacing: 18 radius: 16 motion: \"rise\" duration: 520 }`. Apply with `Page(theme: \"Aurora\")` or `page Home(theme: \"Aurora\")`. Other optional fields are `on_primary`, `text`, `muted`, `surface`, `border`, `font_size` and `title_size`. Colors are #RRGGBB. Wrap the elements to animate in `Motion()`. Explicit component options win. See `context --json` for theme names.\n- For web and desktop use a local bare CSS import, e.g. `import \"./theme.css\"`, and `Heading(\"Hello\", class: \"hero\")`. Built-in elements except Slot accept `class: String`, including conditional strings. Compact lists accept `page Home(class: \"tasks\") { ... }`. CSS is global in first-import order after the base styles. Use local UTF-8 files under the entry directory. No CSS preprocessing or asset copying. Native mobile uses themes and component props.\n- Layout (`width: \"auto|full|sm|md|lg\"`, `grow: Bool`, `radius: \"none|sm|md|lg|full\"`, `tone`, `hide_on: \"mobile|desktop\"`): `Page(title, theme: \"focus|store|dark|docs|ocean\")`, `Column`, `Row`, `Grid`, `Split`, `Card`, `Divider`, `Slot`\n- Display (20): `CodeBlock(code, lang?, title?, copyable?)`, `Chart(kind: \"bar|line|area\", title?, labels, values, tone?)`, `Accordion(title, open?) { ... }`, `Link(to, label, variant: \"default|muted|button\")`, `Spinner(label, size: \"sm|md|lg\")`, `Avatar(name, src?, size: \"sm|md|lg\", tone?)`, `Table(columns: List<String>, rows: List<List<String>>, empty_text?)`, `Image`, `Price`, `SpecRow`, `Heading(text, control_id?)`, `Subheading`, `Text`, `Badge`, `Stat`, `ProgressBar`, `Banner`, `EmptyState`, `Splash`, `Modal`\n- Controls (7): `Input(value: bind s, kind: \"text|password|email|number|search|tel|url|date\", placeholder, label, on_submit)`, `Textarea`, `Select`, `Button(label, accessibility_label?, on_click, on_long_press?)`, `Checkbox`, `Tabs(items: List<String>, active: String, on_change: (tab) => ...)`, `FileUpload(label?, accept?, on_upload: (url) => ..., on_error: (message) => ...)`\n- Animated drawing: `orkalio new animation orbit` then `orkalio verify`. Inside `Canvas(width: 960, height: 540, fps: 30, duration: 8000) { Circle(x: 60 + 840 * progress, y: 270, radius: 40) }` each frame binds `progress` (0..1), `seconds` (Float) and `frame_ms` (Int). Use Rect, Circle, Line, Shape, Shader(kind: \"aurora\"|\"plasma\"|\"ocean\") and Particles(kind: \"snow\"|\"rain\"|\"stars\"|\"sparks\"). Put buttons outside Canvas. Set `paused` or seek with `time` in ms.\n- Inside Canvas, `Shader(field: 0.5 + 0.5 * math.sin(6 * u + seconds), color: \"#161642\", accent: \"#59F6CE\")` mixes two colors. Normalized pixel coordinates u and v start at the top left. Supports numeric variables, + - * /, abs, min, max, math.pi(), math.sin, math.cos, math.sqrt, math.lerp and math.atan2. Preset props kind, speed and intensity cannot be combined with field.\n- `orkalio video app.oki --out clip.mp4` runs trusted local code with one unconditional Canvas or Landscape in the root view. Renders initial state without controls. Optional `--audio track.mp3` uses a local audio track, trimmed or padded with silence to match the drawing and encoded as AAC. Silent by default. Requires Node, FFmpeg with libx264, and `npm install --prefix target/render --no-save @napi-rs/canvas@0.1.100`. Never overwrites existing files.\n- Animation and drawing (11). Wrap UI in `Motion(effect: \"rise\", duration: 520, delay: 0, paused: false) { ... }`. Entries are `fade`, `rise`, `slide`, `pop`, `flip`, `bounce` and `spring`. Cycles are `float`, `drift`, `sway`, `spin`, `breathe` and `twinkle`. Use milliseconds and change `key` to replay. `amount` controls distance, angle or scale percentage. System reduced motion takes priority.\n- `Landscape(sky: \"aurora\", terrain: \"fjord\", wind: 42, paused: false, alt: \"Northern lights\")` is an animated 16:9 scene. Pick sky aurora/night/dawn, terrain fjord/islands/open, wind and intensity 0..100, speed 0..300 percent, seed 0..65535, village Bool. Optional time 0..20000 pins a frame in ms. Omit time for playback. Web and macOS use Canvas, Expo uses a local WebView. No child nodes.\n- `Solid(kind: \"crystal\", speed: 18, particles: 72, paused: false, alt: \"Crystal\")` projects a draggable 3D solid with inertia. Choose `crystal`, `cube`, `diamond` or `torus`. Speed is -180 to 180 degrees per second. Particles range from 0 to 160. Use `Motion(effect: \"flip\", key: screen)` for keyed screen transitions.\n- `Scene(width: 100, height: 100, alt: \"Triangle\") { Shape(path: \"M50 5L95 95H5Z\", fill: \"#65F6D2\") }`. Layers paint in order. Group paths in a Motion inside a Scene to animate them together. Shape accepts a vertical gradient via `end`, `stroke`, `weight` and `opacity` from 0 to 100. Use #RRGGBB or none for colors.\n- Client helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.set_token`, `ui.clear_token`, `ui.get_token`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.pulse`, `ui.burst`, `storage.get/set/remove`, `device.haptics.impact`, `device.camera.capture`, `device.gps.current`, `device.biometrics.authenticate`, `device.push.request_permission`.\n\nFileUpload picks one document and posts multipart data to `/_aether/upload`. The callback receives a relative server path like `/_aether/files/...`. Both handlers take String. Cancellation calls neither handler. The sample endpoint is public. Use test files up to 5 MiB.\n\n## CLI & MCP\nPrefer relative imports such as `import \"./src/models\"`. Import resolution tries the source file’s own extension first.\nFrom the project root, use `orkalio help --json` for commands, options and examples. Inspect allowed UI properties with `orkalio help ui Button --json`. Project commands take an optional `[file.oki]`. Explicit files override `orkalio.json` and the local `app.oki` fallback. Use `orkalio help build --es` for Spanish help.\n- Create and run with `orkalio new hello`, `cd hello`, `orkalio dev` for apps, `orkalio run` for console projects. One name creates a fullstack app. Choose a template with `orkalio new api catalog` or `orkalio new catalog --template api`.\n- Templates: fullstack (notes), simple (shared list), endpoint (GET /hello and a test), api (REST + SQLite), web (static), mobile (Expo), edge (Fetch handler), worker (local SQLite queue), minimal (one UI file), animation (Canvas to HTML), console (terminal), routines (bounded tasks, try `orkalio new routines demo`), package (library). Use `orkalio new --list --json` for examples and `orkalio new web demo --dry-run --json` to preview files.\n- `orkalio build` uses the optional app manifest `target` (fallback all = server, web and mobile). An explicit file skips manifest defaults. Use `--target` to override the destination. For libraries run `orkalio pkg pack`.\n- Export a single local UI page to a portable `dist/html/index.html` with `orkalio build --target html --minify`. Scripts and CSS are embedded. Use only local drawing or data URLs for images.\n- For a local UI-only page on macOS use `orkalio build --target desktop` then `bash dist/desktop/build.sh`. Services, external modules and multi-page routing require another target.\n- Offline library registry: `orkalio pkg publish utils --registry registry` and `orkalio add utils --registry registry --version 0.1.0`. Dependencies must come from the same registry and are pinned by version and integrity. Verify the entire graph with `orkalio pkg audit --locked` before building.\n- For Expo, build, then run `npm install`, `npm run typecheck` and `npm start` in `dist/mobile`. Use Expo Go for SDK 52. Set `EXPO_PUBLIC_ORKALIO_API_URL` before starting Expo for a physical device or a custom server port. Never put secrets in public variables.\n- Every check is always on: numeric narrowing (an `Int` never takes a `Float`), list and map literals of one type, and callback parameter types. Division of two numbers yields Float. Use floor, ceil or round to choose an Int deliberately. `--strict` (MCP `strict: true`) is still accepted and changes nothing.\n- `orkalio spec --core` (MCP `orkalio_spec` with `core: true`) prints only the language: syntax, rules, lambdas and concurrency.\n- Inspect with `orkalio context [--json]`, `outline --json` and `check --json`. Review diagnostics before `fix --json` or `fmt --write`, which edit files. Verify with `test --json` and `build --target all|web|server|mobile|edge|console|desktop [--minify]`.\n- Use `orkalio schema --model Note` (MCP `orkalio_schema`), `openapi`, `migrate [--from old.oki] [--dialect sqlite|postgres] [--out path] [--json]` or `orkalio sdk --lang ts|python`.\n- Extend a project with `orkalio generate crud Product --dry-run` (also model, service, view). Run again without --dry-run to add a new file and its import. Check, test, then build with `orkalio verify --minify`.\n- For MCP clients start `orkalio mcp` in a workspace. Use orkalio_examples, orkalio_ui, orkalio_plan, orkalio_new, orkalio_generate and orkalio_verify. Pass es: true to orkalio_examples, orkalio_plan and orkalio_new for Spanish guides and localized mobile and fullstack screens. Pass dir for an existing project, file for single-file tools. Review suggested fixes before calling orkalio_fix.\n- Packages support `add <pkg> --path dir` or `--git url`, `install` and `pkg audit|pack`. Use `orkalio pkg audit --locked --json` or `orkalio_pkg_audit` with `locked: true` to check installed direct dependencies against orkalio.lock without rewriting it. Other tools include `doctor`, `bench`, `deploy` (local files), `lsp` and `mcp` (23 tools). Preview package contents without writing with `orkalio pkg pack --dry-run --json` or `orkalio_pkg_preview`.\n";
+}
+function start_commands() {
+return "orkalio new notes\ncd notes\norkalio dev";
 }
 function all_sections() {
-return [DocSection({ id: "sec-overview", slug: "overview", num: "01", title: "Overview & Benchmarks", eyebrow: "ZERO-DEPENDENCY RUST COMPILER · v1.3.0 · DOGFOODED IN .AE", lead: "Aether (.ae) compiles one canonical, strongly-checked language into Backend (REST/Webhooks, OpenAPI 3.1, SQLite FKs, @cache, @rate_limit, Gzip/ETag, Cron, Live SSE), Reactive Web DOM, and React Native / Expo — with 0 Rust crates and 0 npm packages. This entire docs portal is itself written in Aether!", snippet_title: "app.ae · Full-stack Backend + SQLite + OpenAPI + Cache + Web + Mobile in 32 lines", snippet_lang: "ae", snippet_code: "model Task {\n  id: String\n  @index title: String where len(title) >= 1\n  done: Bool = false\n}\n\nservice Tasks {\n  @get \"/api/tasks\"\n  @cache 30\n  @rate_limit 120\n  fn list() -> Result<List<Task>, String> uses [db.read] {\n    ok(db.all(\"Task\"))\n  }\n\n  @post \"/api/tasks\"\n  fn create(title: String) -> Result<Task, String> uses [db.write] requires len(title.trim()) > 0 {\n    let t = Task(id: uid(), title: title.trim(), done: false)\n    db.insert(\"Task\", t)\n    ok(t)\n  }\n}\n\nview TaskApp() uses [ui, net] {\n  state items: List<Task> = []\n  state draft: String = \"\"\n  on_mount { refresh() }\n  on_live [Task] { refresh() }\n\n  fn refresh() uses [net] {\n    match Tasks.list() { Ok(xs) => { items = xs } Err(_) => {} }\n  }\n  fn add() uses [net] {\n    match Tasks.create(draft) { Ok(_) => { draft = \"\" } Err(e) => { ui.toast(e) } }\n  }\n\n  render {\n    Page(title: \"Aether Tasks\", theme: \"focus\") {\n      Column(gap: 16, width: \"lg\") {\n        Heading(\"Aether Tasks\")\n        Row(gap: 8) {\n          Input(value: bind draft, placeholder: \"Add task...\", on_submit: add)\n          Button(label: \"+ Add\", on_click: add)\n        }\n        for t in items { Card(radius: \"md\") { Text(t.title, strike: t.done) } }\n      }\n    }\n  }\n}\nroute \"/\" -> TaskApp", callout: "Dogfooding proof: you are reading an app compiled by `aether build docs.ae --target all --out dist --minify` (Web DOM + REST API + OpenAPI 3.1 + Expo Mobile from the exact same `.ae` source!).", highlights: ["0 external Rust crates in Cargo.toml -> 2.0 MB stripped LTO binary compiling apps in 8-15 ms", "Routed-view deduplication + cross-target reachability tree-shaking + zero-dep --minify", "Automatic node:zlib Gzip + ETag 304 Not Modified on static assets & /_aether/openapi.json", "AI-Agent-First: single-call aether context (~400 tokens), 10 MCP tools, llms.txt & aether fix"] }), DocSection({ id: "sec-syntax", slug: "syntax", num: "02", title: "Syntax, Types & Stdlib", eyebrow: "02 · CORE LANGUAGE", lead: "One canonical syntax built for local reasoning: immutable by default, zero function coloring (no async/await), no null/undefined, exhaustive match, raw strings, map literals, inclusive ranges, and a unified snake_case standard library.", snippet_title: "syntax.ae · Multi-file import, enum, exhaustive match, while, ranges, raw strings & maps", snippet_lang: "ae", snippet_code: "import \"./models.ae\"\nimport { Product, Review as ItemReview } from \"./models.ae\"\n\nenum OrderStatus { Pending, Paid, Cancelled(String) }\n\nfn describe(s: OrderStatus) -> String {\n  match s {\n    OrderStatus.Pending => \"Waiting for payment\"\n    OrderStatus.Paid => \"Confirmed\"\n    OrderStatus.Cancelled(reason) => \"Cancelled: {reason}\"\n  }\n}\n\nfn summarize(nums: List<Int>) -> Map<String, Int> {\n  let raw_json = r#\"{\"ok\": true, \"mode\": \"raw\"}\"#\n  let mut acc = 0\n  for n in 1..=5 { acc += n }\n  let unique_sum = nums.unique().sum()\n  { \"range_sum\": acc, \"unique_sum\": unique_sum, \"len\": raw_json.len() }\n}", callout: "Zero function coloring: never write `async` or `await`. The compiler computes transitive async graphs automatically and rejects async calls inside `derived`, `render`, and `db.transaction` (E0304-E0306).", highlights: ["let (immutable, E0115 on mutation) vs let mut — const/var/===/::/null auto-healed by aether fix", "Option<T> (some(x)/None) & Result<T, E> (ok(x)/err(e)) with exhaustive match (E0120), if let, ? and .ok_or()", "Raw strings r\"...\" / r#\"...\"#, map literals { \"k\": v } / {:}, ranges 0..n & 0..=n, while/break/continue", "Unified snake_case stdlib: .is_empty, .first, .last, .find (Option), .reduce, .flat_map, .sum, .unique, .parse_int, .unwrap_or"] }), DocSection({ id: "sec-models", slug: "models", num: "03", title: "Models, @ref & SQLite", eyebrow: "03 · RELATIONAL DATA LAYER", lead: "Every model compiles into its own typed SQLite WAL table with automatic schema evolution, declarative @index / @unique constraints, @ref Foreign Keys enforced on both SQLite and JSON fallback, rich parameterized queries, and ACID transactions.", snippet_title: "models.ae · @ref(Model, cascade|restrict|set_null), @unique, @index, db.patch & ACID tx", snippet_lang: "ae", snippet_code: "model Product {\n  id: String\n  @unique slug: String\n  @index category: String = \"General\"\n  price_cents: Int where price_cents > 0\n  stock: Int = 0\n}\n\nmodel Review {\n  id: String\n  @ref(Product, cascade) @index product_id: String\n  rating: Int where rating >= 1 && rating <= 5\n  comment: String = \"\"\n}\n\nservice Inventory {\n  fn buy(product_id: String, qty: Int) -> Result<Product, String> uses [db.read, db.write] {\n    db.transaction(() => {\n      let p = db.find(\"Product\", product_id).ok_or(\"Product not found\")?\n      if p.stock < qty { return err(\"Out of stock\") } // Automatic rollback, no spurious SSE!\n      let next = db.patch(\"Product\", product_id, stock: p.stock - qty).ok_or(\"Update failed\")?\n      ok(next)\n    })\n  }\n}", callout: "Relational integrity everywhere: `@ref(Target[, restrict|cascade|set_null])` emits `REFERENCES` with `PRAGMA foreign_keys = ON` in SQLite AND mirrors identical cascade/restrict/set_null rules in the JSON fallback store.", highlights: ["Queries: db.all, db.find (Option), db.exists (Bool), db.where / db.first / db.count", "Typed SQL filters: exact, _gt, _gte, _lt, _lte, _ne, _contains, _in + order_by, limit, offset", "Mutations: db.insert (strict), db.upsert, db.update, partial db.patch, db.delete, db.delete_where", "ACID db.transaction(() => { ... }): BEGIN IMMEDIATE + nested SAVEPOINTs, rolls back on Err or ?"] }), DocSection({ id: "sec-api", slug: "api", num: "04", title: "REST, OpenAPI, Cache & Cron", eyebrow: "04 · PRODUCTION API ENGINE", lead: "Turn any service method into a hardened HTTP REST endpoint, raw-body Webhook handler, or scheduled background job using declarative annotations — with automatic OpenAPI 3.1.0, interactive /_aether/docs, @cache, @rate_limit, Gzip, and ETag 304.", snippet_title: "api.ae · Declarative @get/@post, @cache, @rate_limit, Webhook HMAC & @every/@cron", snippet_lang: "ae", snippet_code: "service Catalog {\n  @get \"/api/products\"\n  @cache 30\n  @rate_limit 120\n  fn list(category: String) -> Result<List<Product>, String> uses [db.read] {\n    ok(db.where(\"Product\", category: category, order_by: \"-price_cents\", limit: 50))\n  }\n\n  @post \"/webhooks/stripe\"\n  @rate_limit 60\n  fn stripe_hook(body: String) -> Result<Bool, String> uses [db.write, secrets] {\n    let sig = http.header(\"x-stripe-signature\").unwrap_or(\"\")\n    let expected = auth.hmac_sha256(\"whsec_live\", body)\n    if !auth.timing_safe_eq(sig, expected) { return err(\"Invalid signature\") }\n    ok(true)\n  }\n\n  @every 60\n  fn heartbeat() uses [db.read, log] { log.info(\"Alive\") }\n\n  @cron \"0 9 * * *\"\n  fn daily_summary() uses [db.read, log] { log.info(\"Daily report sent\") }\n}", callout: "Every Aether server automatically serves pre-gzipped `GET /_aether/openapi.json` (ETag 304), zero-dep interactive `GET /_aether/docs`, `GET /_aether/health`, security headers (`nosniff`, `DENY`), and optional `AETHER_LOG=json`.", highlights: ["@get, @post, @put, @patch, @delete with :params, query strings, raw body: String & decoded JSON models", "@cache N caches GET responses (X-Aether-Cache: HIT|MISS) and auto-invalidates on any DB write", "@rate_limit N enforces per-IP 60s sliding windows (429 + Retry-After + X-RateLimit-* headers)", "@every N and 5-field @cron \"m h dom mon dow\" validated at compile time (E0102, E0139, E0301)"] }), DocSection({ id: "sec-effects", slug: "effects", num: "05", title: "Effects, Auth & Interop", eyebrow: "05 · CAPABILITY SECURITY & INTEROP", lead: "Every side effect is explicit in `uses [...]`. The compiler enforces strict Server/Web/Mobile security boundaries at compile time and strips server-only code from client bundles automatically.", snippet_title: "interop.ae · Scrypt auth, HMAC tokens, sandboxed fs, env, net, json & extern fn FFI", snippet_lang: "ae", snippet_code: "extern fn render_pdf(html: String) -> Result<String, String> from \"./lib/pdf.mjs\" uses [fs.write]\n\nservice Accounts {\n  fn register(email: String, pass: String) -> Result<String, String> uses [db.write, secrets] {\n    let hash = auth.hash_password(pass) // scryptSync + random salt\n    db.insert(\"User\", User(id: uid(), email: email, pass_hash: hash, role: \"user\"))\n    ok(auth.issue_token(email, \"user\"))\n  }\n\n  fn sync_rates() -> Result<Rate, String> uses [env, net, fs.write] {\n    let key = env.require(\"RATES_API_KEY\")?\n    let body = net.get(\"https://api.example.com/rate\", headers: { \"Authorization\": \"Bearer {key}\" })?\n    fs.write_text(\"rates.json\", body)? // strictly sandboxed in .aether-data/files/\n    json.decode(\"Rate\", body)\n  }\n}", callout: "Forgetting any capability triggers `E0201` with a deterministic autofix (`aether fix`). Server effects inside `view` raise `E0301`; client effects inside `service` raise `E0302`.", highlights: ["Server-only: db.read, db.write, fs.read, fs.write, env, secrets, auth.user (401), auth.admin (403)", "Client-only: ui, storage.local | Mobile-only: device.camera/gps/haptics/push/biometrics", "Universal: net (blocked & mockable via net.mock in tests), time, rand, log", "Server http.* helpers: http.header(name)->Option, http.method(), http.path(), http.ip()"] }), DocSection({ id: "sec-ui", slug: "ui", num: "06", title: "UI (32), SSE & Mobile", eyebrow: "06 · REACTIVE WEB + EXPO MOBILE", lead: "Write UI once in `view` with 32 compile-time-checked primitives (including native syntax-highlighted `CodeBlock` and `ui.copy`), typed layout tokens, stateful components with `Slot()`, SPA/Mobile Router, real-time `on_live` SSE, and first-class React Native / Expo output.", snippet_title: "ui.ae · Theme docs, Slot(), on_live SSE, Tabs, Table, CodeBlock & Mobile device.*", snippet_lang: "ae", snippet_code: "view DocsCard(title: String) uses [ui] {\n  render {\n    Card(padding: 18, radius: \"lg\") {\n      Column(gap: 10) {\n        Subheading(title)\n        Slot()\n      }\n    }\n  }\n}\n\nview OpsBoard() uses [ui, net, device.haptics] {\n  state tab: String = \"Overview\"\n  state orders: List<Order> = []\n  on_mount { reload() }\n  on_live [Order] { reload() } // Transaction-safe GET /_aether/events SSE\n\n  fn reload() uses [net] {\n    match Orders.list() { Ok(xs) => { orders = xs } Err(_) => {} }\n  }\n  fn copy_cmd() uses [ui, device.haptics] {\n    device.haptics.impact(\"medium\")\n    ui.copy(\"aether dev app.ae --port 3000\")\n    ui.toast(\"Copied CLI command!\")\n  }\n\n  render {\n    Page(title: \"Operations\", theme: \"docs\") {\n      Column(gap: 16, width: \"lg\") {\n        Tabs(items: [\"Overview\", \"Orders\"], active: tab, on_change: (t) => { tab = t })\n        CodeBlock(title: \"terminal\", lang: \"sh\", code: \"aether dev app.ae --port 3000\")\n        Button(label: \"Copy & Haptic Ping\", on_click: copy_cmd)\n      }\n    }\n  }\n}\nroute \"/\" -> OpsBoard", callout: "Every UI tag, prop, route param (`E0132`), and layout token (`width`, `grow`, `radius`, `tone`, `hide_on` -> `E0137`) is statically verified with did-you-mean autofixes. Mobile builds auto-generate `App.tsx`, `package.json`, and `app.json`.", highlights: ["Layout (8): Page (focus|store|dark|docs), Column, Row, Grid, Split, Card, Divider, Slot", "Display (18): CodeBlock, Heading, Subheading, Text, Badge, Stat, ProgressBar, Banner, EmptyState, Image, Price, SpecRow, Link, Spinner, Avatar, Table, Splash, Modal", "Controls (6): Input(kind:), Textarea, Select, Button, Checkbox, Tabs", "Client/Mobile runtime: ui.copy/toast/navigate/back/celebrate/pulse/burst, storage.*, device.*"] }), DocSection({ id: "sec-agents", slug: "agents", num: "07", title: "AI Agents, Context & MCP", eyebrow: "07 · AI-AGENT PROTOCOL", lead: "Engineered from day one for 1-shot autonomous coding agents: a single-call ~400-token project snapshot (`aether context`), 10 native zero-dep MCP tools (`aether mcp`), `llms.txt`, and deterministic self-healing (`aether fix`).", snippet_title: "terminal · aether context apps/shop.ae (1,680 lines -> <2.5 KB in ~1ms)", snippet_lang: "sh", snippet_code: "# 1. Single-call situational awareness (~400-600 tokens instead of 5 tool calls)\naether context apps/shop.ae --json\n\n# 2. Deterministic AI edit-verify-heal loop\naether check apps/shop.ae --json\naether fix apps/shop.ae --json\naether test apps/shop.ae --json\naether build apps/shop.ae --target all --out dist --minify\n\n# 3. Native Zero-Dep MCP Server (10 tools over stdio)\n# { \"mcpServers\": { \"aether\": { \"command\": \"aether\", \"args\": [\"mcp\"] } } }", callout: "Blind-Agent Benchmark: a fresh agent with zero knowledge of Aether's internals built a 283-line full-stack Todo App on attempt 1 with 0 syntax/type errors; 1 `aether fix` call cleared 4 missing `uses [net]` -> 5/5 inline tests passing in ~1 ms!", highlights: ["aether context <file> [--json]: multi-file graph, error status + fixable count, models, REST routes, policies, views & tests", "aether mcp: 10 structured stdio tools (aether_spec, aether_context, aether_check, aether_fix, aether_outline, aether_symbol, aether_test, aether_build, aether_fmt, aether_openapi)", "LLM anti-habit recovery heals const/var, ===, function/def, async/await, Enum::Variant, null, missing uses & UI typos", "Machine-readable llms.txt published alongside this live Aether-compiled docs portal"] }), DocSection({ id: "sec-cli", slug: "cli", num: "08", title: "CLI (18), Minify & Errors", eyebrow: "08 · TOOLING & DIAGNOSTICS", lead: "14 zero-dependency commands in one 2.0 MB stripped Rust binary — from instant scaffolding (`aether new`) and SSE hot-reload (`aether dev`) to tree-shaken minified production builds (`--minify`) and structured error codes (`E0001`-`E0406`).", snippet_title: "terminal · End-to-end Aether workflow from scaffold to minified production", snippet_lang: "sh", snippet_code: "aether doctor                             # Verify Bun, Node, SQLite toolchain\naether new my-app --template fullstack    # Scaffold fullstack | api | minimal\ncd my-app\naether context app.ae                     # ~400-token project snapshot\naether dev app.ae --port 3000             # Live watcher + .env + SSE HMR + error overlay\naether test app.ae --json                 # Isolated :memory: SQLite inline tests (~1ms)\naether build app.ae --target all --out dist --minify\nPORT=3000 AETHER_LOG=json bun dist/server/server.mjs", callout: "Exit codes are deterministic for scripts and CI pipelines: `0` = OK · `1` = check/compile/test failure · `2` = CLI usage or I/O error.", highlights: ["14 commands: spec, context, check, fix, fmt, outline, openapi, test, build, dev, new, doctor, lsp, mcp", "aether build --minify strips duplicate views, tree-shakes across realms, and minifies JS & CSS", "Zero-dep LSP (aether lsp) + zero-npm VS Code / Cursor extension in editors/vscode/", "Filter the complete E0001-E0406 diagnostic catalog interactively below"] }), DocSection({ id: "sec-releases", slug: "releases", num: "09", title: "Release History (v0.3-v1.0)", eyebrow: "09 · CHANGELOG & ROADMAP", lead: "Every Aether milestone ships with zero external Rust crates, zero npm packages in Backend/Web outputs, and cross-runtime CI verification on both Bun and Node 24.", snippet_title: "roadmap.ae · What shipped through v0.9.1 & what comes next in v1.0", snippet_lang: "ae", snippet_code: "// Shipped through v0.9.1 (91/91 tests passing on Bun 1.3.11 & Node 24.1.0):\n// v0.3   Gradual types, enum + exhaustive match (E0120), composable views, real ?\n// v0.4   Multi-file import, stateful components + Slot(), Router, SQLite WAL, HMAC Auth\n// v0.5   Relational SQLite + ACID tx, env/net/json/extern, LSP + VS Code, HMR dev, aether new\n// v0.6   on_live SSE, @index/@unique, MCP server, aether fmt, Mobile parity, raw strings, maps\n// v0.7   @get-@delete REST/Webhooks, @every/@cron, @ref FKs, db.patch/exists, webhook HMAC\n// v0.8   Auto OpenAPI 3.1 + /_aether/docs, @rate_limit, @cache, aether doctor\n// v0.8.1 Routed-view dedup, tree-shaking, --minify, Gzip + ETag 304 (-88.3% wire Web JS)\n// v0.9   AI-Agent Context Engine (aether context + 10th MCP tool) & llms.txt\n// v0.9.1 CodeBlock primitive, ui.copy(), docs theme & dogfooded pure-Aether docs portal!\n//\n// Next -> v1.0:\n// - Typed JOIN/preload over @ref(Model) + versioned SQL migrations\n// - Optimistic UI blocks + bidirectional WebSocket presence channels\n// - Official .vsix VS Code package & WebAssembly / Edge Worker target", callout: "All 3 GitHub repositories (`bujosa/aether`, `bujosa/aether-docs`, `bujosa/aether-todo`) stay 100% synced and continuously verified.", highlights: ["91/91 Rust compiler & live server tests passing on both Bun 1.3.11 and Node 24.1.0", "Zero compiler warnings; 2.0 MB stripped LTO release binary", "Three real showcase apps: Storefront (apps/shop.ae), Todo (aether-todo), and this Docs Portal (docs.ae)", "Path to v1.0: typed @ref preloads, optimistic UI + WebSockets, and Edge/WASM target"] }), DocSection({ id: "sec-packages", slug: "packages", num: "10", title: "Packages, Sandbox & Migrations", eyebrow: "10 · v0.10 CAPABILITY-SANDBOXED PACKAGES", lead: "Share and install reusable .ae packages safely without npm's supply-chain chaos: zero postinstall scripts, deterministic SHA-256 aether.lock, bare/subpath/selective/alias imports, compile-time capability sandboxing (E0309), plus db.children/db.parent and SQLite DDL migrations (aether migrate).", snippet_title: "packages.ae · Reusable packages, E0309 capability sandbox, db.children & aether migrate", snippet_lang: "ae", snippet_code: "// 1. Author a capability-sandboxed package:\n//    aether new my-kit --template package  (aether.json -> \"permissions\": [\"ui\"])\n// 2. Install & lock in any app:\n//    aether add aether-kit --path ./packages/aether-kit\n//    aether add stripe-kit --git https://github.com/user/stripe-kit.git --tag v1.0.0\n//    aether pkg audit --json    (verifies declared permissions vs actual effects!)\n\nimport { slugify, format_usd, MetricPill } from \"aether-kit\"\n\nservice StoreRel {\n  fn product_reviews(product_id: String) -> List<Review> uses [db.read] {\n    db.children(\"Review\", \"product_id\", product_id)\n  }\n\n  fn review_product(review_id: String) -> Option<Product> uses [db.read] {\n    match db.find(\"Review\", review_id) {\n      Some(r) => db.parent(\"Product\", r.product_id)\n      None => None\n    }\n  }\n}\n\n// 3. Emit deterministic SQLite DDL migration (topologically ordered + sha256 fingerprint):\n//    aether migrate app.ae --out migrations/", callout: "Supply-chain immunity: a pure package (`\"permissions\": []`) is mathematically prevented by the compiler (`E0309`) from ever touching `secrets`, `env`, `net`, `db.*`, or `fs.*`. Consumers can even narrow a dependency's permissions further in `aether.json`.", highlights: ["aether new <name> --template package + aether add <pkg> --path|--git + aether install + aether.lock (SHA-256)", "Compile-time E0309 enforces package permissions & consumer caps; zero postinstall shell execution", "aether pkg audit [--json] & aether pkg pack (.tar.gz + sha256) + MCP aether_pkg_audit", "Typed db.children / db.parent + deterministic aether migrate [--out migrations/] + MCP aether_migrate"] }), DocSection({ id: "sec-playground", slug: "playground", num: "11", title: "Live Playground & v1.0", eyebrow: "11 · v1.0 GA · OPTIMISTIC UI · WEBSOCKETS · EDGE WORKERS", lead: "Test the REAL zero-dependency Rust Aether compiler right here in the browser (check, context, migrate, openapi) — powered by Aether's own `extern fn`, `@post \"/api/playground/run\"`, and `@rate_limit 30` — plus explore v1.0's Optimistic UI, RFC 6455 WebSockets & Edge Workers!", snippet_title: "v1_features.ae · optimistic { ... }, on_channel WebSockets, realtime.* & --target edge", snippet_lang: "ae", snippet_code: "service Chat {\n  @post \"/api/chat\"\n  fn send(room: String, text: String) -> Result<Bool, String> uses [net] {\n    ok(realtime.publish(room, text))\n  }\n}\n\nview LiveRoom() uses [ui, net] {\n  state msgs: List<String> = []\n  state draft: String = \"\"\n\n  on_channel \"lobby\" (msg: String) { msgs.push(msg) }\n\n  fn post() uses [ui, net] {\n    let text = draft\n    let res = optimistic {\n      msgs.push(text)\n      draft = \"\"\n      Chat.send(\"lobby\", text)\n    }\n    match res {\n      Ok(_) => {}\n      Err(e) => { ui.toast(e) } // Auto-rolled back `msgs` & `draft` on Err!\n    }\n  }\n\n  render {\n    Page(title: \"Live Room\", theme: \"docs\") {\n      Column(gap: 10) {\n        Input(value: bind draft, placeholder: \"Say hi...\", on_submit: post)\n        for m in msgs { Text(m) }\n      }\n    }\n  }\n}", callout: "Compile any Aether service to Cloudflare Workers / Deno Deploy / Vercel Edge with `aether build app.ae --target edge --out dist --minify` (0 `node:*` imports!), pack VS Code `.vsix` via `bash scripts/pack-vsix.sh`, or install globally via `bash install.sh`.", highlights: ["optimistic { ... }: instant 0ms UI updates with automatic state rollback on Err (E0310 outside view)", "Bidirectional RFC 6455 WebSockets on Node 24 & native Bun.serve on Bun (/_aether/ws + realtime.* + on_channel)", "Web-Standard Edge Worker target (--target edge -> worker.mjs + wrangler.toml, 0 node:* imports)", "Live sandboxed Playground below invoking the real Aether Rust binary via extern fn"] })];
+return [DocSection({ id: "sec-overview", slug: "overview", num: "01", title: "Your first app", eyebrow: "GET STARTED", lead: "Build a notes app with a working API. Save a note, then change the screen and watch it update.", snippet_title: "1. Run in your terminal", snippet_lang: "sh", snippet_code: start_commands(), callout: "You need Orkalio and either Bun or Node.js. Check your setup with orkalio doctor.", highlights: ["Open http://localhost:3000 and create a note.", "In src/views.oki, change the heading to My notes and save."] }), DocSection({ id: "sec-store", slug: "store", num: "02", title: "Build an API", eyebrow: "WALKTHROUGH", lead: "Create a SQLite store, generate a product resource and request the list of products from a second terminal.", snippet_title: "1. Run in a fresh workspace", snippet_lang: "sh", snippet_code: "orkalio new api shop\ncd shop\norkalio generate crud Product --dry-run\norkalio generate crud Product\norkalio verify --minify\norkalio dev", callout: "Review the proposed source and import in the dry run. The next command writes the changes. Choose a new project folder.", highlights: ["2. Expect four passing tests. Inspect src/product.oki and its import in app.oki.", "3. Visit http://localhost:3000/_orkalio/docs. The sample routes are public. Add access control before sharing the API."] }), DocSection({ id: "sec-syntax", slug: "syntax", num: "03", title: "Language basics", eyebrow: "03 · CORE LANGUAGE", lead: "One canonical syntax built for local reasoning: immutable by default, zero function coloring (no async/await), no null/undefined, exhaustive match, raw strings, map literals, inclusive ranges, and a unified snake_case standard library.", snippet_title: "syntax.oki · Enums, pattern matching, ranges and maps", snippet_lang: "oki", snippet_code: "enum OrderStatus { Pending, Paid, Cancelled(String) }\n\nfn describe(s: OrderStatus) -> String {\n  match s {\n    OrderStatus.Pending => \"Waiting for payment\"\n    OrderStatus.Paid => \"Confirmed\"\n    OrderStatus.Cancelled(reason) => \"Cancelled: {reason}\"\n  }\n}\n\nfn summarize(nums: List<Int>) -> Map<String, Int> {\n  let raw_json = r#\"{\"ok\": true, \"mode\": \"raw\"}\"#\n  let mut acc = 0\n  for n in 1..=5 { acc += n }\n  let unique_sum = nums.unique().sum()\n  { \"range_sum\": acc, \"unique_sum\": unique_sum, \"len\": raw_json.len() }\n}\n\ntest \"describe an order\" {\n  assert describe(OrderStatus.Paid) == \"Confirmed\"\n}", callout: "Zero function coloring: never write `async` or `await`. The compiler computes transitive async graphs automatically and rejects async calls inside `derived`, `render`, and `db.transaction` (E0304-E0306).", highlights: ["let (immutable, E0115 on mutation) vs let mut — const/var/===/::/null auto-healed by orkalio fix", "Option<T> (some(x)/None) & Result<T, E> (ok(x)/err(e)) with exhaustive match (E0120), if let, ? and .ok_or()", "Raw strings r\"...\" / r#\"...\"#, map literals { \"k\": v } / {:}, ranges 0..n & 0..=n, while/break/continue", "Unified snake_case stdlib: .is_empty, .first, .last, .find (Option), .reduce, .flat_map, .sum, .unique, .parse_int, .unwrap_or"] }), DocSection({ id: "sec-models", slug: "models", num: "04", title: "Models & SQLite", eyebrow: "04 · RELATIONAL DATA LAYER", lead: "Every model compiles into its own typed SQLite WAL table with automatic schema evolution, declarative @index / @unique constraints, @ref Foreign Keys enforced on both SQLite and JSON fallback, rich parameterized queries, and ACID transactions.", snippet_title: "models.oki · @ref(Model, cascade|restrict|set_null), @unique, @index, db.patch & ACID tx", snippet_lang: "oki", snippet_code: "model Product {\n  id: String\n  @unique slug: String\n  @index category: String = \"General\"\n  price_cents: Int where price_cents > 0\n  stock: Int = 0\n}\n\nmodel Review {\n  id: String\n  @ref(Product, cascade) @index product_id: String\n  rating: Int where rating >= 1 && rating <= 5\n  comment: String = \"\"\n}\n\nservice Inventory {\n  fn buy(product_id: String, qty: Int) -> Result<Product, String> uses [db.read, db.write] {\n    db.transaction(() => {\n      let p = db.find(\"Product\", product_id).ok_or(\"Product not found\")?\n      if qty < 1 { return err(\"Quantity must be positive\") }\n      if p.stock < qty { return err(\"Out of stock\") }\n      let next = db.patch(\"Product\", product_id, stock: p.stock - qty).ok_or(\"Update failed\")?\n      ok(next)\n    })\n  }\n}", callout: "Relational integrity everywhere: `@ref(Target[, restrict|cascade|set_null])` emits `REFERENCES` with `PRAGMA foreign_keys = ON` in SQLite AND mirrors identical cascade/restrict/set_null rules in the JSON fallback store.", highlights: ["Queries: db.all, db.find (Option), db.exists (Bool), db.where / db.first / db.count", "Typed SQL filters: exact, _gt, _gte, _lt, _lte, _ne, _contains, _in + order_by, limit, offset", "Mutations: db.insert (strict), db.upsert, db.update, partial db.patch, db.delete, db.delete_where", "ACID db.transaction(() => { ... }): BEGIN IMMEDIATE + nested SAVEPOINTs, rolls back on Err or ?"] }), DocSection({ id: "sec-api", slug: "api", num: "05", title: "APIs & scheduled jobs", eyebrow: "05 · PRODUCTION API ENGINE", lead: "Use annotations to expose an HTTP endpoint, handle a webhook or schedule a task — with automatic OpenAPI 3.1.0, interactive /_aether/docs, @cache, @rate_limit, Gzip, and ETag 304.", snippet_title: "api.oki · GET /hello, a catalog and scheduled jobs", snippet_lang: "oki", snippet_code: "service Saludos {\n  @get \"/hello\"\n  fn saludar() -> String {\n    \"Hello, world!\"\n  }\n}\n\ntest \"devuelve el saludo\" {\n  assert Saludos.saludar() == \"Hello, world!\"\n}\n\nmodel Product {\n  id: String\n  @index category: String\n  price_cents: Int\n}\n\nservice Catalog {\n  @get \"/api/products\"\n  @cache 30\n  @rate_limit 120\n  fn list(category: String) -> Result<List<Product>, String> uses [db.read] {\n    ok(db.where(\"Product\", category: category, order_by: \"-price_cents\", limit: 50))\n  }\n\n  @every 60\n  fn heartbeat() uses [db.read, log] { log.info(\"Alive\") }\n\n  @cron \"0 9 * * *\"\n  fn daily_summary() uses [db.read, log] { log.info(\"Daily report sent\") }\n}", callout: "Every Orkalio server automatically serves pre-gzipped `GET /_aether/openapi.json` (ETag 304), zero-dep interactive `GET /_aether/docs`, `GET /_aether/health`, security headers (`nosniff`, `DENY`), and optional `AETHER_LOG=json`.", highlights: ["Save the sample as api.oki, run orkalio dev api.oki and open http://localhost:3000/hello. GET returns the greeting as a JSON string.", "@get, @post, @put, @patch, @delete with :params, query strings, raw body: String & decoded JSON models", "@cache N caches GET responses (X-Aether-Cache: HIT|MISS) and auto-invalidates on any DB write", "@rate_limit N enforces per-IP 60s sliding windows (429 + Retry-After + X-RateLimit-* headers)", "@every N and 5-field @cron \"m h dom mon dow\" validated at compile time (E0102, E0139, E0301)"] }), DocSection({ id: "sec-effects", slug: "effects", num: "06", title: "Effects & permissions", eyebrow: "06 · CAPABILITY SECURITY & INTEROP", lead: "Every side effect is explicit in `uses [...]`. The compiler enforces strict Server/Web/Mobile security boundaries at compile time and strips server-only code from client bundles automatically.", snippet_title: "interop.oki · Service permissions, accounts and external data", snippet_lang: "oki", snippet_code: "model User {\n  id: String\n  @unique email: String\n  pass_hash: String\n  role: String\n}\n\nmodel Rate {\n  id: String\n  amount: Float\n}\n\nservice Accounts {\n  fn register(email: String, pass: String) -> Result<String, String> uses [db.write, secrets] {\n    let hash = auth.hash_password(pass) // scryptSync + random salt\n    db.insert(\"User\", User(id: uid(), email: email, pass_hash: hash, role: \"user\"))\n    ok(auth.issue_token(email, \"user\"))\n  }\n\n  fn sync_rates() -> Result<Rate, String> uses [env, net, fs.write] {\n    let key = env.require(\"RATES_API_KEY\")?\n    let body = net.get(\"https://api.example.com/rate\", headers: { \"Authorization\": \"Bearer {key}\" })?\n    fs.write_text(\"rates.json\", body)? // strictly sandboxed in .aether-data/files/\n    json.decode(\"Rate\", body)\n  }\n}", callout: "Forgetting any capability triggers `E0201` with a deterministic autofix (`orkalio fix`). Server effects inside `view` raise `E0301`; client effects inside `service` raise `E0302`.", highlights: ["Server-only: db.read, db.write, fs.read, fs.write, env, secrets, auth.user (401), auth.admin (403)", "Client-only: ui, storage.local | Mobile-only: device.camera/gps/haptics/push/biometrics", "Universal: net (blocked & mockable via net.mock in tests), time, rand, log", "Server http.* helpers: http.header(name)->Option, http.method(), http.path(), http.ip()"] }), DocSection({ id: "sec-ui", slug: "ui", num: "07", title: "Web & mobile UI", eyebrow: "07 · REACTIVE WEB + EXPO MOBILE", lead: "Use orkalio help ui Button to check property names. Write UI once in `view` with 46 compile-time-checked primitives (including native syntax-highlighted `CodeBlock` and `ui.copy`), typed layout tokens, stateful components with `Slot()`, SPA/Mobile Router, real-time `on_live` SSE, and first-class React Native / Expo output.", snippet_title: "ui.oki · Theme docs, Slot(), on_live SSE, Tabs, Table, CodeBlock & Mobile device.*", snippet_lang: "oki", snippet_code: "model Order {\n  id: String\n}\n\nservice Orders {\n  fn list() -> Result<List<Order>, String> uses [db.read] {\n    ok(db.all(\"Order\"))\n  }\n}\n\nview DocsCard(title: String) uses [ui] {\n  render {\n    Card(padding: 18, radius: \"lg\") {\n      Column(gap: 10) {\n        Subheading(title)\n        Slot()\n      }\n    }\n  }\n}\n\nview OpsBoard() uses [ui, net, device.haptics] {\n  state tab: String = \"Overview\"\n  state orders: List<Order> = []\n  on_mount { reload() }\n  on_live [Order] { reload() } // Transaction-safe GET /_aether/events SSE\n\n  fn reload() uses [net] {\n    match Orders.list() { Ok(xs) => { orders = xs } Err(_) => {} }\n  }\n  fn copy_cmd() uses [ui, device.haptics] {\n    device.haptics.impact(\"medium\")\n    ui.copy(\"orkalio dev\")\n    ui.toast(\"Copied CLI command!\")\n  }\n\n  render {\n    Page(title: \"Operations\", theme: \"docs\") {\n      Column(gap: 16, width: \"lg\") {\n        Tabs(items: [\"Overview\", \"Orders\"], active: tab, on_change: (t) => { tab = t })\n        CodeBlock(title: \"terminal\", lang: \"sh\", code: \"orkalio dev\")\n        DocsCard(title: tab) {\n          Text(\"Orders: {orders.len()}\")\n        }\n        Button(label: \"Copy & Haptic Ping\", on_click: copy_cmd)\n      }\n    }\n  }\n}\nroute \"/\" -> OpsBoard", callout: "Every UI tag, prop, route param (`E0132`), and layout token (`width`, `grow`, `radius`, `tone`, `hide_on` -> `E0137`) is statically verified with did-you-mean autofixes. Mobile builds auto-generate `App.tsx`, `package.json`, and `app.json`.", highlights: ["Layout (8): Page (focus|store|dark|docs), Column, Row, Grid, Split, Card, Divider, Slot", "Display (20): Chart, Accordion, CodeBlock, Heading, Subheading, Text, Badge, Stat, ProgressBar, Banner, EmptyState, Image, Price, SpecRow, Link, Spinner, Avatar, Table, Splash, Modal", "Canvas (6) computes drawing layers per frame. Start with orkalio new animation moon and export a local page with orkalio verify.", "Motion (5) includes Motion, Scene, Shape, Solid and Landscape. Try examples/norte/app.oki.", "Controls (7): FileUpload, Input(kind:), Textarea, Select, Button, Checkbox, Tabs", "Client/Mobile runtime: ui.copy/toast/navigate/back/celebrate/pulse/burst, storage.*, device.*"] }), DocSection({ id: "sec-agents", slug: "agents", num: "08", title: "AI agents & MCP", eyebrow: "08 · AUTOMATION", lead: "Give an agent the language rules, a project summary and machine-readable feedback for each edit.", snippet_title: "From the project folder", snippet_lang: "sh", snippet_code: "orkalio help --json\norkalio spec\norkalio context --json\norkalio check --json\norkalio test --json", callout: "Use orkalio mcp for tools over stdio. The table below comes from the server’s tools/list response.", highlights: ["orkalio_context reports files, routes, services, views and diagnostics.", "Review the proposed changes before running orkalio fix. It edits source files.", "Use orkalio_schema to export a model and the types it references.", "Use orkalio_migrate with a previous entry to check an incremental migration."] }), DocSection({ id: "sec-cli", slug: "cli", num: "09", title: "Commands & errors", eyebrow: "09 · COMMAND LINE", lead: "Start in the folder with orkalio.json. Orkalio reads its entry file. Without a manifest it looks for app.oki. Pass a file explicitly to use a different one.", snippet_title: "Check, test and build your app", snippet_lang: "sh", snippet_code: "orkalio verify --minify\norkalio help generate", callout: "Try orkalio help --es for Spanish help, or add --help to any command for an example.", highlights: ["orkalio dev starts the app. Use orkalio dev --port 4000 if port 3000 is busy.", "orkalio build uses the project target. Without one it builds web, server and mobile. Use --target to override it.", "orkalio test prints each test by name. Add --json for automation.", "orkalio help ui Button lists the property names you can use on a button."] }), DocSection({ id: "sec-releases", slug: "releases", num: "10", title: "Release history", eyebrow: "10 · CHANGELOG", lead: "Review changes to the language, compiler and runtimes by release.", snippet_title: "Check your installed compiler", snippet_lang: "sh", snippet_code: "orkalio --version\norkalio doctor\norkalio help", callout: "This is the development reference. Check the help from your installed binary before using new options.", highlights: ["Use .oki for new projects. The compiler also recognizes .toco and .ae files.", "To measure your project on this machine, run orkalio bench in its folder."] }), DocSection({ id: "sec-packages", slug: "packages", num: "11", title: "Packages & migrations", eyebrow: "11 · SHARING CODE", lead: "Create a local package, add it to a notes app, then generate SQL from the app’s models.", snippet_title: "Run in an empty folder", snippet_lang: "sh", snippet_code: "orkalio new package utils\norkalio new notes\ncd notes\norkalio add utils --path ../utils\norkalio pkg audit\norkalio check\norkalio migrate --out migrations/", callout: "The package template exports slugify and clamp from src/lib.oki. Add import \"utils\" to app.oki to use both functions.", highlights: ["The default package declares no capabilities. E0309 flags a use outside its declared permissions.", "orkalio install restores dependencies from the manifest and orkalio.lock.", "orkalio pkg pack creates an archive. Run it inside the package folder.", "Use orkalio migrate --from old.oki --json for a change plan. Review any blockers before applying SQL."] }), DocSection({ id: "sec-playground", slug: "playground", num: "12", title: "Playground", eyebrow: "12 · INTERACTIVE COMPILER", lead: "Try a sample or paste your own Orkalio code. The compiler checks your source without running the app.", snippet_title: "v1_features.oki · optimistic { ... }, on_channel WebSockets, realtime.* & --target edge", snippet_lang: "oki", snippet_code: "service Chat {\n  @post \"/api/chat\"\n  fn send(room: String, text: String) -> Result<Bool, String> uses [net] {\n    ok(realtime.publish(room, text))\n  }\n}\n\nview LiveRoom() uses [ui, net] {\n  state msgs: List<String> = []\n  state draft: String = \"\"\n\n  on_channel \"lobby\" (msg: String) { msgs.push(msg) }\n\n  fn post() uses [ui, net] {\n    let text = draft\n    let res = optimistic {\n      msgs.push(text)\n      draft = \"\"\n      Chat.send(\"lobby\", text)\n    }\n    match res {\n      Ok(_) => {}\n      Err(e) => { ui.toast(e) } // Auto-rolled back `msgs` & `draft` on Err!\n    }\n  }\n\n  render {\n    Page(title: \"Live Room\", theme: \"docs\") {\n      Column(gap: 10) {\n        Input(value: bind draft, placeholder: \"Say hi...\", on_submit: post)\n        for m in msgs { Text(m) }\n      }\n    }\n  }\n}", callout: "Compile any Orkalio service to Cloudflare Workers / Deno Deploy / Vercel Edge with `orkalio build app.oki --target edge --out dist --minify` (0 `node:*` imports!), pack VS Code `.vsix` via `bash scripts/pack-vsix.sh`, or install globally via `bash install.sh`.", highlights: ["optimistic { ... } updates local state while waiting for a result and rolls back changes on Err.", "Bidirectional RFC 6455 WebSockets on Node 24 & native Bun.serve on Bun (/_aether/ws + realtime.* + on_channel)", "Web-Standard Edge Worker target (--target edge -> worker.mjs + wrangler.toml, 0 node:* imports)", "The playground invokes the compiler through an Orkalio extern function."] })];
 }
 function all_benchmarks() {
 return [BenchmarkItem({ id: "b-web-js", asset: "web/app.js", before_label: "191.5 KB", after_label: "116.3 KB (-39.3%)", wire_label: "22.5 KB gzip", savings_pct: 88 }), BenchmarkItem({ id: "b-web-css", asset: "web/styles.css", before_label: "28.5 KB", after_label: "24.0 KB (-15.7%)", wire_label: "5.5 KB gzip", savings_pct: 81 }), BenchmarkItem({ id: "b-openapi", asset: "/_aether/openapi.json", before_label: "9.4 KB raw", after_label: "Pre-gzip + ETag", wire_label: "1.6 KB gzip (304)", savings_pct: 83 }), BenchmarkItem({ id: "b-mobile", asset: "mobile/App.tsx", before_label: "161.5 KB", after_label: "133.0 KB (-17.6%)", wire_label: "Tree-shaken TSX", savings_pct: 18 }), BenchmarkItem({ id: "b-server", asset: "server/server.mjs", before_label: "143.4 KB", after_label: "128.4 KB (-10.5%)", wire_label: "Zero-npm ESM", savings_pct: 11 })];
 }
+function starter_commands(spanish) {
+return [CliCommand({ id: "fullstack", cmd: "src/views.oki", example: "orkalio new fullstack demo", summary: (() => { if (spanish) {
+return "App de notas con API y SQLite";
+} else {
+return "Notes app with an API and SQLite";
+} })() }), CliCommand({ id: "simple", cmd: "app.oki", example: "orkalio new simple demo", summary: (() => { if (spanish) {
+return "Tareas compartidas, API y SQLite en un archivo";
+} else {
+return "One file for a shared task list, API and SQLite";
+} })() }), CliCommand({ id: "endpoint", cmd: "app.oki", example: "orkalio new endpoint demo", summary: (() => { if (spanish) {
+return "Hello, world! en GET /hello con una prueba";
+} else {
+return "Hello, world! at GET /hello with a test";
+} })() }), CliCommand({ id: "api", cmd: "src/services.oki", example: "orkalio new api demo", summary: (() => { if (spanish) {
+return "API REST con SQLite y OpenAPI";
+} else {
+return "REST API with SQLite and OpenAPI";
+} })() }), CliCommand({ id: "web", cmd: "app.oki", example: "orkalio new web demo", summary: (() => { if (spanish) {
+return "Web estática con lista de tareas local";
+} else {
+return "Static site with a local checklist";
+} })() }), CliCommand({ id: "mobile", cmd: "app.oki", example: "orkalio new mobile demo", summary: (() => { if (spanish) {
+return "App Expo sin conexión con respuesta háptica";
+} else {
+return "Offline Expo app with haptics";
+} })() }), CliCommand({ id: "edge", cmd: "app.oki", example: "orkalio new edge demo", summary: (() => { if (spanish) {
+return "Worker HTTP sin estado con fetch";
+} else {
+return "Stateless HTTP worker using fetch";
+} })() }), CliCommand({ id: "worker", cmd: "app.oki", example: "orkalio new worker demo", summary: (() => { if (spanish) {
+return "Tareas en segundo plano con cola local de SQLite";
+} else {
+return "Background jobs with a local SQLite queue";
+} })() }), CliCommand({ id: "minimal", cmd: "app.oki", example: "orkalio new minimal demo", summary: (() => { if (spanish) {
+return "Un archivo para aprender Orkalio";
+} else {
+return "One file to learn Orkalio";
+} })() }), CliCommand({ id: "animation", cmd: "app.oki", example: "orkalio new animation demo", summary: (() => { if (spanish) {
+return "Animación en un archivo HTML portátil";
+} else {
+return "Animated canvas with a portable HTML file";
+} })() }), CliCommand({ id: "console", cmd: "app.oki", example: "orkalio new console demo", summary: (() => { if (spanish) {
+return "Hello, world! en la terminal";
+} else {
+return "Hello, world! in the terminal";
+} })() }), CliCommand({ id: "routines", cmd: "app.oki", example: "orkalio new routines demo", summary: (() => { if (spanish) {
+return "Tareas concurrentes con un plazo compartido";
+} else {
+return "Concurrent tasks with a shared deadline";
+} })() }), CliCommand({ id: "package", cmd: "src/lib.oki", example: "orkalio new package demo", summary: (() => { if (spanish) {
+return "Biblioteca reutilizable con pruebas";
+} else {
+return "Reusable library with tests";
+} })() })];
+}
+function all_cli_commands(spanish) {
+return [CliCommand({ id: "new", cmd: "orkalio new", example: "orkalio new api catalog", summary: (() => { if (spanish) {
+return "Crea una app o un paquete";
+} else {
+return "Create an app or package";
+} })() }), CliCommand({ id: "run", cmd: "orkalio run", example: "orkalio run hola.oki", summary: (() => { if (spanish) {
+return "Ejecuta un programa de consola o inicia el servidor de la app";
+} else {
+return "Run a console program or start the app server";
+} })() }), CliCommand({ id: "dev", cmd: "orkalio dev", example: "orkalio dev --port 4000", summary: (() => { if (spanish) {
+return "Inicia el servidor local con recarga automática";
+} else {
+return "Start a local server with live reload";
+} })() }), CliCommand({ id: "check", cmd: "orkalio check", example: "orkalio check", summary: (() => { if (spanish) {
+return "Busca errores sin ejecutar la app";
+} else {
+return "Find errors without running the app";
+} })() }), CliCommand({ id: "test", cmd: "orkalio test", example: "orkalio test", summary: (() => { if (spanish) {
+return "Ejecuta las pruebas del proyecto";
+} else {
+return "Run the tests in your code";
+} })() }), CliCommand({ id: "build", cmd: "orkalio build", example: "orkalio build --target web", summary: (() => { if (spanish) {
+return "Compila la app en dist/";
+} else {
+return "Compile your app into dist/";
+} })() }), CliCommand({ id: "video", cmd: "orkalio video", example: "orkalio video app.oki --out clip.mp4", summary: (() => { if (spanish) {
+return "Graba un Canvas o Landscape en MP4";
+} else {
+return "Render one Canvas or Landscape to MP4";
+} })() }), CliCommand({ id: "verify", cmd: "orkalio verify", example: "orkalio verify --minify", summary: (() => { if (spanish) {
+return "Verifica, prueba y compila el proyecto";
+} else {
+return "Check, test and build a project";
+} })() }), CliCommand({ id: "doctor", cmd: "orkalio doctor", example: "orkalio doctor", summary: (() => { if (spanish) {
+return "Comprueba si tienes Bun o Node";
+} else {
+return "Check local runtimes";
+} })() }), CliCommand({ id: "generate", cmd: "orkalio generate", example: "orkalio generate crud Product --dry-run", summary: (() => { if (spanish) {
+return "Agrega un modelo, servicio, vista o CRUD";
+} else {
+return "Add a model, service, view or CRUD module";
+} })() }), CliCommand({ id: "fmt", cmd: "orkalio fmt", example: "orkalio fmt --check", summary: (() => { if (spanish) {
+return "Muestra el formato o guárdalo con -w";
+} else {
+return "Preview formatting or write it with -w";
+} })() }), CliCommand({ id: "fix", cmd: "orkalio fix", example: "orkalio fix app.oki", summary: (() => { if (spanish) {
+return "Aplica correcciones en el archivo";
+} else {
+return "Apply compiler fixes in place";
+} })() }), CliCommand({ id: "outline", cmd: "orkalio outline", example: "orkalio outline", summary: (() => { if (spanish) {
+return "Lista las definiciones del proyecto";
+} else {
+return "List what the project defines";
+} })() }), CliCommand({ id: "bench", cmd: "orkalio bench", example: "orkalio bench --iterations 5", summary: (() => { if (spanish) {
+return "Mide tiempos y tamaños";
+} else {
+return "Measure compile time and output sizes";
+} })() }), CliCommand({ id: "openapi", cmd: "orkalio openapi", example: "orkalio openapi --out openapi.json", summary: (() => { if (spanish) {
+return "Exporta la API en formato OpenAPI";
+} else {
+return "Export the HTTP API as OpenAPI";
+} })() }), CliCommand({ id: "schema", cmd: "orkalio schema", example: "orkalio schema --model Note", summary: (() => { if (spanish) {
+return "Exporta un modelo o enum como JSON Schema";
+} else {
+return "Export a model or enum as JSON Schema";
+} })() }), CliCommand({ id: "migrate", cmd: "orkalio migrate", example: "orkalio migrate --from old.oki --json", summary: (() => { if (spanish) {
+return "Genera SQL o compara dos versiones";
+} else {
+return "Generate SQL or compare two versions";
+} })() }), CliCommand({ id: "sdk", cmd: "orkalio sdk", example: "orkalio sdk --lang python --out sdk", summary: (() => { if (spanish) {
+return "Genera un cliente tipado";
+} else {
+return "Generate a typed client";
+} })() }), CliCommand({ id: "deploy", cmd: "orkalio deploy", example: "orkalio deploy --out deploy", summary: (() => { if (spanish) {
+return "Genera archivos de despliegue locales";
+} else {
+return "Generate deployment files locally";
+} })() }), CliCommand({ id: "add", cmd: "orkalio add", example: "orkalio add utils --path ../utils", summary: (() => { if (spanish) {
+return "Agrega una dependencia desde una carpeta, Git o un registro local";
+} else {
+return "Add a dependency from a folder, Git or a local registry";
+} })() }), CliCommand({ id: "install", cmd: "orkalio install", example: "orkalio install", summary: (() => { if (spanish) {
+return "Instala las dependencias del proyecto";
+} else {
+return "Restore project dependencies";
+} })() }), CliCommand({ id: "pkg audit", cmd: "orkalio pkg audit", example: "orkalio pkg audit --json", summary: (() => { if (spanish) {
+return "Revisa permisos e integridad de las dependencias";
+} else {
+return "Check dependency permissions and integrity";
+} })() }), CliCommand({ id: "pkg publish", cmd: "orkalio pkg publish", example: "orkalio pkg publish utils --registry ./registry", summary: (() => { if (spanish) {
+return "Guarda una versión en un registro local";
+} else {
+return "Save a version to a local registry";
+} })() }), CliCommand({ id: "pkg pack", cmd: "orkalio pkg pack", example: "orkalio pkg pack --dry-run", summary: (() => { if (spanish) {
+return "Empaqueta la biblioteca";
+} else {
+return "Create a package archive";
+} })() }), CliCommand({ id: "spec", cmd: "orkalio spec", example: "orkalio spec --core", summary: (() => { if (spanish) {
+return "Consulta la referencia del lenguaje";
+} else {
+return "Read the language reference";
+} })() }), CliCommand({ id: "context", cmd: "orkalio context", example: "orkalio context --json", summary: (() => { if (spanish) {
+return "Resume el proyecto para un agente";
+} else {
+return "Summarize the project for an agent";
+} })() }), CliCommand({ id: "lsp", cmd: "orkalio lsp", example: "orkalio lsp", summary: (() => { if (spanish) {
+return "Inicia el servidor del editor por stdio";
+} else {
+return "Start the editor server over stdio";
+} })() }), CliCommand({ id: "mcp", cmd: "orkalio mcp", example: "orkalio mcp", summary: (() => { if (spanish) {
+return "Inicia el servidor MCP por stdio";
+} else {
+return "Start the MCP server over stdio";
+} })() })];
+}
+function all_mcp_tools() {
+return [McpToolEntry({ id: "orkalio_spec", name: "orkalio_spec", summary: "Read the Orkalio language rules and the CLI and MCP workflow for agents. Pass core: true for the language alone." }), McpToolEntry({ id: "orkalio_check", name: "orkalio_check", summary: "Check types, effects and server/client boundaries. Return diagnostics and suggested_fixes." }), McpToolEntry({ id: "orkalio_fix", name: "orkalio_fix", summary: "Automatically apply all deterministic compiler suggested_fixes in place across the project." }), McpToolEntry({ id: "orkalio_outline", name: "orkalio_outline", summary: "Return a compact multi-file semantic outline (models, enums, services, views, routes, functions, line ranges)." }), McpToolEntry({ id: "orkalio_test", name: "orkalio_test", summary: "Run inline tests with an isolated SQLite in-memory database." }), McpToolEntry({ id: "orkalio_build", name: "orkalio_build", summary: "Compile the project using its manifest target by default. Choose either dir or file." }), McpToolEntry({ id: "orkalio_verify", name: "orkalio_verify", summary: "Check and run tests before building. Libraries skip build unless target is explicit." }), McpToolEntry({ id: "orkalio_examples", name: "orkalio_examples", summary: "List the starter catalog or read a complete example with template. Does not create files." }), McpToolEntry({ id: "orkalio_ui", name: "orkalio_ui", summary: "List built-in UI components or inspect the accepted properties of a component." }), McpToolEntry({ id: "orkalio_new", name: "orkalio_new", summary: "Create a starter in an empty project folder. Set dry_run=true to preview." }), McpToolEntry({ id: "orkalio_generate", name: "orkalio_generate", summary: "Add one checked module and its import. CRUD creates public REST example routes. Set dry_run=true to preview." }), McpToolEntry({ id: "orkalio_plan", name: "orkalio_plan", summary: "Preview without writing. Provide a project name and optional template, or kind and a module name for an existing project." }), McpToolEntry({ id: "orkalio_symbol", name: "orkalio_symbol", summary: "Inspect a single symbol (Model, Enum, Service, Service.method, View, or fn) and return its exact file, line range, signature, and source snippet." }), McpToolEntry({ id: "orkalio_fmt", name: "orkalio_fmt", summary: "Format the source file (2-space indentation, comment-preserving, idempotent)." }), McpToolEntry({ id: "orkalio_schema", name: "orkalio_schema", summary: "Export JSON Schema for one Orkalio model or enum, including reachable types and supported where constraints." }), McpToolEntry({ id: "orkalio_openapi", name: "orkalio_openapi", summary: "Generate an OpenAPI 3.1.0 JSON specification from the project's models, enums, HTTP routes, and RPC endpoints." }), McpToolEntry({ id: "orkalio_context", name: "orkalio_context", summary: "Single-call ultra-compact project snapshot (files, packages, health/errors, models + FKs, services + REST/cache/rate_limit/cron, views + routes, tests) designed for instant AI-agent onboarding." }), McpToolEntry({ id: "orkalio_pkg_preview", name: "orkalio_pkg_preview", summary: "Preview the files, declared permissions and SHA-256 content digest of a package. Does not create an archive or publish anything." }), McpToolEntry({ id: "orkalio_pkg_audit", name: "orkalio_pkg_audit", summary: "Check dependency permissions, compilation, extern bindings and SHA-256 integrity. Set locked=true to compare installed direct dependencies with orkalio.lock." }), McpToolEntry({ id: "orkalio_migrate", name: "orkalio_migrate", summary: "Generate full SQLite or PostgreSQL DDL, or pass from to plan an additive migration. A blocked plan reports blockers and returns no SQL. Never executes SQL." }), McpToolEntry({ id: "orkalio_bench", name: "orkalio_bench", summary: "Benchmark Orkalio compiler pipeline latency (analyze + Server/Web/Mobile/Edge emit in microseconds, KLOC/s) and output bundle/AI-context sizes." }), McpToolEntry({ id: "orkalio_deploy", name: "orkalio_deploy", summary: "Generate a complete zero-dependency production deployment bundle (Dockerfile, docker-compose.yml, fly.toml, render.yaml, wrangler.toml, SQLite+PostgreSQL migrations, and minified Server/Web/Mobile/Edge builds)." }), McpToolEntry({ id: "orkalio_sdk", name: "orkalio_sdk", summary: "Generate a zero-dependency typed TypeScript or Python client SDK directly from the project's models, enums, and services." })];
+}
 function all_error_codes() {
-return [ErrorCodeEntry({ id: "e1", range: "E0001-E0039", category: "Syntax & Anti-Habits", details: "Auto-fixable const/var/===/function/def/async/await/::/null, string interpolation (E0020), extern syntax (E0021)" }), ErrorCodeEntry({ id: "e2", range: "E0040-E0046", category: "Modules, Packages & FFI", details: "Import cycle (E0040), missing file (E0041), unknown export (E0042), missing .mjs FFI (E0043), alias shadow (E0045), undeclared package (E0046)" }), ErrorCodeEntry({ id: "e3", range: "E0100-E0119", category: "Types & Schema", details: "Duplicate decl/route (E0100), arity/job params (E0102), gradual type/field/immutability (E0110-E0115), missing id: String (E0116)" }), ErrorCodeEntry({ id: "e4", range: "E0120", category: "Exhaustiveness", details: "Non-exhaustive match on enum, Option, Result, Bool or literals (functions & render)" }), ErrorCodeEntry({ id: "e5", range: "E0130-E0137", category: "UI & Layout Tokens", details: "Unknown UI tag/prop with did-you-mean autofix, route param mismatch (E0132), invalid layout token (E0137)" }), ErrorCodeEntry({ id: "e6", range: "E0138-E0142", category: "REST, Cron, FKs & Policies", details: "Reserved /_aether/ route (E0138), invalid @cron/@every (E0139), @ref FK checks (E0140-E0141), @cache/@rate_limit (E0142)" }), ErrorCodeEntry({ id: "e7", range: "E0201", category: "Effects", details: "Undeclared capability in uses [...] — always provides a deterministic autofix" }), ErrorCodeEntry({ id: "e8", range: "E0301-E0310", category: "Realm, Async & Sandbox", details: "Server in view (E0301), client in service (E0302), async in pure/render/tx (E0304-E0306), extern realm (E0308), package capability violation (E0309), optimistic outside view (E0310)" }), ErrorCodeEntry({ id: "e9", range: "E0401-E0406", category: "Control Flow", details: "? / .ok_or() propagation rules (E0401-E0404), break/continue outside loop (E0406)" })];
+return [ErrorCodeEntry({ id: "e1", range: "E0001-E0039", category: "Syntax & Anti-Habits", details: "Auto-fixable const/var/===/function/def/async/await/::/null, string interpolation (E0020), extern syntax (E0021), reserved numeric namespace (E0036)" }), ErrorCodeEntry({ id: "e2", range: "E0040-E0046", category: "Modules, Packages & FFI", details: "Import cycle (E0040), missing file (E0041), unknown export (E0042), missing .mjs FFI (E0043), alias shadow (E0045), undeclared package (E0046)" }), ErrorCodeEntry({ id: "e3", range: "E0100-E0119", category: "Types & Schema", details: "Duplicate decl/route (E0100), arity/job params (E0102), gradual type/field/immutability (E0110-E0115), missing id: String (E0116)" }), ErrorCodeEntry({ id: "e4", range: "E0120", category: "Exhaustiveness", details: "Non-exhaustive match on enum, Option, Result, Bool or literals (functions & render)" }), ErrorCodeEntry({ id: "e5", range: "E0130-E0137", category: "UI & Layout Tokens", details: "Unknown UI tag/prop with did-you-mean autofix, route param mismatch (E0132), invalid layout token, SVG path or shader expression (E0137)" }), ErrorCodeEntry({ id: "e6", range: "E0138-E0142", category: "REST, Cron, FKs & Policies", details: "Reserved /_aether/ route (E0138), invalid @cron/@every/@retries (E0139), @ref FK checks (E0140-E0141), @cache/@rate_limit (E0142)" }), ErrorCodeEntry({ id: "workers", range: "E0143-E0144", category: "Workers", details: "Use a non-empty topic with zero arguments or one String (E0143). Keep one worker per topic (E0144)." }), ErrorCodeEntry({ id: "format-range", range: "E0145", category: "Number formatting", details: "Use 0 through 100 decimal places for toFixed or a base from 2 through 36 for toString. Check computed arguments before the call." }), ErrorCodeEntry({ id: "e7", range: "E0201", category: "Effects", details: "Undeclared capability in uses [...] — always provides a deterministic autofix" }), ErrorCodeEntry({ id: "e8", range: "E0301-E0310", category: "Realm, Async & Sandbox", details: "Server in view (E0301), client in service (E0302), async in pure/render/tx (E0304-E0306), extern realm (E0308), package capability violation (E0309), optimistic outside view (E0310)" }), ErrorCodeEntry({ id: "e9", range: "E0401-E0406", category: "Control Flow", details: "? / .ok_or() propagation rules (E0401-E0404), break/continue outside loop (E0406)" })];
 }
 function search_sections(query) {
+return search_in(all_sections(), query, false);
+}
+function search_in(sections, query, spanish) {
 const q = String(query.trim()).toLowerCase();
 if (__ae_is_empty(q)) {
-return all_sections();
+return sections;
 }
-return all_sections().filter((s) => {
-return (((((__ae_includes(String(s.title).toLowerCase(), q) || __ae_includes(String(s.slug).toLowerCase(), q)) || __ae_includes(String(s.lead).toLowerCase(), q)) || __ae_includes(String(s.snippet_code).toLowerCase(), q)) || __ae_includes(String(s.callout).toLowerCase(), q)) || (s.highlights).some((h) => (__ae_includes(String(h).toLowerCase(), q))));
+return sections.filter((s) => {
+return ((((((((((((((__ae_includes(String(s.title).toLowerCase(), q) || __ae_includes(String(s.snippet_title).toLowerCase(), q)) || __ae_includes(String(s.eyebrow).toLowerCase(), q)) || (__ae_eq(s.slug, "overview") && (((((__ae_eq(q, "editor") || __ae_eq(q, "vscode")) || __ae_eq(q, "vs code")) || __ae_eq(q, "cursor")) || __ae_eq(q, "imports")) || __ae_eq(q, "importaciones")))) || __ae_includes(String(s.slug).toLowerCase(), q)) || __ae_includes(String(s.lead).toLowerCase(), q)) || __ae_includes(String(s.snippet_code).toLowerCase(), q)) || __ae_includes(String(s.callout).toLowerCase(), q)) || (__ae_eq(s.slug, "overview") && (starter_commands(false)).some((c) => ((__ae_includes(c.example, q) || __ae_includes(String(c.summary).toLowerCase(), q)))))) || (__ae_eq(s.slug, "overview") && (starter_commands(true)).some((c) => (__ae_includes(String(c.summary).toLowerCase(), q))))) || (__ae_eq(s.slug, "api") && (["@worker", "@retries", "queue.retry", "queue.enqueue", "queue.drain", "queue.pending", "queue.dead_letters", "cola de tareas", "background jobs"]).some((keyword) => (__ae_includes(keyword, q))))) || (__ae_eq(s.slug, "cli") && (!__ae_is_empty(filter_errors(q))))) || (__ae_eq(s.slug, "cli") && (all_cli_commands(spanish)).some((c) => ((__ae_includes(String(c.example).toLowerCase(), q) || __ae_includes(String(c.summary).toLowerCase(), q)))))) || (__ae_eq(s.slug, "agents") && (all_mcp_tools()).some((t) => (__ae_includes(t.name, q))))) || (s.highlights).some((h) => (__ae_includes(String(h).toLowerCase(), q))));
 });
 }
 function filter_errors(query) {
@@ -2423,7 +3109,7 @@ search(q) {
 return ok(search_sections(q));
 },
 spec() {
-return ok(ai_spec_v09());
+return ok(ai_spec());
 },
 benchmarks() {
 return ok(all_benchmarks());
@@ -2460,7 +3146,7 @@ const __aetherSchema = {
 "CliCommand": { fields: [
 { name: "id", kind: "text", opt: false },
 { name: "cmd", kind: "text", opt: false },
-{ name: "speed", kind: "text", opt: false },
+{ name: "example", kind: "text", opt: false },
 { name: "summary", kind: "text", opt: false },
 ] },
 "ErrorCodeEntry": { fields: [
@@ -2472,7 +3158,6 @@ const __aetherSchema = {
 "McpToolEntry": { fields: [
 { name: "id", kind: "text", opt: false },
 { name: "name", kind: "text", opt: false },
-{ name: "version", kind: "text", opt: false },
 { name: "summary", kind: "text", opt: false },
 ] },
 "ReleaseEntry": { fields: [
@@ -2484,7 +3169,7 @@ const __aetherSchema = {
 ] },
 };
 try {
-db.__init(__aetherSchema);
+await db.__init(__aetherSchema);
 } catch (e) {
 console.error("[aether] " + (e && e.message ? e.message : e));
 process.exit(1);
@@ -2498,15 +3183,119 @@ const __aetherRpc = {
 "DocsApi.errors": { arity: 1, result: true, decode: (a) => [__ae_dec_string(a[0], "q")] },
 "DocsApi.playground": { arity: 2, result: true, decode: (a) => [__ae_dec_string(a[0], "mode"), __ae_dec_string(a[1], "source")] },
 };
+const __aeRuntimeVersion = "aether-v1.5.0-dev.12";
+function __ae_routeParts(path) {
+const clean = String(path || "/").split(/[?#]/, 1)[0].replace(/\/+$/, "");
+return clean ? clean.slice(1).split("/") : [];
+}
+function __ae_routeTable(routes) {
+const byLength = new Map();
+let fallback = routes[0];
+for (const route of routes) {
+const parts = __ae_routeParts(route.path);
+if (!parts.length) fallback = route;
+if (!byLength.has(parts.length)) byLength.set(parts.length, []);
+byLength.get(parts.length).push({route, parts});
+}
+for (const group of byLength.values()) {
+group.sort((a, b) => {
+for (let i = 0; i < a.parts.length; i++) {
+const diff = Number(a.parts[i].startsWith(":")) - Number(b.parts[i].startsWith(":"));
+if (diff) return diff;
+}
+return 0;
+});
+}
+return {byLength, fallback};
+}
+function __ae_matchRoute(table, pathname, method = null) {
+const actual = __ae_routeParts(pathname).map(part => {
+try { return decodeURIComponent(part); } catch { return part; }
+});
+const allowedMethods = [];
+for (const {route, parts} of table.byLength.get(actual.length) || []) {
+if (!parts.every((part, i) => part.startsWith(":") ? actual[i] !== "" : part === actual[i])) continue;
+if (method !== null && route.method !== method) {
+if (!allowedMethods.includes(route.method)) allowedMethods.push(route.method);
+continue;
+}
+const params = Object.create(null);
+for (let i = 0; i < parts.length; i++) {
+if (parts[i].startsWith(":")) params[parts[i].slice(1)] = actual[i];
+}
+return {route, params, allowedMethods};
+}
+if (method !== null) return {route: null, params: {}, allowedMethods};
+return table.fallback ? {route: table.fallback, params: {}} : null;
+}
+function __ae_parseScalar(raw, kind, name) {
+if (raw == null) throw new Error(`missing required parameter '${name}'`);
+const s = String(raw);
+if (kind === "Int") {
+const n = Number(s);
+if (!/^-?\d+$/.test(s.trim()) || !Number.isSafeInteger(n)) {
+throw new Error(`parameter '${name}' must be a safe integer`);
+}
+return n;
+}
+if (kind === "Float") {
+const n = Number(s);
+if (!s.trim() || !Number.isFinite(n)) throw new Error(`parameter '${name}' must be a number`);
+return n;
+}
+if (kind === "Bool") {
+const l = s.trim().toLowerCase();
+if (l === "true" || l === "1") return true;
+if (l === "false" || l === "0") return false;
+throw new Error(`parameter '${name}' must be a boolean`);
+}
+return s;
+}
+function __ae_httpResponse(route, result) {
+if (route.returnsResult && result?._tag === "Err") {
+const error = String(result.error || "Request failed");
+const status = /not found|no encontrad/i.test(error) ? 404
+: /unauthorized|no autorizado/i.test(error) ? 401
+: /forbidden|denegado/i.test(error) ? 403 : 400;
+return {status, payload: {error}};
+}
+if (route.returnsOption && result?._tag === "None") {
+return {status: 404, payload: {error: "Not found"}};
+}
+const wrapped = (route.returnsResult && result?._tag === "Ok")
+|| (route.returnsOption && result?._tag === "Some");
+return {status: 200, payload: (wrapped ? result.value : result) ?? null};
+}
+function __ae_rpcArguments(meta, body) {
+if (!body || typeof body !== "object" || Array.isArray(body)) {
+throw new Error('body must be a JSON object like { "args": [...] }');
+}
+const args = body.args === undefined ? [] : body.args;
+if (!Array.isArray(args)) throw new Error("'args' must be an array");
+if (!meta) throw new Error("Unknown RPC method");
+if (args.length !== meta.arity) throw new Error(`expected ${meta.arity} argument(s), got ${args.length}`);
+return meta.decode(args);
+}
+function __ae_dataFailure(error) {
+if (error?.__aeValidation) return {status: 400, message: error.message};
+if (error?.__aeConflict || error?.code === "23505" ||
+error?.code === "SQLITE_CONSTRAINT_UNIQUE" || error?.code === "SQLITE_CONSTRAINT_PRIMARYKEY" ||
+error?.errcode === 2067 || error?.errcode === 1555 ||
+/^UNIQUE constraint failed:/.test(error?.message || "")) {
+return {status: 409, message: "A record with this unique value already exists"};
+}
+return null;
+}
 const __aetherHttpRoutes = [
 { method: "GET", path: "/api/docs/sections", service: "DocsApi", fnName: "list_sections", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
 { method: "GET", path: "/api/docs/sections/:slug", service: "DocsApi", fnName: "get_section", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(params["slug"], "String", "slug")] },
-{ method: "GET", path: "/api/docs/search", service: "DocsApi", fnName: "search", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 60, extract: (params, url, rawBody, parsedJson) => [(url.searchParams.get("q") ?? "")] },
+{ method: "GET", path: "/api/docs/search", service: "DocsApi", fnName: "search", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 60, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(url.searchParams.get("q"), "String", "q")] },
 { method: "GET", path: "/api/docs/spec", service: "DocsApi", fnName: "spec", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
 { method: "GET", path: "/api/docs/benchmarks", service: "DocsApi", fnName: "benchmarks", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [] },
-{ method: "GET", path: "/api/docs/errors", service: "DocsApi", fnName: "errors", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [(url.searchParams.get("q") ?? "")] },
+{ method: "GET", path: "/api/docs/errors", service: "DocsApi", fnName: "errors", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 240, cacheTtl: 300, extract: (params, url, rawBody, parsedJson) => [__ae_parseScalar(url.searchParams.get("q"), "String", "q")] },
 { method: "POST", path: "/api/playground/run", service: "DocsApi", fnName: "playground", auth: null, returnsResult: true, returnsOption: false, rawBodyOnly: false, rateLimit: 30, cacheTtl: 0, extract: (params, url, rawBody, parsedJson) => [((() => { const __v = (parsedJson && typeof parsedJson === "object" && !Array.isArray(parsedJson) && Object.prototype.hasOwnProperty.call(parsedJson, "mode")) ? parsedJson["mode"] : url.searchParams.get("mode"); return __ae_dec_string(__v, "mode"); })()), ((() => { const __v = (parsedJson && typeof parsedJson === "object" && !Array.isArray(parsedJson) && Object.prototype.hasOwnProperty.call(parsedJson, "source")) ? parsedJson["source"] : url.searchParams.get("source"); return __ae_dec_string(__v, "source"); })())] },
 ];
+const __ae_httpTable = __ae_routeTable(__aetherHttpRoutes);
 const __aetherPolicy = {
 "DocsApi.list_sections": { rateLimit: 240, cacheTtl: 300 },
 "DocsApi.get_section": { rateLimit: 240, cacheTtl: 300 },
@@ -2516,7 +3305,7 @@ const __aetherPolicy = {
 "DocsApi.errors": { rateLimit: 240, cacheTtl: 300 },
 "DocsApi.playground": { rateLimit: 30, cacheTtl: 0 },
 };
-const __aetherOpenApiJson = "{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"Aether (.ae) v1.3.0 — Official Docs & Live Playground\",\"version\":\"1.0.0\",\"description\":\"Auto-generated by Aether Compiler v0.8.0\"},\"paths\":{\"/_aether/rpc/DocsApi/benchmarks\":{\"post\":{\"operationId\":\"rpc.DocsApi.benchmarks\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.benchmarks()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/errors\":{\"post\":{\"operationId\":\"rpc.DocsApi.errors\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.errors(q: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/get_section\":{\"post\":{\"operationId\":\"rpc.DocsApi.get_section\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.get_section(slug: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/list_sections\":{\"post\":{\"operationId\":\"rpc.DocsApi.list_sections\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.list_sections()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/playground\":{\"post\":{\"operationId\":\"rpc.DocsApi.playground\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.playground(mode: String, source: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"},{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[\"fs.write\"],\"x-aether-rate-limit-rpm\":30}},\"/_aether/rpc/DocsApi/search\":{\"post\":{\"operationId\":\"rpc.DocsApi.search\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.search(q: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":60}},\"/_aether/rpc/DocsApi/spec\":{\"post\":{\"operationId\":\"rpc.DocsApi.spec\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.spec()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/benchmarks\":{\"get\":{\"operationId\":\"DocsApi.benchmarks\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/benchmarks\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/BenchmarkItem\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/errors\":{\"get\":{\"operationId\":\"DocsApi.errors\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/errors\",\"parameters\":[{\"name\":\"q\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/ErrorCodeEntry\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/search\":{\"get\":{\"operationId\":\"DocsApi.search\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/search\",\"parameters\":[{\"name\":\"q\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/DocSection\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":60}},\"/api/docs/sections\":{\"get\":{\"operationId\":\"DocsApi.list_sections\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/sections\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/DocSection\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/sections/{slug}\":{\"get\":{\"operationId\":\"DocsApi.get_section\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/sections/:slug\",\"parameters\":[{\"name\":\"slug\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/DocSection\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/spec\":{\"get\":{\"operationId\":\"DocsApi.spec\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/spec\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/playground/run\":{\"post\":{\"operationId\":\"DocsApi.playground\",\"tags\":[\"DocsApi\"],\"summary\":\"POST /api/playground/run\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"}},\"required\":[\"mode\",\"source\"]}}}},\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[\"fs.write\"],\"x-aether-rate-limit-rpm\":30}}},\"components\":{\"securitySchemes\":{\"BearerAuth\":{\"type\":\"http\",\"scheme\":\"bearer\",\"bearerFormat\":\"Aether-HMAC\"}},\"schemas\":{\"DocSection\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"slug\":{\"type\":\"string\"},\"num\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"eyebrow\":{\"type\":\"string\"},\"lead\":{\"type\":\"string\"},\"snippet_title\":{\"type\":\"string\"},\"snippet_lang\":{\"type\":\"string\"},\"snippet_code\":{\"type\":\"string\"},\"callout\":{\"type\":\"string\"},\"highlights\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"id\",\"slug\",\"num\",\"title\",\"eyebrow\",\"lead\",\"snippet_title\",\"snippet_lang\",\"snippet_code\",\"callout\",\"highlights\"]},\"BenchmarkItem\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"asset\":{\"type\":\"string\"},\"before_label\":{\"type\":\"string\"},\"after_label\":{\"type\":\"string\"},\"wire_label\":{\"type\":\"string\"},\"savings_pct\":{\"type\":\"integer\"}},\"required\":[\"id\",\"asset\",\"before_label\",\"after_label\",\"wire_label\",\"savings_pct\"]},\"CliCommand\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"cmd\":{\"type\":\"string\"},\"speed\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"cmd\",\"speed\",\"summary\"]},\"ErrorCodeEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"range\":{\"type\":\"string\"},\"category\":{\"type\":\"string\"},\"details\":{\"type\":\"string\"}},\"required\":[\"id\",\"range\",\"category\",\"details\"]},\"McpToolEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"version\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"name\",\"version\",\"summary\"]},\"ReleaseEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"version\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"tone\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"version\",\"title\",\"tone\",\"summary\"]},\"ErrorResponse\":{\"type\":\"object\",\"properties\":{\"error\":{\"type\":\"string\"}},\"required\":[\"error\"]}}}}";
+const __aetherOpenApiJson = "{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"Orkalio · Docs & Playground\",\"version\":\"1.0.0\",\"description\":\"Generated by Orkalio v1.5.0-dev.12\"},\"paths\":{\"/_aether/rpc/DocsApi/benchmarks\":{\"post\":{\"operationId\":\"rpc.DocsApi.benchmarks\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.benchmarks()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"},\"400\":{\"description\":\"Invalid arguments or model constraint\"},\"409\":{\"description\":\"Duplicate unique value\"},\"415\":{\"description\":\"Expected application/json\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/errors\":{\"post\":{\"operationId\":\"rpc.DocsApi.errors\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.errors(q: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"},\"400\":{\"description\":\"Invalid arguments or model constraint\"},\"409\":{\"description\":\"Duplicate unique value\"},\"415\":{\"description\":\"Expected application/json\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/get_section\":{\"post\":{\"operationId\":\"rpc.DocsApi.get_section\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.get_section(slug: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"},\"400\":{\"description\":\"Invalid arguments or model constraint\"},\"409\":{\"description\":\"Duplicate unique value\"},\"415\":{\"description\":\"Expected application/json\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/list_sections\":{\"post\":{\"operationId\":\"rpc.DocsApi.list_sections\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.list_sections()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"},\"400\":{\"description\":\"Invalid arguments or model constraint\"},\"409\":{\"description\":\"Duplicate unique value\"},\"415\":{\"description\":\"Expected application/json\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/_aether/rpc/DocsApi/playground\":{\"post\":{\"operationId\":\"rpc.DocsApi.playground\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.playground(mode: String, source: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"},{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"},\"400\":{\"description\":\"Invalid arguments or model constraint\"},\"409\":{\"description\":\"Duplicate unique value\"},\"415\":{\"description\":\"Expected application/json\"}},\"x-aether-uses\":[\"fs.write\"],\"x-aether-rate-limit-rpm\":30}},\"/_aether/rpc/DocsApi/search\":{\"post\":{\"operationId\":\"rpc.DocsApi.search\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.search(q: String)\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[{\"type\":\"string\"}]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"},\"400\":{\"description\":\"Invalid arguments or model constraint\"},\"409\":{\"description\":\"Duplicate unique value\"},\"415\":{\"description\":\"Expected application/json\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":60}},\"/_aether/rpc/DocsApi/spec\":{\"post\":{\"operationId\":\"rpc.DocsApi.spec\",\"tags\":[\"RPC: DocsApi\"],\"summary\":\"DocsApi.spec()\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"args\":{\"type\":\"array\",\"prefixItems\":[]}},\"required\":[\"args\"]}}}},\"responses\":{\"200\":{\"description\":\"RPC result envelope { result }\"},\"400\":{\"description\":\"Invalid arguments or model constraint\"},\"409\":{\"description\":\"Duplicate unique value\"},\"415\":{\"description\":\"Expected application/json\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/benchmarks\":{\"get\":{\"operationId\":\"DocsApi.benchmarks\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/benchmarks\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/BenchmarkItem\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"404\":{\"description\":\"Not found\"},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/errors\":{\"get\":{\"operationId\":\"DocsApi.errors\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/errors\",\"parameters\":[{\"name\":\"q\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/ErrorCodeEntry\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"404\":{\"description\":\"Not found\"},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/search\":{\"get\":{\"operationId\":\"DocsApi.search\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/search\",\"parameters\":[{\"name\":\"q\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/DocSection\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"404\":{\"description\":\"Not found\"},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":60}},\"/api/docs/sections\":{\"get\":{\"operationId\":\"DocsApi.list_sections\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/sections\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/DocSection\"}}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"404\":{\"description\":\"Not found\"},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/sections/{slug}\":{\"get\":{\"operationId\":\"DocsApi.get_section\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/sections/:slug\",\"parameters\":[{\"name\":\"slug\",\"in\":\"path\",\"required\":true,\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/DocSection\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"404\":{\"description\":\"Not found\"},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/docs/spec\":{\"get\":{\"operationId\":\"DocsApi.spec\",\"tags\":[\"DocsApi\"],\"summary\":\"GET /api/docs/spec\",\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"404\":{\"description\":\"Not found\"},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[],\"x-aether-rate-limit-rpm\":240,\"x-aether-cache-ttl\":300}},\"/api/playground/run\":{\"post\":{\"operationId\":\"DocsApi.playground\",\"tags\":[\"DocsApi\"],\"summary\":\"POST /api/playground/run\",\"requestBody\":{\"required\":true,\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\"},\"source\":{\"type\":\"string\"}},\"required\":[\"mode\",\"source\"]}}}},\"responses\":{\"200\":{\"description\":\"Success\",\"content\":{\"application/json\":{\"schema\":{\"type\":\"string\"}}}},\"400\":{\"description\":\"Bad Request / Validation Error\",\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/ErrorResponse\"}}}},\"404\":{\"description\":\"Not found\"},\"429\":{\"description\":\"Too Many Requests\"}},\"x-aether-uses\":[\"fs.write\"],\"x-aether-rate-limit-rpm\":30}}},\"components\":{\"securitySchemes\":{\"BearerAuth\":{\"type\":\"http\",\"scheme\":\"bearer\",\"bearerFormat\":\"Aether-HMAC\"}},\"schemas\":{\"DocSection\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"slug\":{\"type\":\"string\"},\"num\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"eyebrow\":{\"type\":\"string\"},\"lead\":{\"type\":\"string\"},\"snippet_title\":{\"type\":\"string\"},\"snippet_lang\":{\"type\":\"string\"},\"snippet_code\":{\"type\":\"string\"},\"callout\":{\"type\":\"string\"},\"highlights\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"id\",\"slug\",\"num\",\"title\",\"eyebrow\",\"lead\",\"snippet_title\",\"snippet_lang\",\"snippet_code\",\"callout\",\"highlights\"]},\"BenchmarkItem\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"asset\":{\"type\":\"string\"},\"before_label\":{\"type\":\"string\"},\"after_label\":{\"type\":\"string\"},\"wire_label\":{\"type\":\"string\"},\"savings_pct\":{\"type\":\"integer\"}},\"required\":[\"id\",\"asset\",\"before_label\",\"after_label\",\"wire_label\",\"savings_pct\"]},\"CliCommand\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"cmd\":{\"type\":\"string\"},\"example\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"cmd\",\"example\",\"summary\"]},\"ErrorCodeEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"range\":{\"type\":\"string\"},\"category\":{\"type\":\"string\"},\"details\":{\"type\":\"string\"}},\"required\":[\"id\",\"range\",\"category\",\"details\"]},\"McpToolEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"name\",\"summary\"]},\"ReleaseEntry\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},\"version\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"tone\":{\"type\":\"string\"},\"summary\":{\"type\":\"string\"}},\"required\":[\"id\",\"version\",\"title\",\"tone\",\"summary\"]},\"ErrorResponse\":{\"type\":\"object\",\"properties\":{\"error\":{\"type\":\"string\"}},\"required\":[\"error\"]}}}}";
 const __aetherJobs = [
 ];
 const __aetherWorkers = [
@@ -2524,9 +3313,25 @@ const __aetherWorkers = [
 __ae_queue_register(__aetherWorkers);
 const __aetherServices = { DocsApi };
 const __aetherAuthMeta = {};
+const __aeCompilerName = "Orkalio";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.resolve(__dirname, "../web");
 const PORT = process.env.PORT !== undefined && process.env.PORT !== "" ? Number(process.env.PORT) : 3000;
+const __aeHost = process.env.ORKALIO_HOST || undefined;
+const __aeOrigins = process.env.ORKALIO_ORIGINS === undefined ? null : new Set(
+process.env.ORKALIO_ORIGINS.split(",").map(value => {
+const text = value.trim();
+let url;
+try { url = new URL(text); } catch {}
+if (!url || !["https:", "http:"].includes(url.protocol) || url.origin !== text) {
+throw new Error("ORKALIO_ORIGINS expects a comma-separated list of exact HTTP(S) origins");
+}
+return text;
+})
+);
+function __aeOriginAllowed(origin) {
+return !__aeOrigins || origin == null || __aeOrigins.has(origin);
+}
 const MIME = {
 ".html": "text/html; charset=utf-8",
 ".js": "application/javascript; charset=utf-8",
@@ -2589,7 +3394,7 @@ const xs = __aeMetrics.latencies.slice().sort((a, b) => a - b);
 const avg = xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
 const p95 = xs.length ? xs[Math.min(xs.length - 1, Math.floor(xs.length * 0.95))] : 0;
 return {
-runtime: "aether-v1.1",
+runtime: __aeRuntimeVersion,
 uptime_seconds: Number(((Date.now() - __aeMetrics.startedAt) / 1000).toFixed(2)),
 http_requests_total: __aeMetrics.httpRequests,
 http_errors_total: __aeMetrics.httpErrors,
@@ -2749,7 +3554,7 @@ const __AETHER_DOCS_HTML = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Aether API Explorer</title>
+<title>${__aeCompilerName} API Explorer</title>
 <style>
   :root{--bg:#0b0f19;--surface:#131a2a;--border:#23304d;--text:#eef2ff;--muted:#94a3b8;--accent:#6366f1;--ok:#10b981;--warn:#f59e0b;--err:#f43f5e}
   *{box-sizing:border-box} body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
@@ -2775,7 +3580,7 @@ const __AETHER_DOCS_HTML = `<!DOCTYPE html>
 </head>
 <body>
 <header>
-  <div class="title"><span>✦</span><span id="api-title">Aether API Explorer</span><span class="pill">OpenAPI 3.1</span></div>
+  <div class="title"><span>✦</span><span id="api-title">${__aeCompilerName} API Explorer</span><span class="pill">OpenAPI 3.1</span></div>
   <div class="bar">
     <input id="bearer" placeholder="Bearer token (optional)" size="28" />
     <a class="btn" href="/_aether/openapi.json" target="_blank">openapi.json</a>
@@ -2785,7 +3590,7 @@ const __AETHER_DOCS_HTML = `<!DOCTYPE html>
 <script>
 (async () => {
   const spec = await (await fetch("/_aether/openapi.json")).json();
-  document.getElementById("api-title").textContent = (spec.info && spec.info.title) || "Aether API Explorer";
+  document.getElementById("api-title").textContent = (spec.info && spec.info.title) || "${__aeCompilerName} API Explorer";
   const root = document.getElementById("ops");
   root.innerHTML = "";
   const entries = Object.entries(spec.paths || {});
@@ -2841,55 +3646,6 @@ const __AETHER_DOCS_HTML = `<!DOCTYPE html>
 </script>
 </body>
 </html>`;
-function __ae_parseScalar(raw, kind, name) {
-if (raw === null || raw === undefined) {
-throw new Error(`missing required parameter '${name}'`);
-}
-const s = String(raw);
-if (kind === "String" || kind === "Id") return s;
-if (kind === "Int") {
-if (!/^-?\d+$/.test(s.trim())) throw new Error(`parameter '${name}' must be an integer`);
-return Number(s.trim());
-}
-if (kind === "Float") {
-const n = Number(s.trim());
-if (!s.trim() || !Number.isFinite(n)) throw new Error(`parameter '${name}' must be a number`);
-return n;
-}
-if (kind === "Bool") {
-const l = s.trim().toLowerCase();
-if (l === "true" || l === "1") return true;
-if (l === "false" || l === "0") return false;
-throw new Error(`parameter '${name}' must be a boolean`);
-}
-return s;
-}
-function __ae_matchHttpRoute(method, pathname) {
-const clean = (p) => String(p || "/").replace(/\/+$/, "") || "/";
-const actual = clean(pathname);
-const actualSegs = actual === "/" ? [] : actual.slice(1).split("/");
-const allowedMethods = [];
-for (const r of __aetherHttpRoutes) {
-const pat = clean(r.path);
-const patSegs = pat === "/" ? [] : pat.slice(1).split("/");
-if (patSegs.length !== actualSegs.length) continue;
-const params = {};
-let ok = true;
-for (let i = 0; i < patSegs.length; i++) {
-if (patSegs[i].startsWith(":")) {
-try { params[patSegs[i].slice(1)] = decodeURIComponent(actualSegs[i]); }
-catch (_) { params[patSegs[i].slice(1)] = actualSegs[i]; }
-} else if (patSegs[i] !== actualSegs[i]) {
-ok = false;
-break;
-}
-}
-if (!ok) continue;
-if (r.method === method) return { route: r, params, allowedMethods };
-if (!allowedMethods.includes(r.method)) allowedMethods.push(r.method);
-}
-return { route: null, params: {}, allowedMethods };
-}
 function __ae_cronFieldMatches(field, val, isDow) {
 for (const part of String(field).split(",")) {
 const [base, stepStr] = part.split("/");
@@ -2929,6 +3685,10 @@ __ae_cronFieldMatches(parts[4], date.getDay(), true)
 }
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB RPC body limit
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MiB binary upload limit
+const UPLOAD_ACCESS = process.env.ORKALIO_UPLOAD_ACCESS ?? "public";
+if (UPLOAD_ACCESS !== "public" && UPLOAD_ACCESS !== "private") {
+throw new Error("ORKALIO_UPLOAD_ACCESS must be public or private");
+}
 const UPLOADS_DIR = process.env.AETHER_UPLOADS_DIR
 ? path.resolve(process.env.AETHER_UPLOADS_DIR)
 : process.env.AETHER_DB_MEMORY === "1"
@@ -2947,8 +3707,8 @@ if (size > maxBytes) {
 aborted = true;
 const err = new Error("Payload too large");
 err.statusCode = 413;
+chunks.length = 0;
 reject(err);
-if (typeof req.destroy === "function") req.destroy();
 return;
 }
 chunks.push(buf);
@@ -2984,14 +3744,27 @@ pos = nextBoundary;
 }
 return null;
 }
-function __aeSaveUploadedFile(filename, dataBuf, contentType) {
-__aeNodeFs.mkdirSync(UPLOADS_DIR, { recursive: true });
+function __aeUploadDirectory(req, res) {
+if (UPLOAD_ACCESS === "public") return UPLOADS_DIR;
+res.setHeader("Cache-Control", "private, no-store");
+res.setHeader("Vary", "Authorization");
+const user = extractBearerUser(req);
+if (!user || !user.id) {
+sendJson(res, 401, { error: "Sign in to access files" });
+return null;
+}
+const owner = crypto.createHash("sha256").update(user.id).digest("hex");
+return path.join(UPLOADS_DIR, ".private", owner);
+}
+function __aeSaveUploadedFile(directory, filename, dataBuf, contentType) {
+__aeNodeFs.mkdirSync(directory, { recursive: true, mode: 0o700 });
 const rawName = path.basename(String(filename || "upload.bin"));
-const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80) || "upload.bin";
-const hash = crypto.createHash("sha256").update(dataBuf).digest("hex").slice(0, 16);
+const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/\.{2,}/g, "_").slice(0, 80) || "upload.bin";
+const hash = UPLOAD_ACCESS === "private" ? crypto.randomBytes(16).toString("hex")
+: crypto.createHash("sha256").update(dataBuf).digest("hex").slice(0, 16);
 const key = `${hash}-${safeName}`;
-const fullPath = path.join(UPLOADS_DIR, key);
-__aeNodeFs.writeFileSync(fullPath, dataBuf);
+const fullPath = path.join(directory, key);
+__aeNodeFs.writeFileSync(fullPath, dataBuf, { mode: 0o600 });
 const ext = path.extname(safeName).toLowerCase();
 const mime = contentType && contentType !== "application/octet-stream"
 ? contentType
@@ -3012,7 +3785,6 @@ aborted = true;
 const err = new Error("Payload too large");
 err.statusCode = 413;
 reject(err);
-req.destroy();
 return;
 }
 chunks.push(buf);
@@ -3030,7 +3802,7 @@ return token ? __aeVerifyToken(token) : null;
 const __aeCloudSync = (() => {
 const rawUrl = String(process.env.AETHER_DB_URL || process.env.TURSO_DATABASE_URL || "").trim();
 const token = String(process.env.AETHER_DB_TOKEN || process.env.TURSO_AUTH_TOKEN || "").trim();
-if (!rawUrl || process.env.AETHER_DB_MEMORY === "1") {
+if (db.driver === "postgres" || !rawUrl || process.env.AETHER_DB_MEMORY === "1") {
 return { enabled: false, mode: "local", pushed: 0, errors: 0, hydrate: async () => {}, enqueue() {}, flush: async () => {} };
 }
 const httpBase = rawUrl.replace(/^libsql:\/\//i, "https://").replace(/\/+$/, "");
@@ -3156,10 +3928,11 @@ const __aeHandleHttp = async (req, res) => {
 if (__aeCloudSync.ready) { try { await __aeCloudSync.ready; } catch (_) {} }
 const __reqStart = Date.now();
 const __reqHrStart = typeof performance !== "undefined" ? performance.now() : __reqStart;
-const __reqId = String(req.headers["x-request-id"] || "").trim()
-|| ("ae-" + __reqStart.toString(36) + "-" + Math.random().toString(36).slice(2, 8));
+const incomingId = String(req.headers["x-request-id"] || "").trim();
+const __reqId = /^[A-Za-z0-9_.:-]{1,128}$/.test(incomingId) ? incomingId : ("ae-" + __reqStart.toString(36) + "-" + Math.random().toString(36).slice(2, 8));
 res.__aeAcceptGzip = /\bgzip\b/i.test(String(req.headers["accept-encoding"] || ""));
-const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+const url = new URL(req.url || "/", "http://localhost");
+if (url.pathname.startsWith("/_orkalio/")) url.pathname = "/_aether/" + url.pathname.slice(10);
 const __origWriteHead = res.writeHead.bind(res);
 let __metricRecorded = false;
 res.writeHead = (code, hdrs) => {
@@ -3169,6 +3942,12 @@ __metricRecorded = true;
 __aeRecordMetric(req.method || "GET", url.pathname, Number(code) || 200, dur);
 }
 const merged = Object.assign({}, hdrs || {});
+if (__aeOrigins) {
+const origin = req.headers.origin;
+delete merged["Access-Control-Allow-Origin"];
+if (__aeOrigins.has(origin)) merged["Access-Control-Allow-Origin"] = origin;
+merged["Vary"] = merged["Vary"] ? merged["Vary"] + ", Origin" : "Origin";
+}
 if (!merged["X-Request-Id"]) merged["X-Request-Id"] = __reqId;
 if (!merged["Server-Timing"]) merged["Server-Timing"] = `app;dur=${dur.toFixed(2)}`;
 return __origWriteHead(code, merged);
@@ -3187,6 +3966,10 @@ ip: ctx.ip,
 }));
 });
 }
+if (!__aeOriginAllowed(req.headers.origin)) {
+sendJson(res, 403, {error: "Origin not allowed"});
+return;
+}
 if (req.method === "OPTIONS") {
 res.writeHead(204, {
 "Access-Control-Allow-Origin": "*",
@@ -3204,7 +3987,7 @@ if (url.pathname === "/_aether/health") {
 const wsStats = __aeWsStats(null);
 sendJson(res, 200, {
 ok: true,
-runtime: "aether-v1.3",
+runtime: __aeRuntimeVersion,
 db_driver: db.driver,
 cloud_sync: __aeCloudSync.mode,
 cloud_sync_pushed: __aeCloudSync.pushed,
@@ -3226,7 +4009,7 @@ upload: "/_aether/upload",
 return;
 }
 if (url.pathname === "/_aether/queues" && req.method === "GET") {
-sendJson(res, 200, __ae_queue_stats(), { "Cache-Control": "no-store" });
+sendJson(res, 200, await __ae_queue_stats(), { "Cache-Control": "no-store" });
 return;
 }
 if (url.pathname === "/_aether/mailbox" && req.method === "GET") {
@@ -3251,20 +4034,27 @@ res.end(text);
 return;
 }
 if (url.pathname === "/_aether/upload" && req.method === "POST") {
+const directory = __aeUploadDirectory(req, res);
+if (!directory) return;
 try {
 const ct = String(req.headers["content-type"] || "application/octet-stream");
-const rawBuf = await readBodyBuffer(req, MAX_UPLOAD_BYTES);
+const multipart = ct.toLowerCase().includes("multipart/form-data");
+const rawBuf = await readBodyBuffer(req, MAX_UPLOAD_BYTES + (multipart ? 16 * 1024 : 0));
 if (rawBuf.length === 0) {
 sendJson(res, 400, { error: "Empty upload payload" });
 return;
 }
-if (ct.toLowerCase().includes("multipart/form-data")) {
+if (multipart) {
 const part = __aeParseMultipartFile(rawBuf, ct);
 if (!part || !part.data || part.data.length === 0) {
 sendJson(res, 400, { error: "Multipart upload missing file part" });
 return;
 }
-sendJson(res, 201, __aeSaveUploadedFile(part.filename, part.data, part.contentType));
+if (part.data.length > MAX_UPLOAD_BYTES) {
+sendJson(res, 413, { error: "Uploaded file exceeds 5 MiB limit" });
+return;
+}
+sendJson(res, 201, __aeSaveUploadedFile(directory, part.filename, part.data, part.contentType));
 return;
 }
 if (ct.toLowerCase().includes("application/json")) {
@@ -3279,32 +4069,45 @@ if (dataBuf.length > MAX_UPLOAD_BYTES) {
 sendJson(res, 413, { error: "Uploaded file exceeds 5 MiB limit" });
 return;
 }
-sendJson(res, 201, __aeSaveUploadedFile(parsed.filename || "upload.bin", dataBuf, parsed.content_type || "application/octet-stream"));
+sendJson(res, 201, __aeSaveUploadedFile(directory, parsed.filename || "upload.bin", dataBuf, parsed.content_type || "application/octet-stream"));
 return;
 }
 const headerName = String(req.headers["x-filename"] || url.searchParams.get("filename") || "upload.bin");
-sendJson(res, 201, __aeSaveUploadedFile(headerName, rawBuf, ct.split(";")[0].trim()));
+sendJson(res, 201, __aeSaveUploadedFile(directory, headerName, rawBuf, ct.split(";")[0].trim()));
 } catch (e) {
 if (e && e.statusCode === 413) {
 sendJson(res, 413, { error: "Uploaded file exceeds 5 MiB limit" });
 return;
 }
-sendJson(res, 400, { error: String(e && e.message ? e.message : "Upload failed") });
+sendJson(res, 400, { error: "Upload failed" });
 }
 return;
 }
 if (url.pathname.startsWith("/_aether/files/") && req.method === "GET") {
-const rawKey = decodeURIComponent(url.pathname.slice("/_aether/files/".length));
-if (!rawKey || rawKey.includes("/") || rawKey.includes("\\") || rawKey.includes("..")) {
+const directory = __aeUploadDirectory(req, res);
+if (!directory) return;
+const rawKey = url.pathname.slice("/_aether/files/".length);
+if (!/^(?:[a-f0-9]{16}|[a-f0-9]{32})-[a-zA-Z0-9._-]{1,80}$/.test(rawKey) || rawKey.includes("..")) {
 sendJson(res, 400, { error: "Invalid file key" });
 return;
 }
-const target = path.join(UPLOADS_DIR, rawKey);
+const target = path.join(directory, rawKey);
 if (!__aeNodeFs.existsSync(target) || __aeNodeFs.statSync(target).isDirectory()) {
 sendJson(res, 404, { error: "File not found" });
 return;
 }
 const buf = __aeNodeFs.readFileSync(target);
+if (UPLOAD_ACCESS === "private") {
+res.writeHead(200, {
+"Content-Type": "application/octet-stream",
+"Content-Disposition": 'attachment; filename="' + rawKey.slice(rawKey.indexOf("-") + 1) + '"',
+"Content-Length": String(buf.length),
+"X-Content-Type-Options": "nosniff",
+"Access-Control-Allow-Origin": "*"
+});
+res.end(buf);
+return;
+}
 const etag = `W/"f-${rawKey.slice(0, 16)}-${buf.length}"`;
 if (req.headers["if-none-match"] === etag) {
 res.writeHead(304, { ETag: etag, "Access-Control-Allow-Origin": "*" });
@@ -3464,19 +4267,7 @@ return;
 const rpcMeta = Object.prototype.hasOwnProperty.call(__aetherRpc, rpcKey) ? __aetherRpc[rpcKey] : null;
 let args;
 try {
-if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-throw new Error("body must be a JSON object like { \"args\": [...] }");
-}
-const rawArgs = parsed.args === undefined ? [] : parsed.args;
-if (!Array.isArray(rawArgs)) throw new Error("'args' must be an array");
-if (rpcMeta) {
-if (rawArgs.length !== rpcMeta.arity) {
-throw new Error(`expected ${rpcMeta.arity} argument(s), got ${rawArgs.length}`);
-}
-args = rpcMeta.decode(rawArgs);
-} else {
-args = rawArgs;
-}
+args = __ae_rpcArguments(rpcMeta, parsed);
 } catch (e) {
 const msg = `Invalid RPC arguments for ${rpcKey}: ${e && e.message ? e.message : e}`;
 if (rpcMeta && rpcMeta.result) {
@@ -3505,13 +4296,18 @@ if (e && (e.statusCode === 401 || e.statusCode === 403)) {
 sendJson(res, e.statusCode, { error: e.message || "Unauthorized" });
 return;
 }
+const failure = __ae_dataFailure(e);
+if (failure) {
+sendJson(res, failure.status, { error: failure.message });
+return;
+}
 console.error("[aether] RPC error:", e);
 sendJson(res, 500, { error: "Internal RPC error" });
 }
 return;
 }
 if (__aetherHttpRoutes.length > 0) {
-const matched = __ae_matchHttpRoute(req.method || "GET", url.pathname);
+const matched = __ae_matchRoute(__ae_httpTable, url.pathname, req.method || "GET");
 if (matched.route) {
 const r = matched.route;
 const reqUser = extractBearerUser(req);
@@ -3574,30 +4370,7 @@ const genBefore = __aeDbWriteGen;
 __aeMetrics.restCalls += 1;
 const svc = __aetherServices[r.service];
 const result = await __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[r.fnName](...args));
-let outStatus = 200;
-let outPayload;
-if (r.returnsResult && result && typeof result === "object" && (result._tag === "Ok" || result._tag === "Err")) {
-if (result._tag === "Ok") {
-outStatus = 200;
-outPayload = result.value === undefined ? null : result.value;
-} else {
-const emsg = String(result.error || "Request failed");
-outStatus = /not found|no encontrad/i.test(emsg)
-? 404
-: /unauthorized|no autorizado/i.test(emsg)
-? 401
-: /forbidden|denegado/i.test(emsg)
-? 403
-: 400;
-outPayload = { error: emsg };
-}
-} else if (r.returnsOption && result && typeof result === "object" && (result._tag === "Some" || result._tag === "None")) {
-if (result._tag === "Some") { outStatus = 200; outPayload = result.value; }
-else { outStatus = 404; outPayload = { error: "Not found" }; }
-} else {
-outStatus = 200;
-outPayload = result === undefined ? null : result;
-}
+const {status: outStatus, payload: outPayload} = __ae_httpResponse(r, result);
 if (cacheKey && outStatus === 200) {
 __aeMetrics.cacheMisses += 1;
 __ae_cacheSet(cacheKey, outStatus, outPayload, r.cacheTtl, genBefore);
@@ -3613,6 +4386,11 @@ if (e && (e.statusCode === 401 || e.statusCode === 403)) {
 sendJson(res, e.statusCode, { error: e.message || "Unauthorized" });
 return;
 }
+const failure = __ae_dataFailure(e);
+if (failure) {
+sendJson(res, failure.status, { error: failure.message });
+return;
+}
 console.error("[aether] HTTP route error:", e);
 sendJson(res, 500, { error: "Internal server error" });
 }
@@ -3626,6 +4404,13 @@ res,
 );
 return;
 }
+}
+if (req.method !== "GET" && req.method !== "HEAD") {
+sendJson(res, 404, {
+error: `No route for ${req.method} ${url.pathname}`,
+routes: __aetherHttpRoutes.map((r) => `${r.method} ${r.path}`),
+});
+return;
 }
 let relPath = url.pathname === "/" ? "index.html" : url.pathname.replace(/^\/+/, "");
 let filePath = path.resolve(WEB_DIR, relPath);
@@ -3687,8 +4472,9 @@ hdr[0] = 0x81; hdr[1] = 127; hdr.writeBigUInt64BE(BigInt(len), 2);
 return Buffer.concat([hdr, payload]);
 }
 function __aeNodeWsUpgrade(req, socket) {
-const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-if (url.pathname !== "/_aether/ws") {
+const url = new URL(req.url || "/", "http://localhost");
+if (url.pathname.startsWith("/_orkalio/")) url.pathname = "/_aether/" + url.pathname.slice(10);
+if (url.pathname !== "/_aether/ws" || !__aeOriginAllowed(req.headers.origin)) {
 socket.destroy();
 return;
 }
@@ -3767,8 +4553,13 @@ const __useBunNative = typeof Bun !== "undefined" && typeof Bun.serve === "funct
 if (__useBunNative) {
 const __bunSrv = Bun.serve({
 port: PORT,
+...(__aeHost ? {hostname: __aeHost} : {}),
 fetch(webReq, bunServer) {
+if (!__aeOriginAllowed(webReq.headers.get("origin"))) {
+return Response.json({error: "Origin not allowed"}, {status: 403, headers: {Vary: "Origin"}});
+}
 const u = new URL(webReq.url);
+if (u.pathname.startsWith("/_orkalio/")) u.pathname = "/_aether/" + u.pathname.slice(10);
 if (u.pathname === "/_aether/ws") {
 const ch = u.searchParams.get("channel") || "default";
 if (bunServer.upgrade(webReq, { data: { channel: ch } })) return;
@@ -3831,7 +4622,7 @@ resolve(new Response(status === 204 || status === 304 ? null : Buffer.concat(chu
 Promise.resolve(__aeHandleHttp(req, res)).catch((e) => {
 if (!resolved) {
 resolved = true;
-resolve(new Response(JSON.stringify({ error: String(e && e.message ? e.message : e) }), { status: 500, headers: { "Content-Type": "application/json" } }));
+resolve(new Response(JSON.stringify({ error: "Internal server error" }), { status: 500, headers: { "Content-Type": "application/json" } }));
 }
 });
 queueMicrotask(() => {
@@ -3870,10 +4661,15 @@ server = {
 address() { return { port: __bunSrv.port }; },
 close(cb) { try { __bunSrv.stop(true); } catch (_) {} if (cb) cb(); },
 closeAllConnections() {},
-listen(_p, cb) { if (cb) cb(); },
+listen(_p, _host, cb) { if (cb) cb(); },
 };
 } else {
-server = __aeNodeHttp.createServer(__aeHandleHttp);
+server = __aeNodeHttp.createServer((req, res) => {
+__aeHandleHttp(req, res).catch(() => {
+if (!res.headersSent) sendJson(res, 500, {error: "Internal server error"});
+else res.end();
+});
+});
 server.on("upgrade", __aeNodeWsUpgrade);
 }
 if (__aeDevHook && typeof __aeDevHook.attachServer === "function") {
@@ -3881,7 +4677,13 @@ __aeDevHook.attachServer(server, db);
 }
 const __aeJobTimers = [];
 if (process.env.AETHER_DISABLE_JOBS !== "1" && __aetherWorkers.length > 0) {
-const qt = setInterval(() => { queue.drain().catch(() => {}); }, 250);
+let reportedQueueFailure = false;
+const qt = setInterval(() => {
+queue.drain().then(() => { reportedQueueFailure = false; }, () => {
+if (!reportedQueueFailure) console.error("Queue storage unavailable. Retrying on next poll.");
+reportedQueueFailure = true;
+});
+}, 250);
 qt.unref();
 __aeJobTimers.push(qt);
 }
@@ -3930,7 +4732,7 @@ try { server.close(() => { try { if (db && typeof db.close === "function") db.cl
 process.on("SIGTERM", __aeShutdown);
 process.on("SIGINT", __aeShutdown);
 Promise.resolve(__aeCloudSync.hydrate()).finally(() => {
-server.listen(PORT, () => {
+server.listen(PORT, __aeHost, () => {
 const addr = server.address();
 const boundPort = addr && typeof addr === "object" ? addr.port : PORT;
 console.log(`[aether] Full-stack server running at http://localhost:${boundPort} (db=${db.driver}, sync=${__aeCloudSync.mode})`);

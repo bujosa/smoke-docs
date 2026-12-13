@@ -1,10 +1,11 @@
 {
   "expo": {
-    "name": "Aether (.ae) v1.3.0 — Official Docs & Live Playground",
-    "slug": "aether-ae-v1-3-0-official-docs-live-playground",
+    "name": "Orkalio · Docs & Playground",
+    "slug": "orkalio-docs-playground",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true
     },
