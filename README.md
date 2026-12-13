@@ -1,48 +1,49 @@
 <img src="docs/orkalio-wordmark.svg" width="300" alt="Orkalio">
 
-# Documentación de Orkalio
+# Orkalio Documentation Portal
 
-Empieza con [tu primera app en español](guides/00-primeros-pasos.md) o [la guía en inglés](guides/01-getting-started.md). El portal abre en español. Pulsa **English** para cambiar de idioma. Las firmas técnicas, los nombres de las herramientas y el historial de versiones conservan el inglés.
+Official documentation, interactive playground, AI-agent reference (`llms.txt`), and REST API — compiled directly from Orkalio (`.oki`) source files.
 
-## Elige una guía
+Start with the [Getting Started Guide](guides/01-getting-started.md) (or the [Spanish Getting Started Guide](guides/00-primeros-pasos.md)). The interactive portal opens in **English** by default; click **Español** in the header to switch languages at any time.
 
-| Quiero… | Recurso |
+## Choose a Guide
+
+| Goal | Guide |
 |---|---|
-| Guardar una nota y cambiar su pantalla | [Primeros pasos](guides/00-primeros-pasos.md) |
-| Añadir rutas HTTP y probarlas | [API de productos](guides/00-primeros-pasos.md#crea-una-api) |
-| Entender tipos, módulos y SQLite | [Lenguaje](guides/02-language-guide.md) |
-| Saber dónde usar `db.read` o `net` | [Efectos y límites](guides/03-effects-and-boundaries.md) |
-| Encontrar los atributos de un componente | [Catálogo de interfaz](guides/04-ui-components.md) |
-| Conectar un agente al compilador | [MCP](guides/05-ai-agent-protocol.md) y [referencia para modelos](llms.txt) |
-| Consultar una opción o un error | [CLI y diagnósticos](guides/06-cli-reference.md) |
+| Install Orkalio and build your first app | [Getting Started](guides/01-getting-started.md) |
+| Build a first app in Spanish | [Primeros pasos](guides/00-primeros-pasos.md) |
+| Learn types, modules, and SQLite | [Language Guide](guides/02-language-guide.md) |
+| Understand `db.read`, `db.write`, `net`, and boundaries | [Effects & Boundaries](guides/03-effects-and-boundaries.md) |
+| Browse UI components and props | [UI Component Catalog](guides/04-ui-components.md) |
+| Connect an AI agent via MCP | [AI Agent Protocol](guides/05-ai-agent-protocol.md) & [`llms.txt`](llms.txt) |
+| Look up CLI flags, targets, or error codes | [CLI & Diagnostics Reference](guides/06-cli-reference.md) |
 
-Las guías 07 a 19 son el [archivo histórico](guides/07-roadmap.md). Algunas usan los nombres originales de Aether. Para el comportamiento actual consulta `orkalio help --es`.
+Guides `07`–`19` are the [historical archive](guides/07-roadmap.md) from earlier Aether versions. Run `orkalio help` for current CLI behavior.
 
-## Usa el portal local
+## Run the Local Docs & Playground
 
-En la carpeta que contiene `orkalio.json`, con el compilador de desarrollo en el PATH y Bun o Node.js con SQLite, ejecuta
+Inside this directory (with `orkalio` on `PATH` and Node.js 22+ or Bun installed):
 
 ```sh
 orkalio doctor
 orkalio dev --port 3125
 ```
 
-Abre [el portal](http://localhost:3125). Busca «permisos», selecciona una sección y prueba el cambio de idioma. En **Prueba el compilador**, elige **Check** y ejecuta el ejemplo. El servidor local usa `orkalio` en el PATH o el ejecutable indicado por `ORKALIO_BIN`. Pulsa **Ctrl+C** al terminar.
+Open `http://localhost:3125` to browse sections, search instantaneously, switch languages, and run live `check`, `context`, `migrate`, `openapi`, and `bench` commands in the Playground. Press **Ctrl+C** to stop.
 
-El portal estático permite leer, buscar y copiar. Si tienes el paquete portátil, abre `leer.html`. La ejecución del playground necesita el servidor local. Usa código de confianza y mantén el servidor de desarrollo en tu equipo.
+## Edit & Rebuild the Portal
 
-## Modifica la documentación
+- [docs.oki](docs.oki) defines the portal views, state, and interactive panels.
+- [docs/content.oki](docs/content.oki) stores sections, code snippets, and generated CLI/MCP/UI tables.
+- [docs/spanish.oki](docs/spanish.oki) provides the Spanish translation layer.
+- [docs/api.oki](docs/api.oki) defines the REST endpoints (`/api/docs/*`, `/api/playground/run`) and inline tests.
+- [docs/playground.mjs](docs/playground.mjs) bridges the local `orkalio` binary with a 16 KiB / 3-second sandbox limit.
 
-- [docs.oki](docs.oki) define las pantallas y su estado. [docs/content.oki](docs/content.oki) contiene los ejemplos, las rutas de navegación y la referencia generada. [docs/spanish.oki](docs/spanish.oki) adapta el texto de cada sección.
-- [docs/api.oki](docs/api.oki) contiene las pruebas y los servicios REST. `GET /api/docs/sections` y `GET /api/docs/search?q=openapi` devuelven la referencia en inglés. La búsqueda en pantalla usa el idioma activo.
-- [docs/playground.mjs](docs/playground.mjs) es el adaptador local entre el servicio y el ejecutable. Acepta `check`, `context`, `migrate`, `openapi` y `bench`, con un límite de 16 KiB y tres segundos.
-- Los tutoriales y la referencia se mantienen separados siguiendo [Diátaxis](https://diataxis.fr/). En las guías activas, marca los ejemplos independientes con un bloque `oki` para incluirlos en las pruebas.
-
-Para regenerar los datos, usa Node.js y el compilador de esta versión. El primer comando actualiza las tablas y `llms.txt`. El segundo comprueba que la referencia está al día, prueba los ejemplos y compila los tres destinos.
+To sync generated reference tables from your local compiler binary and rebuild Web, Server, and Mobile outputs:
 
 ```sh
 node scripts/sync-reference.mjs
 bash scripts/build.sh
 ```
 
-El script escribe `dist/web`, `dist/server`, `dist/mobile` y los archivos estáticos de la raíz. Para distribuir la versión estática, conserva la carpeta `dist/web` completa, incluidas las guías enlazadas desde `llms.txt`. El código fuente para Expo se genera en `dist/mobile`. Sigue [la guía de Expo](https://docs.expo.dev/get-started/start-developing/) para usar un dispositivo.
+Related repositories: [Orkalio Compiler (`bujosa/orkalio`)](https://github.com/bujosa/orkalio) · [Todo Full-Stack App (`bujosa/orkalio-todo`)](https://github.com/bujosa/orkalio-todo) · [VS Code Extension (`bujosa/orkalio-vscode`)](https://github.com/bujosa/orkalio-vscode).

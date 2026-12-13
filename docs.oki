@@ -128,7 +128,7 @@ view BenchmarkPanel(spanish: Bool) uses [ui] {
 
 view DocsPortal() uses [ui, net] {
   state menu_open: Bool = false
-  state spanish: Bool = true
+  state spanish: Bool = false
   state active_slug: String = "overview"
   state search_query: String = ""
   state ui_cat: String = "Display (20)"

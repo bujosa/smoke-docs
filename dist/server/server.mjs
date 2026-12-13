@@ -2259,12 +2259,12 @@ const __aeRuntimeVersion = "aether-v1.5.0-dev.12";
 const __aeEmptyParams = Object.freeze(Object.create(null));
 const __aeEmptyAllowed = Object.freeze([]);
 function __ae_normStaticPath(raw) {
-let s = String(raw || "/");
-const q = s.indexOf("?");
-if (q !== -1) s = s.slice(0, q);
-const h = s.indexOf("#");
-if (h !== -1) s = s.slice(0, h);
+let s = typeof raw === "string" ? raw : String(raw || "/");
 let end = s.length;
+const q = s.indexOf("?");
+if (q !== -1) end = q;
+const h = s.indexOf("#");
+if (h !== -1 && h < end) end = h;
 while (end > 1 && s.charCodeAt(end - 1) === 47) end--;
 return end === s.length ? s : s.slice(0, end);
 }
@@ -2272,21 +2272,58 @@ function __ae_routeParts(path) {
 const clean = __ae_normStaticPath(path);
 return clean.length > 1 ? clean.slice(1).split("/") : [];
 }
+function __ae_makeTrieNode() {
+return { statics: null, param: null, byMethod: null, methods: null, viewRoute: null };
+}
+function __ae_insertTrie(root, parts, route) {
+let node = root;
+for (let i = 0; i < parts.length; i++) {
+const part = parts[i];
+if (part.charCodeAt(0) === 58) { // ':'
+const name = part.slice(1);
+if (!node.param) node.param = { name, next: __ae_makeTrieNode() };
+node = node.param.next;
+} else {
+if (!node.statics) node.statics = new Map();
+let next = node.statics.get(part);
+if (!next) {
+next = __ae_makeTrieNode();
+node.statics.set(part, next);
+}
+node = next;
+}
+}
+if (route.method) {
+if (!node.byMethod) {
+node.byMethod = new Map();
+node.methods = [];
+}
+if (!node.byMethod.has(route.method)) {
+node.byMethod.set(route.method, route);
+node.methods.push(route.method);
+}
+} else if (!node.viewRoute) {
+node.viewRoute = route;
+}
+}
 function __ae_routeTable(routes) {
-const byLength = new Map();
 const staticByMethod = new Map();
 const staticByPath = new Map();
 const staticAllowed = new Map();
+const trie = __ae_makeTrieNode();
 let hasDynamic = false;
 let fallback = routes[0];
-for (const route of routes) {
+for (let i = 0; i < routes.length; i++) {
+const route = routes[i];
 const parts = __ae_routeParts(route.path);
 if (!parts.length) fallback = route;
-if (!byLength.has(parts.length)) byLength.set(parts.length, []);
-byLength.get(parts.length).push({route, parts});
-const isDynamic = parts.some(p => p.startsWith(":"));
+let isDynamic = false;
+for (let j = 0; j < parts.length; j++) {
+if (parts[j].charCodeAt(0) === 58) { isDynamic = true; break; }
+}
 if (isDynamic) {
 hasDynamic = true;
+__ae_insertTrie(trie, parts, route);
 } else {
 const keyPath = "/" + parts.join("/");
 if (route.method) {
@@ -2301,65 +2338,110 @@ if (!allowed.includes(route.method)) allowed.push(route.method);
 } else if (!staticByPath.has(keyPath)) {
 staticByPath.set(keyPath, route);
 }
+__ae_insertTrie(trie, parts, route);
 }
 }
-for (const group of byLength.values()) {
-group.sort((a, b) => {
-for (let i = 0; i < a.parts.length; i++) {
-const diff = Number(a.parts[i].startsWith(":")) - Number(b.parts[i].startsWith(":"));
-if (diff) return diff;
+return { trie, fallback, staticByMethod, staticByPath, staticAllowed, hasDynamic };
 }
-return 0;
-});
+function __ae_trieWalk(node, clean, pos, len, hasPct, method, params, allowedOut) {
+if (pos > len) {
+if (method !== null) {
+if (node.byMethod) {
+const hit = node.byMethod.get(method);
+if (hit) return hit;
+if (allowedOut && node.methods) {
+for (let i = 0; i < node.methods.length; i++) {
+const m = node.methods[i];
+if (!allowedOut.includes(m)) allowedOut.push(m);
 }
-return {byLength, fallback, staticByMethod, staticByPath, staticAllowed, hasDynamic};
+}
+}
+return null;
+}
+return node.viewRoute || null;
+}
+let slash = clean.indexOf("/", pos);
+const segEnd = slash === -1 ? len : slash;
+const nextPos = slash === -1 ? len + 1 : slash + 1;
+let seg = clean.slice(pos, segEnd);
+if (hasPct && seg.indexOf("%") !== -1) {
+try { seg = decodeURIComponent(seg); } catch (_) {}
+}
+if (node.statics) {
+const child = node.statics.get(seg);
+if (child) {
+const hit = __ae_trieWalk(child, clean, nextPos, len, hasPct, method, params, allowedOut);
+if (hit) return hit;
+}
+}
+if (node.param && seg.length > 0) {
+const pName = node.param.name;
+const prev = params[pName];
+params[pName] = seg;
+const hit = __ae_trieWalk(node.param.next, clean, nextPos, len, hasPct, method, params, allowedOut);
+if (hit) return hit;
+if (prev === undefined) delete params[pName];
+else params[pName] = prev;
+}
+return null;
 }
 function __ae_matchRoute(table, pathname, method = null) {
 const clean = __ae_normStaticPath(pathname);
-if (clean.indexOf("%") === -1) {
+const hasPct = clean.indexOf("%") !== -1;
+if (!hasPct) {
 if (method !== null) {
 const exact = table.staticByMethod.get(method + " " + clean);
-if (exact) return {route: exact, params: __aeEmptyParams, allowedMethods: __aeEmptyAllowed};
+if (exact) return { route: exact, params: __aeEmptyParams, allowedMethods: __aeEmptyAllowed };
 if (!table.hasDynamic) {
-return {route: null, params: __aeEmptyParams, allowedMethods: table.staticAllowed.get(clean) || __aeEmptyAllowed};
+return { route: null, params: __aeEmptyParams, allowedMethods: table.staticAllowed.get(clean) || __aeEmptyAllowed };
 }
 } else {
 const exact = table.staticByPath.get(clean);
-if (exact) return {route: exact, params: __aeEmptyParams};
+if (exact) return { route: exact, params: __aeEmptyParams };
+if (!table.hasDynamic) return table.fallback ? { route: table.fallback, params: __aeEmptyParams } : null;
 }
-}
-const actual = (clean.length > 1 ? clean.slice(1).split("/") : []).map(part => {
-try { return decodeURIComponent(part); } catch { return part; }
-});
-const allowedMethods = [];
-for (const {route, parts} of table.byLength.get(actual.length) || []) {
-if (!parts.every((part, i) => part.startsWith(":") ? actual[i] !== "" : part === actual[i])) continue;
-if (method !== null && route.method !== method) {
-if (!allowedMethods.includes(route.method)) allowedMethods.push(route.method);
-continue;
 }
 const params = Object.create(null);
-for (let i = 0; i < parts.length; i++) {
-if (parts[i].startsWith(":")) params[parts[i].slice(1)] = actual[i];
+const len = clean.length;
+const startPos = len > 1 ? 1 : len + 1;
+const hit = __ae_trieWalk(table.trie, clean, startPos, len, hasPct, method, params, null);
+if (hit) {
+return method !== null
+? { route: hit, params, allowedMethods: __aeEmptyAllowed }
+: { route: hit, params };
 }
-return {route, params, allowedMethods};
+if (method !== null) {
+const allowedMethods = [];
+__ae_trieWalk(table.trie, clean, startPos, len, hasPct, method, Object.create(null), allowedMethods);
+return { route: null, params: __aeEmptyParams, allowedMethods };
 }
-if (method !== null) return {route: null, params: __aeEmptyParams, allowedMethods};
-return table.fallback ? {route: table.fallback, params: __aeEmptyParams} : null;
+return table.fallback ? { route: table.fallback, params: __aeEmptyParams } : null;
 }
 function __ae_parseScalar(raw, kind, name) {
 if (raw == null) throw new Error(`missing required parameter '${name}'`);
-const s = String(raw);
+const s = typeof raw === "string" ? raw : String(raw);
 if (kind === "Int") {
-const n = Number(s);
-if (!/^-?\d+$/.test(s.trim()) || !Number.isSafeInteger(n)) {
+let start = 0;
+let end = s.length;
+while (start < end && s.charCodeAt(start) <= 32) start++;
+while (end > start && s.charCodeAt(end - 1) <= 32) end--;
+let i = start;
+if (i < end && s.charCodeAt(i) === 45) i++;
+if (i >= end) throw new Error(`parameter '${name}' must be a safe integer`);
+for (; i < end; i++) {
+const c = s.charCodeAt(i);
+if (c < 48 || c > 57) throw new Error(`parameter '${name}' must be a safe integer`);
+}
+const n = Number(start === 0 && end === s.length ? s : s.slice(start, end));
+if (!Number.isSafeInteger(n)) {
 throw new Error(`parameter '${name}' must be a safe integer`);
 }
 return n;
 }
 if (kind === "Float") {
-const n = Number(s);
-if (!s.trim() || !Number.isFinite(n)) throw new Error(`parameter '${name}' must be a number`);
+const trimmed = s.trim();
+const n = Number(trimmed);
+if (!trimmed || !Number.isFinite(n)) throw new Error(`parameter '${name}' must be a number`);
 return n;
 }
 if (kind === "Bool") {
@@ -3785,7 +3867,21 @@ const useGzip = jsonStr.length >= 1024 && __aeAcceptsGzip(webReq.headers.get("ac
 const body = useGzip ? __aeNodeZlib.gzipSync(Buffer.from(jsonStr, "utf8"), { level: 6 }) : jsonStr;
 const dur = Math.max(0, performance.now() - reqHrStart);
 __aeRecordMetric(method, pathname, status, dur);
-const hdrs = {
+let hdrs;
+if (!useGzip && !extraHdrs && !__aeOrigins) {
+hdrs = {
+"Content-Type": "application/json; charset=utf-8",
+"X-Content-Type-Options": "nosniff",
+"X-Frame-Options": "DENY",
+"Referrer-Policy": "strict-origin-when-cross-origin",
+"Access-Control-Allow-Origin": "*",
+"Access-Control-Allow-Headers": "Content-Type, Authorization",
+"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+"X-Request-Id": reqId,
+"Server-Timing": `app;dur=${dur.toFixed(2)}`,
+};
+} else {
+hdrs = {
 "Content-Type": "application/json; charset=utf-8",
 "X-Content-Type-Options": "nosniff",
 "X-Frame-Options": "DENY",
@@ -3799,7 +3895,8 @@ hdrs["Content-Encoding"] = "gzip";
 hdrs["Vary"] = "Accept-Encoding";
 }
 if (extraHdrs) Object.assign(hdrs, extraHdrs);
-__aeApplyMetaHeaders(hdrs, webReq.headers.get("origin"), reqId, dur);
+__aeApplyMetaHeaders(hdrs, __aeOrigins ? webReq.headers.get("origin") : null, reqId, dur);
+}
 if (__aeLogJson) {
 const fwd = (webReq.headers.get("x-forwarded-for") || "").split(",")[0].trim();
 console.log(JSON.stringify({
@@ -3816,6 +3913,49 @@ return new Response(body, { status, headers: hdrs });
 };
 const __aeBunJson = (webReq, pathname, method, reqHrStart, reqId, status, payload, extraHdrs) =>
 __aeBunRawJson(webReq, pathname, method, reqHrStart, reqId, status, JSON.stringify(payload), extraHdrs);
+const __aeBunFinishRoute = (webReq, pathname, method, reqHrStart, reqId, r, cacheKey, extraHdrs, result, genBefore) => {
+const { status: outStatus, json: outJson } = __ae_httpResponseJson(r, result);
+if (cacheKey && outStatus === 200) {
+__aeMetrics.cacheMisses += 1;
+__ae_cacheSet(cacheKey, outStatus, outJson, r.cacheTtl, genBefore);
+if (!extraHdrs) extraHdrs = {};
+extraHdrs["X-Aether-Cache"] = "MISS";
+}
+return __aeBunRawJson(webReq, pathname, method, reqHrStart, reqId, outStatus, outJson, extraHdrs);
+};
+const __aeBunHandleErr = (webReq, pathname, method, reqHrStart, reqId, e) => {
+if (e && e.statusCode === 413) return __aeBunJson(webReq, pathname, method, reqHrStart, reqId, 413, { error: "Request payload exceeds 1 MiB limit" }, null);
+if (e && (e.statusCode === 401 || e.statusCode === 403)) return __aeBunJson(webReq, pathname, method, reqHrStart, reqId, e.statusCode, { error: e.message || "Unauthorized" }, null);
+const failure = __ae_dataFailure(e);
+if (failure) return __aeBunJson(webReq, pathname, method, reqHrStart, reqId, failure.status, { error: failure.message }, null);
+console.error("[aether] HTTP route error:", e);
+return __aeBunJson(webReq, pathname, method, reqHrStart, reqId, 500, { error: "Internal server error" }, null);
+};
+const __aeBunInvoke = (webReq, rawUrl, pathname, method, reqHrStart, reqId, r, params, reqUser, reqCtx, cacheKey, extraHdrs, rawBody, parsedJson) => {
+let args;
+try {
+args = r.extract(params, r.usesQuery ? new URL(rawUrl) : null, rawBody, parsedJson);
+} catch (e) {
+return __aeBunJson(webReq, pathname, method, reqHrStart, reqId, 400, { error: String((e && e.message) || e) }, null);
+}
+const genBefore = __aeDbWriteGen;
+__aeMetrics.restCalls += 1;
+const svc = __aetherServices[r.service];
+try {
+const out = __aeNeedsReqStore
+? __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[r.fnName](...args))
+: svc[r.fnName](...args);
+if (out && typeof out.then === "function") {
+return out.then(
+(val) => __aeBunFinishRoute(webReq, pathname, method, reqHrStart, reqId, r, cacheKey, extraHdrs, val, genBefore),
+(e) => __aeBunHandleErr(webReq, pathname, method, reqHrStart, reqId, e)
+);
+}
+return __aeBunFinishRoute(webReq, pathname, method, reqHrStart, reqId, r, cacheKey, extraHdrs, out, genBefore);
+} catch (e) {
+return __aeBunHandleErr(webReq, pathname, method, reqHrStart, reqId, e);
+}
+};
 const __bunSrv = Bun.serve({
 port: PORT,
 ...(__aeHost ? {hostname: __aeHost} : {}),
@@ -3888,46 +4028,6 @@ return typeof hit.payload === "string"
 : __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, hit.status, hit.payload, extraHdrs);
 }
 }
-const finishRoute = (result, genBefore) => {
-const { status: outStatus, json: outJson } = __ae_httpResponseJson(r, result);
-if (cacheKey && outStatus === 200) {
-__aeMetrics.cacheMisses += 1;
-__ae_cacheSet(cacheKey, outStatus, outJson, r.cacheTtl, genBefore);
-if (!extraHdrs) extraHdrs = {};
-extraHdrs["X-Aether-Cache"] = "MISS";
-}
-return __aeBunRawJson(webReq, pathname, method, __reqHrStart, __reqId, outStatus, outJson, extraHdrs);
-};
-const handleErr = (e) => {
-if (e && e.statusCode === 413) return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 413, { error: "Request payload exceeds 1 MiB limit" }, null);
-if (e && (e.statusCode === 401 || e.statusCode === 403)) return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, e.statusCode, { error: e.message || "Unauthorized" }, null);
-const failure = __ae_dataFailure(e);
-if (failure) return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, failure.status, { error: failure.message }, null);
-console.error("[aether] HTTP route error:", e);
-return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 500, { error: "Internal server error" }, null);
-};
-const invoke = (rawBody, parsedJson) => {
-let args;
-try {
-args = r.extract(matched.params, r.usesQuery ? new URL(rawUrl) : null, rawBody, parsedJson);
-} catch (e) {
-return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 400, { error: String((e && e.message) || e) }, null);
-}
-const genBefore = __aeDbWriteGen;
-__aeMetrics.restCalls += 1;
-const svc = __aetherServices[r.service];
-try {
-const out = __aeNeedsReqStore
-? __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[r.fnName](...args))
-: svc[r.fnName](...args);
-if (out && typeof out.then === "function") {
-return out.then((val) => finishRoute(val, genBefore), handleErr);
-}
-return finishRoute(out, genBefore);
-} catch (e) {
-return handleErr(e);
-}
-};
 if (method === "POST" || method === "PUT" || method === "PATCH") {
 return webReq.arrayBuffer().then((ab) => {
 if (ab.byteLength > MAX_BODY_BYTES) {
@@ -3940,10 +4040,10 @@ try { parsedJson = JSON.parse(rawBody); } catch (_) {
 return __aeBunJson(webReq, pathname, method, __reqHrStart, __reqId, 400, { error: "Invalid JSON body" }, null);
 }
 }
-return invoke(rawBody, parsedJson);
-}, handleErr);
+return __aeBunInvoke(webReq, rawUrl, pathname, method, __reqHrStart, __reqId, r, matched.params, reqUser, reqCtx, cacheKey, extraHdrs, rawBody, parsedJson);
+}, (e) => __aeBunHandleErr(webReq, pathname, method, __reqHrStart, __reqId, e));
 }
-return invoke("", undefined);
+return __aeBunInvoke(webReq, rawUrl, pathname, method, __reqHrStart, __reqId, r, matched.params, reqUser, reqCtx, cacheKey, extraHdrs, "", undefined);
 } else if (matched.allowedMethods.length > 0) {
 const __reqHrStart = performance.now();
 const __reqId = __aeNextReqId(webReq.headers.get("x-request-id"));
@@ -4049,7 +4149,146 @@ closeAllConnections() {},
 listen(_p, _host, cb) { if (cb) cb(); },
 };
 } else {
+const __aeNodeSendDirect = (req, res, pathname, method, reqHrStart, reqId, status, jsonStr, extraHdrs) => {
+const useGzip = jsonStr.length >= 1024 && __aeAcceptsGzip(req.headers["accept-encoding"]);
+let body;
+let byteLen;
+if (useGzip) {
+body = __aeNodeZlib.gzipSync(Buffer.from(jsonStr, "utf8"), { level: 6 });
+byteLen = body.length;
+} else {
+body = jsonStr;
+byteLen = Buffer.byteLength(jsonStr);
+}
+const dur = Math.max(0, performance.now() - reqHrStart);
+__aeRecordMetric(method, pathname, status, dur);
+let headers;
+if (!useGzip && !extraHdrs && !__aeOrigins) {
+headers = {
+"Content-Type": "application/json; charset=utf-8",
+"Content-Length": String(byteLen),
+"X-Content-Type-Options": "nosniff",
+"X-Frame-Options": "DENY",
+"Referrer-Policy": "strict-origin-when-cross-origin",
+"Access-Control-Allow-Origin": "*",
+"Access-Control-Allow-Headers": "Content-Type, Authorization",
+"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+"X-Request-Id": reqId,
+"Server-Timing": `app;dur=${dur.toFixed(2)}`,
+};
+} else {
+headers = {
+"Content-Type": "application/json; charset=utf-8",
+"Content-Length": String(byteLen),
+"X-Content-Type-Options": "nosniff",
+"X-Frame-Options": "DENY",
+"Referrer-Policy": "strict-origin-when-cross-origin",
+"Access-Control-Allow-Origin": "*",
+"Access-Control-Allow-Headers": "Content-Type, Authorization",
+"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+};
+if (useGzip) {
+headers["Content-Encoding"] = "gzip";
+headers["Vary"] = "Accept-Encoding";
+}
+if (extraHdrs) Object.assign(headers, extraHdrs);
+__aeApplyMetaHeaders(headers, req.headers.origin, reqId, dur);
+}
+res.writeHead(status, headers);
+res.end(body);
+};
+const __aeNodeFinish = (req, res, pathname, method, reqHrStart, reqId, r, cacheKey, extraHdrs, result, genBefore) => {
+const { status: outStatus, json: outJson } = __ae_httpResponseJson(r, result);
+if (cacheKey && outStatus === 200) {
+__aeMetrics.cacheMisses += 1;
+__ae_cacheSet(cacheKey, outStatus, outJson, r.cacheTtl, genBefore);
+if (!extraHdrs) extraHdrs = {};
+extraHdrs["X-Aether-Cache"] = "MISS";
+}
+__aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, outStatus, outJson, extraHdrs);
+};
+const __aeNodeErr = (req, res, pathname, method, reqHrStart, reqId, e) => {
+if (e && e.statusCode === 413) { __aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, 413, '{"error":"Request payload exceeds 1 MiB limit"}', null); return; }
+if (e && (e.statusCode === 401 || e.statusCode === 403)) { __aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, e.statusCode, JSON.stringify({ error: e.message || "Unauthorized" }), null); return; }
+const failure = __ae_dataFailure(e);
+if (failure) { __aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, failure.status, JSON.stringify({ error: failure.message }), null); return; }
+console.error("[aether] HTTP route error:", e);
+__aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, 500, '{"error":"Internal server error"}', null);
+};
 server = __aeNodeHttp.createServer((req, res) => {
+const method = req.method || "GET";
+if (!__aeCloudSync.ready && !__aeLogJson && __aetherHttpRoutes.length > 0 && (method === "GET" || method === "DELETE" || method === "HEAD")) {
+const rawUrl = req.url || "/";
+if (rawUrl.charCodeAt(1) !== 95) {
+const qIdx = rawUrl.indexOf("?");
+const pathname = qIdx === -1 ? rawUrl : rawUrl.slice(0, qIdx);
+const search = qIdx === -1 ? "" : rawUrl.slice(qIdx);
+if (!__aeOrigins || __aeOriginAllowed(req.headers.origin)) {
+const matched = __ae_matchRoute(__ae_httpTable, pathname, method);
+if (matched.route) {
+const r = matched.route;
+const reqHrStart = performance.now();
+const reqId = __aeNextReqId(req.headers["x-request-id"]);
+const reqUser = (__aeNeedsReqStore || r.auth) ? extractBearerUser(req) : null;
+if (r.auth === "user" || r.auth === "admin") {
+if (!reqUser) { __aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, 401, '{"error":"No autorizado: token ausente o inválido"}', null); return; }
+if (r.auth === "admin" && reqUser.role !== "admin") { __aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, 403, '{"error":"Acceso denegado: se requiere rol admin"}', null); return; }
+}
+const reqCtx = (r.rateLimit > 0 || __aeNeedsReqStore) ? __ae_reqCtx(req, pathname) : null;
+let extraHdrs = null;
+if (r.rateLimit > 0) {
+const rl = __ae_checkRateLimit(`${reqCtx.ip}:http:${r.method}:${r.path}`, r.rateLimit);
+if (rl.headers) extraHdrs = Object.assign({}, rl.headers);
+if (!rl.ok) {
+__aeMetrics.rateLimited += 1;
+__aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, 429, '{"error":"Too Many Requests"}', extraHdrs);
+return;
+}
+}
+const cacheKey = r.cacheTtl > 0 && method === "GET"
+? `http:${pathname}${search}:${reqUser ? reqUser.id + ":" + reqUser.role : "anon"}`
+: null;
+if (cacheKey) {
+const hit = __ae_cacheGet(cacheKey);
+if (hit) {
+__aeMetrics.cacheHits += 1;
+__aeMetrics.restCalls += 1;
+if (!extraHdrs) extraHdrs = {};
+extraHdrs["X-Aether-Cache"] = "HIT";
+__aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, hit.status, typeof hit.payload === "string" ? hit.payload : JSON.stringify(hit.payload), extraHdrs);
+return;
+}
+}
+let args;
+try {
+args = r.extract(matched.params, r.usesQuery ? new URL(pathname + search, "http://localhost") : null, "", undefined);
+} catch (e) {
+__aeNodeSendDirect(req, res, pathname, method, reqHrStart, reqId, 400, JSON.stringify({ error: String((e && e.message) || e) }), null);
+return;
+}
+const genBefore = __aeDbWriteGen;
+__aeMetrics.restCalls += 1;
+const svc = __aetherServices[r.service];
+try {
+const out = __aeNeedsReqStore
+? __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[r.fnName](...args))
+: svc[r.fnName](...args);
+if (out && typeof out.then === "function") {
+out.then(
+(val) => __aeNodeFinish(req, res, pathname, method, reqHrStart, reqId, r, cacheKey, extraHdrs, val, genBefore),
+(e) => __aeNodeErr(req, res, pathname, method, reqHrStart, reqId, e)
+);
+} else {
+__aeNodeFinish(req, res, pathname, method, reqHrStart, reqId, r, cacheKey, extraHdrs, out, genBefore);
+}
+} catch (e) {
+__aeNodeErr(req, res, pathname, method, reqHrStart, reqId, e);
+}
+return;
+}
+}
+}
+}
 __aeHandleHttp(req, res).catch(() => {
 if (!res.headersSent) sendJson(res, 500, {error: "Internal server error"});
 else res.end();
