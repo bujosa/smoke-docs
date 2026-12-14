@@ -6,20 +6,7 @@ const None={_tag:"None"};function none(){return None;}
 function Ok(value){return ok(value);}
 function Err(error){return err(error);}
 function Some(value){return some(value);}
-function __ae_to_string(v){return v!=null&&typeof v==="object"&&typeof v._tag==="string"?v._tag:String(v);}
-function __ae_is_ok(v){return Boolean(v&&v._tag==="Ok");}
-function __ae_is_err(v){return Boolean(v&&v._tag==="Err");}
-function __ae_is_some(v){return Boolean(v&&v._tag==="Some");}
-function __ae_is_none(v){return Boolean(v&&v._tag==="None");}
-class __ae$Panic extends Error{}
-function __ae_unwrap(v){if(v&&(v._tag==="Ok"||v._tag==="Some"))return v.value;throw new __ae$Panic("unwrap failed: the value is "+__ae_show(v,true));}
-function __ae_unwrap_or(v,fallback){if(v&&(v._tag==="Ok"||v._tag==="Some"))return v.value;return fallback;}
 function __ae_is_empty(v){return __ae_len(v)===0;}
-function __ae_first(arr){return Array.isArray(arr)&&arr.length>0?some(arr[0]):None;}
-function __ae_last(arr){return Array.isArray(arr)&&arr.length>0?some(arr[arr.length-1]):None;}
-function __ae_map_get(m,k){return(m&&typeof m==="object"&&Object.prototype.hasOwnProperty.call(m,k))?some(m[k]):None;}
-function __ae_map_has(m,k){return Boolean(m&&typeof m==="object"&&Object.prototype.hasOwnProperty.call(m,k));}
-function __ae_try(v){if(v&&(v._tag==="Ok"||v._tag==="Some"))return v.value;throw{__aeBail:true,v};}
 function __ae_ok_or(v,e){return(v&&v._tag==="Some")?ok(v.value):err(e);}
 function __ae_eq(a,b){if(a===b)return true;if(a==null||b==null||typeof a!=="object"||typeof b!=="object")return false;if(Array.isArray(a)||Array.isArray(b)){if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;for(let i=0;i<a.length;i++){if(!__ae_eq(a[i],b[i]))return false;}
 return true;}
@@ -33,8 +20,6 @@ let out="";for(let i=0;i<16;i++)out+=Math.floor(Math.random()*16).toString(16);r
 function now(){return Date.now();}
 function __ae_show(v,nested){if(typeof v==="string")return nested?JSON.stringify(v):v;if(v===null||v===undefined)return"none";if(typeof v==="function")return"<fn>";if(typeof v!=="object")return String(v);if(Array.isArray(v))return"["+v.map((x)=>__ae_show(x,true)).join(", ")+"]";const proto=Object.getPrototypeOf(v);if(proto!==Object.prototype&&proto!==null)return null;if(typeof v._tag==="string"){if(v._tag==="None")return"none";if(v._tag==="Ok")return"ok("+__ae_show(v.value,true)+")";if(v._tag==="Err")return"err("+__ae_show(v.error,true)+")";if(v._tag==="Some")return"some("+__ae_show(v.value,true)+")";return"value"in v?v._tag+"("+__ae_show(v.value,true)+")":v._tag;}
 const fields=Object.keys(v).map((k)=>{const shown=__ae_show(v[k],true);return(/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)?k:JSON.stringify(k))+": "+(shown===null?String(v[k]):shown);});return"{"+fields.join(", ")+"}";}
-function __ae_text(v){const shown=__ae_show(v,false);return shown===null?String(v):shown;}
-function __ae_assert_eq(left,right,equal,label){if(__ae_eq(left,right)===equal)return;const show=(v)=>{const s=__ae_show(v,true);return s===null?String(v):s;};throw new __ae$Panic(label+"\n  left:  "+show(left)+"\n  right: "+show(right));}
 function print(...args){console.log(...args.map((a)=>{const shown=__ae_show(a,false);return shown===null?a:shown;}));}
 function floor(n){return Math.floor(Number(n));}
 function ceil(n){return Math.ceil(Number(n));}
@@ -42,45 +27,21 @@ function round(n){return Math.round(Number(n));}
 function min(...a){return Math.min(...a);}
 function max(...a){return Math.max(...a);}
 function abs(n){return Math.abs(Number(n));}
-function __ae_range(start,end,inclusive){const s=Math.trunc(Number(start)||0);const e=Math.trunc(Number(end)||0);const len=inclusive?(e-s+1):(e-s);if(len<=0)return[];return Array.from({length:len},(_,i)=>s+i);}
 function __ae_find(arr,pred){if(!Array.isArray(arr))return None;for(let i=0;i<arr.length;i++){if(pred(arr[i],i))return some(arr[i]);}
 return None;}
-function __ae_reduce(arr,a,b){if(!Array.isArray(arr))return a;if(typeof b==="function")return arr.reduce(b,a);if(typeof a==="function")return b===undefined?arr.reduce(a):arr.reduce(a,b);return a;}
-function __ae_sum(arr){if(!Array.isArray(arr))return 0;let total=0;for(const x of arr)total+=Number(x)||0;return total;}
-function __ae_unique(arr){if(!Array.isArray(arr))return[];const out=[];for(const x of arr){if(!out.some((y)=>__ae_eq(y,x)))out.push(x);}
-return out;}
-function __ae_parse_int(s){const t=String(s??"").trim();if(!/^-?\d+$/.test(t))return None;const n=Number(t);return Number.isSafeInteger(n)?some(n):None;}
-function __ae_parse_float(s){const t=String(s??"").trim();if(!t)return None;const n=Number(t);return Number.isFinite(n)?some(n):None;}
-function __ae_map_set(m,k,v){if(m&&typeof m==="object")m[String(k)]=v;}
-function __ae_map_remove(m,k){if(!m||typeof m!=="object")return false;const key=String(k);if(!Object.prototype.hasOwnProperty.call(m,key))return false;delete m[key];return true;}
 let __ae_taskContext;const time={wait(ms){return new Promise((resolve,reject)=>{const signal=__ae_taskContext?.getStore();const timer=setTimeout(()=>{signal?.removeEventListener("abort",cancel);resolve();},Math.max(0,Number(ms)||0));function cancel(){clearTimeout(timer);reject(new Error("Task cancelled"));}
 if(signal?.aborted)cancel();else signal?.addEventListener("abort",cancel,{once:true});});},now(){return Date.now();},iso(){return new Date().toISOString();},};const log={info:(...a)=>console.log("[aether]",...a),warn:(...a)=>console.warn("[aether]",...a),error:(...a)=>console.error("[aether]",...a),};function __ae_kind(v){if(v===null)return"null";if(Array.isArray(v))return"List";if(typeof v==="number")return Number.isInteger(v)?"Int":"Float";if(typeof v==="string")return"String";if(typeof v==="boolean")return"Bool";return typeof v;}
 function __ae_fail(path,msg){throw new Error(path+": "+msg);}
 function __ae_own(o,k){return Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;}
-function __ae_dec_any(v,p){return v;}
-function __ae_dec_void(v,p){return undefined;}
 function __ae_dec_string(v,p){if(typeof v!=="string")__ae_fail(p,"expected String, got "+__ae_kind(v));return v;}
 function __ae_dec_int(v,p){if(typeof v!=="number"||!Number.isInteger(v))__ae_fail(p,"expected Int, got "+__ae_kind(v));return v;}
-function __ae_dec_float(v,p){if(typeof v!=="number"||!Number.isFinite(v))__ae_fail(p,"expected Float, got "+__ae_kind(v));return v;}
-function __ae_dec_bool(v,p){if(typeof v!=="boolean")__ae_fail(p,"expected Bool, got "+__ae_kind(v));return v;}
 function __ae_dec_list(v,p,f){if(!Array.isArray(v))__ae_fail(p,"expected List, got "+__ae_kind(v));return v.map((x,i)=>f(x,p+"["+i+"]"));}
-function __ae_dec_option(v,p,f){if(v===null||v===undefined)return None;if(typeof v==="object"&&v._tag==="None")return None;if(typeof v==="object"&&v._tag==="Some")return some(f(v.value,p));return some(f(v,p));}
-function __ae_dec_result(v,p,fo,fe){if(v&&typeof v==="object"&&v._tag==="Ok")return ok(fo(v.value,p));if(v&&typeof v==="object"&&v._tag==="Err")return err(fe(v.error,p));return __ae_fail(p,"expected Result (Ok/Err), got "+__ae_kind(v));}
-function __ae_dec_map(v,p,f){if(v===null||typeof v!=="object"||Array.isArray(v))__ae_fail(p,"expected Map, got "+__ae_kind(v));const out={};for(const k of Object.keys(v)){if(k==="__proto__"||k==="constructor"||k==="prototype")continue;out[k]=f(v[k],p+"."+k);}
-return out;}
-function __ae_dec_enum(v,p,name,units,payloads){if(typeof v==="string"){if(units.includes(v))return v;return __ae_fail(p,"'"+v+"' is not a variant of "+name);}
-if(v&&typeof v==="object"&&typeof v._tag==="string"
-&&Object.prototype.hasOwnProperty.call(payloads,v._tag)){return{_tag:v._tag,value:payloads[v._tag](v.value,p+"."+v._tag)};}
-return __ae_fail(p,"expected "+name+", got "+__ae_kind(v));}
 function __ae_dec_object(v,p,name){if(v===null||typeof v!=="object"||Array.isArray(v)){__ae_fail(p,"expected "+name+" object, got "+__ae_kind(v));}
 return v;}
 function __ae_errmsg(e){return String(e&&e.message?e.message:e);}
-function __ae_json_decode(dec,text){if(typeof text!=="string")return err("json.decode expects a String");let raw;try{raw=JSON.parse(text);}catch(e){return err("Invalid JSON: "+__ae_errmsg(e));}
-try{return ok(dec(raw,"$"));}catch(e){return err(__ae_errmsg(e));}}
 function __ae_extern_value(kind,raw,label,d1,d2){if(kind==="result"){if(raw&&typeof raw==="object"&&raw._tag==="Err")return err(d2(raw.error,label));if(raw&&typeof raw==="object"&&raw._tag==="Ok")return ok(d1(raw.value,label));return ok(d1(raw,label));}
 if(kind==="option"){if(raw===null||raw===undefined)return None;if(typeof raw==="object"&&raw._tag==="None")return None;if(typeof raw==="object"&&raw._tag==="Some")return some(d1(raw.value,label));return some(d1(raw,label));}
 return d1(raw,label);}
-function __ae$requestScope(timeoutMs){const group=__ae_taskContext?.getStore();if(group?.aborted)throw new Error("Task cancelled");const controller=typeof AbortController!=="undefined"?new AbortController():null;const timer=controller?setTimeout(()=>controller.abort(),timeoutMs):null;const stop=()=>controller?.abort();group?.addEventListener("abort",stop,{once:true});return{controller,finish(){if(timer)clearTimeout(timer);group?.removeEventListener("abort",stop);if(group?.aborted)throw new Error("Task cancelled");}};}
 const __aeMailbox=[];function __ae_bindProviders(){return{ai:{},email:{}};}
 function __ae_db_plain(v){if(v&&typeof v==="object"&&v._tag==="Some")return v.value;if(v===undefined||(v&&typeof v==="object"&&v._tag==="None"))return null;return v;}
 function __ae_db_is_thenable(v){return Boolean(v&&typeof v==="object"&&typeof v.then==="function");}
@@ -230,22 +191,7 @@ return true;},stores(){const out={};for(const[sName,store]of storeMap.entries())
 :"";out[sName]={driver:info?.driver||store.driver,models:modelLists.get(sName)||[],...(urlEnv?{configured_uri_scheme:String(urlEnv).split(":")[0]}:{}),};}
 return out;},all(name){return forModel(name).all(name);},find(name,id){return forModel(name).find(name,id);},exists(name,id){return forModel(name).exists(name,id);},children(name,fkField,parentId){return forModel(name).children(name,fkField,parentId);},parent(name,fkId){return forModel(name).parent(name,fkId);},where(name,filters){return forModel(name).where(name,filters);},first(name,filters){return forModel(name).first(name,filters);},count(name,filters){return forModel(name).count(name,filters);},search(name,query,opts){return forModel(name).search(name,query,opts);},insert(name,record){return forModel(name).insert(name,record);},upsert(name,record){return forModel(name).upsert(name,record);},update(name,id,record){return forModel(name).update(name,id,record);},patch(name,id,fields){return forModel(name).patch(name,id,fields);},delete(name,id){return forModel(name).delete(name,id);},delete_where(name,filters){return forModel(name).delete_where(name,filters);},transaction(fn){const stores=[...storeMap.values()];if(stores.length===1)return stores[0].transaction(fn);const runNested=(idx)=>idx>=stores.length?fn():stores[idx].transaction(()=>runNested(idx+1));return runNested(0);},reset(){for(const store of storeMap.values())store.reset?.();},close(){for(const store of storeMap.values())store.close?.();},};}
 const db=await createAetherDb();const __aeAuthStore=new AsyncLocalStorage();const __aeAuthSecret=(typeof process!=="undefined"&&process.env.AETHER_AUTH_SECRET)
-||crypto.randomBytes(32).toString("hex");let __aeTestAuthUser=null;function __aeSignPayload(payload){const body=Buffer.from(JSON.stringify(payload),"utf8").toString("base64url");const sig=crypto.createHmac("sha256",__aeAuthSecret).update(body).digest("base64url");return`${body}.${sig}`;}
-function __aeVerifyToken(token){if(typeof token!=="string")return null;const dot=token.indexOf(".");if(dot<=0)return null;const body=token.slice(0,dot);const sig=token.slice(dot+1);const expected=crypto.createHmac("sha256",__aeAuthSecret).update(body).digest("base64url");const a=Buffer.from(sig,"utf8");const b=Buffer.from(expected,"utf8");if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return null;try{const data=JSON.parse(Buffer.from(body,"base64url").toString("utf8"));if(!data||typeof data.id!=="string"||typeof data.role!=="string")return null;if(typeof data.exp==="number"&&Date.now()>data.exp)return null;return{id:data.id,role:data.role};}catch(_){return null;}}
-const auth={get user(){const store=__aeAuthStore.getStore();if(store!==undefined)return store.user;return __aeTestAuthUser;},get admin(){const u=this.user;return Boolean(u&&u.role==="admin");},issue_token(id,role="user",ttlMs=7*24*60*60*1000){const nowMs=Date.now();return __aeSignPayload({id:String(id),role:String(role),iat:nowMs,exp:nowMs+Number(ttlMs)});},verify_token(token){const verified=__aeVerifyToken(token);return verified?some(verified):None;},hash_password(password){const salt=crypto.randomBytes(16).toString("hex");const derived=crypto.scryptSync(String(password),salt,64).toString("hex");return`scrypt$${salt}$${derived}`;},verify_password(password,stored){const parts=String(stored||"").split("$");if(parts.length!==3||parts[0]!=="scrypt")return false;const[,salt,hex]=parts;if(!salt||!hex||hex.length!==128)return false;try{const derived=crypto.scryptSync(String(password),salt,64);const expected=Buffer.from(hex,"hex");return derived.length===expected.length&&crypto.timingSafeEqual(derived,expected);}catch(_){return false;}},hmac_sha256(secret,payload){return crypto.createHmac("sha256",String(secret)).update(String(payload)).digest("hex");},timing_safe_eq(a,b){const ba=Buffer.from(String(a??""),"utf8");const bb=Buffer.from(String(b??""),"utf8");if(ba.length!==bb.length)return false;return crypto.timingSafeEqual(ba,bb);},act_as(id,role="user"){__aeTestAuthUser={id:String(id),role:String(role)};},clear(){__aeTestAuthUser=null;},};const __aeMemFs=new Map();function __aeFsSafeRel(rel){const clean=String(rel||"").replace(/\\/g,"/").replace(/^\/+/,"");if(!clean||clean.split("/").some((seg)=>seg===".."||seg===".")){return null;}
-return clean;}
-function __aeFsResolve(rel){const clean=__aeFsSafeRel(rel);if(!clean)return null;const root=(typeof process!=="undefined"&&process.env&&process.env.AETHER_FS_ROOT)
-?path.resolve(process.env.AETHER_FS_ROOT)
-:path.resolve(process.cwd(),".aether-data/files");const full=path.resolve(root,clean);if(full!==root&&!full.startsWith(root+path.sep))return null;return{root,full,clean};}
-const fs={read_text(rel){const isMem=typeof process!=="undefined"&&process.env&&process.env.AETHER_DB_MEMORY==="1";const clean=__aeFsSafeRel(rel);if(!clean)return err("Invalid or unsafe file path");if(isMem||typeof __aeNodeFs==="undefined"){return __aeMemFs.has(clean)?ok(__aeMemFs.get(clean)):err(`File not found: ${clean}`);}
-const target=__aeFsResolve(clean);if(!target)return err("Invalid or unsafe file path");try{return ok(__aeNodeFs.readFileSync(target.full,"utf8"));}catch(e){return err(`fs.read_text failed: ${e && e.message ? e.message : e}`);}},write_text(rel,content){const isMem=typeof process!=="undefined"&&process.env&&process.env.AETHER_DB_MEMORY==="1";const clean=__aeFsSafeRel(rel);if(!clean)return err("Invalid or unsafe file path");if(isMem||typeof __aeNodeFs==="undefined"){__aeMemFs.set(clean,String(content??""));return ok(true);}
-const target=__aeFsResolve(clean);if(!target)return err("Invalid or unsafe file path");try{__aeNodeFs.mkdirSync(path.dirname(target.full),{recursive:true});__aeNodeFs.writeFileSync(target.full,String(content??""),"utf8");return ok(true);}catch(e){return err(`fs.write_text failed: ${e && e.message ? e.message : e}`);}},exists(rel){const isMem=typeof process!=="undefined"&&process.env&&process.env.AETHER_DB_MEMORY==="1";const clean=__aeFsSafeRel(rel);if(!clean)return false;if(isMem||typeof __aeNodeFs==="undefined")return __aeMemFs.has(clean);const target=__aeFsResolve(clean);return Boolean(target&&__aeNodeFs.existsSync(target.full));},delete(rel){const isMem=typeof process!=="undefined"&&process.env&&process.env.AETHER_DB_MEMORY==="1";const clean=__aeFsSafeRel(rel);if(!clean)return err("Invalid or unsafe file path");if(isMem||typeof __aeNodeFs==="undefined"){return ok(__aeMemFs.delete(clean));}
-const target=__aeFsResolve(clean);if(!target)return err("Invalid or unsafe file path");try{if(!__aeNodeFs.existsSync(target.full))return ok(false);__aeNodeFs.unlinkSync(target.full);return ok(true);}catch(e){return err(`fs.delete failed: ${e && e.message ? e.message : e}`);}},};function __ae_fs_reset(){__aeMemFs.clear();}
-const __aeTestHttpHeaders=new Map();const http={header(name){const k=String(name||"").toLowerCase();const store=__aeAuthStore.getStore();if(store&&store.req&&store.req.headers){const v=store.req.headers[k];if(v!==undefined)return some(Array.isArray(v)?v.join(", "):String(v));}
-if(__aeTestHttpHeaders.has(k))return some(__aeTestHttpHeaders.get(k));return None;},cookie(name){const target=String(name||"").trim();if(!target)return None;const hdr=http.header("cookie");if(!hdr||hdr._tag!=="Some")return None;for(const part of String(hdr.value).split(";")){const eq=part.indexOf("=");if(eq<0)continue;if(part.slice(0,eq).trim()===target){try{return some(decodeURIComponent(part.slice(eq+1).trim()));}
-catch(_){return some(part.slice(eq+1).trim());}}}
-return None;},method(){const store=__aeAuthStore.getStore();return(store&&store.req&&store.req.method)||"";},path(){const store=__aeAuthStore.getStore();return(store&&store.req&&store.req.path)||"";},ip(){const store=__aeAuthStore.getStore();return(store&&store.req&&store.req.ip)||"";},set_header(name,val){__aeTestHttpHeaders.set(String(name||"").toLowerCase(),String(val??""));},clear(){__aeTestHttpHeaders.clear();},};function __ae_http_reset(){__aeTestHttpHeaders.clear();}
-const __aeEnvOverrides=new Map();const env={get(key){const k=String(key);if(__aeEnvOverrides.has(k))return some(__aeEnvOverrides.get(k));const v=typeof process!=="undefined"&&process.env?process.env[k]:undefined;return v!==undefined?some(String(v)):None;},require(key){const found=env.get(key);return found._tag==="Some"?ok(found.value):err(`Missing required environment variable '${key}'`);},set(key,value){__aeEnvOverrides.set(String(key),String(value));},};function __ae_env_reset(){__aeEnvOverrides.clear();}
+||crypto.randomBytes(32).toString("hex");function __aeVerifyToken(token){if(typeof token!=="string")return null;const dot=token.indexOf(".");if(dot<=0)return null;const body=token.slice(0,dot);const sig=token.slice(dot+1);const expected=crypto.createHmac("sha256",__aeAuthSecret).update(body).digest("base64url");const a=Buffer.from(sig,"utf8");const b=Buffer.from(expected,"utf8");if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return null;try{const data=JSON.parse(Buffer.from(body,"base64url").toString("utf8"));if(!data||typeof data.id!=="string"||typeof data.role!=="string")return null;if(typeof data.exp==="number"&&Date.now()>data.exp)return null;return{id:data.id,role:data.role};}catch(_){return null;}}
 const __aeWsRooms=new Map();function __aeWsJoin(channel,client){const ch=String(channel||"default");if(!__aeWsRooms.has(ch))__aeWsRooms.set(ch,new Set());__aeWsRooms.get(ch).add(client);return __aeWsRooms.get(ch).size;}
 function __aeWsLeave(channel,client){const ch=String(channel||"default");const set=__aeWsRooms.get(ch);if(!set)return 0;set.delete(client);if(set.size===0)__aeWsRooms.delete(ch);return set.size;}
 function __aeWsBroadcast(channel,payload){const ch=String(channel||"default");const set=__aeWsRooms.get(ch);if(!set||set.size===0)return 0;const frame=JSON.stringify({channel:ch,payload:String(payload),presence:set.size,ts:Date.now()});let count=0;for(const client of Array.from(set)){try{client.send(frame);count++;}catch(_){set.delete(client);}}
@@ -368,107 +314,11 @@ const __aeOpenApiBuf=Buffer.from(__aetherOpenApiJson,"utf8");const __aeOpenApiGz
 const __aeRateBuckets=new Map();function __ae_checkRateLimit(key,rpm){if(!rpm||rpm<=0)return{ok:true,headers:null};const nowMs=Date.now();const windowMs=60_000;let stamps=__aeRateBuckets.get(key);if(!stamps){if(__aeRateBuckets.size>4096)__aeRateBuckets.clear();stamps=[];__aeRateBuckets.set(key,stamps);}
 while(stamps.length>0&&nowMs-stamps[0]>=windowMs)stamps.shift();if(stamps.length>=rpm){const retryAfter=Math.max(1,Math.ceil((windowMs-(nowMs-stamps[0]))/1000));return{ok:false,headers:{"Retry-After":String(retryAfter),"X-RateLimit-Limit":String(rpm),"X-RateLimit-Remaining":"0",},};}
 stamps.push(nowMs);return{ok:true,headers:{"X-RateLimit-Limit":String(rpm),"X-RateLimit-Remaining":String(Math.max(0,rpm-stamps.length)),},};}
-const __aeCache=new Map();let __aeDbWriteGen=0;function __ae_cacheGet(key){const entry=__aeCache.get(key);if(!entry)return null;if(entry.gen!==__aeDbWriteGen||Date.now()>entry.expiresAt){__aeCache.delete(key);return null;}
+let __aeDbWriteGen=0;const __aeCache=new Map();function __ae_cacheGet(key){const entry=__aeCache.get(key);if(!entry)return null;if(entry.gen!==__aeDbWriteGen||Date.now()>entry.expiresAt){__aeCache.delete(key);return null;}
 return entry;}
 function __ae_cacheSet(key,status,payload,ttlSecs,gen){if(!ttlSecs||ttlSecs<=0||gen!==__aeDbWriteGen)return;if(__aeCache.size>=500){const first=__aeCache.keys().next().value;if(first!==undefined)__aeCache.delete(first);}
 __aeCache.set(key,{status,payload,gen,expiresAt:Date.now()+ttlSecs*1000});}
-const __AETHER_DOCS_HTML=`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>${__aeCompilerName} API Explorer</title>
-<style>
-  :root{--bg:#0b0f19;--surface:#131a2a;--border:#23304d;--text:#eef2ff;--muted:#94a3b8;--accent:#6366f1;--ok:#10b981;--warn:#f59e0b;--err:#f43f5e}
-  *{box-sizing:border-box} body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
-  header{padding:20px 28px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:var(--surface)}
-  .title{font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px}
-  .pill{font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(99,102,241,.2);color:#a5b4fc;font-weight:700}
-  .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  input,textarea{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font:13px ui-monospace,SFMono-Regular,monospace}
-  a.btn,button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 13px;font-weight:600;font-size:13px;cursor:pointer;text-decoration:none}
-  button.sec{background:var(--surface);border:1px solid var(--border);color:var(--text)}
-  main{max-width:1040px;margin:24px auto;padding:0 20px 60px;display:flex;flex-direction:column;gap:14px}
-  .op{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
-  .op-head{padding:12px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;flex-wrap:wrap}
-  .m{font-size:11px;font-weight:800;padding:3px 8px;border-radius:6px;text-transform:uppercase;min-width:58px;text-align:center}
-  .m-get{background:rgba(16,185,129,.2);color:#6ee7b7}.m-post{background:rgba(99,102,241,.25);color:#a5b4fc}.m-put,.m-patch{background:rgba(245,158,11,.2);color:#fcd34d}.m-delete{background:rgba(244,63,94,.2);color:#fda4af}
-  .path{font:14px ui-monospace,SFMono-Regular,monospace;font-weight:600}
-  .meta{margin-left:auto;display:flex;gap:6px;font-size:11px;color:var(--muted)}
-  .tag{padding:2px 7px;border-radius:999px;border:1px solid var(--border)}
-  .op-body{display:none;padding:14px 16px;border-top:1px solid var(--border);gap:10px;flex-direction:column}
-  .op.open .op-body{display:flex}
-  pre{margin:0;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;overflow:auto;font-size:12px;max-height:320px}
-</style>
-</head>
-<body>
-<header>
-  <div class="title"><span>✦</span><span id="api-title">${__aeCompilerName} API Explorer</span><span class="pill">OpenAPI 3.1</span></div>
-  <div class="bar">
-    <input id="bearer" placeholder="Bearer token (optional)" size="28" />
-    <a class="btn" href="/_aether/openapi.json" target="_blank">openapi.json</a>
-  </div>
-</header>
-<main id="ops">Loading OpenAPI schema...</main>
-<script>
-(async () => {
-  const spec = await (await fetch("/_aether/openapi.json")).json();
-  document.getElementById("api-title").textContent = (spec.info && spec.info.title) || "${__aeCompilerName} API Explorer";
-  const root = document.getElementById("ops");
-  root.innerHTML = "";
-  const entries = Object.entries(spec.paths || {});
-  entries.sort(([a], [b]) => (a.startsWith("/_aether/") === b.startsWith("/_aether/") ? a.localeCompare(b) : a.startsWith("/_aether/") ? 1 : -1));
-  for (const [path, methods] of entries) {
-    for (const [method, op] of Object.entries(methods)) {
-      const card = document.createElement("div");
-      card.className = "op";
-      const badges = [];
-      if (op.security) badges.push('<span class="tag">Bearer Auth</span>');
-      if (op["x-aether-rate-limit-rpm"]) badges.push('<span class="tag">' + op["x-aether-rate-limit-rpm"] + ' rpm</span>');
-      if (op["x-aether-cache-ttl"]) badges.push('<span class="tag">cache ' + op["x-aether-cache-ttl"] + 's</span>');
-      card.innerHTML = '<div class="op-head"><span class="m m-' + method + '">' + method + '</span><span class="path">' + path + '</span><div class="meta">' + badges.join("") + '</div></div>';
-      const body = document.createElement("div");
-      body.className = "op-body";
-      const urlInput = document.createElement("input");
-      urlInput.value = path;
-      body.appendChild(urlInput);
-      let reqArea = null;
-      if (["post","put","patch"].includes(method)) {
-        reqArea = document.createElement("textarea");
-        reqArea.rows = 3;
-        reqArea.value = path.startsWith("/_aether/rpc/") ? '{"args": []}' : '{}';
-        body.appendChild(reqArea);
-      }
-      const btn = document.createElement("button");
-      btn.textContent = "Send " + method.toUpperCase();
-      const out = document.createElement("pre");
-      out.textContent = "// Response will appear here";
-      btn.onclick = async () => {
-        const headers = {};
-        const tok = document.getElementById("bearer").value.trim();
-        if (tok) headers["Authorization"] = "Bearer " + tok;
-        const init = { method: method.toUpperCase(), headers };
-        if (reqArea) { headers["Content-Type"] = "application/json"; init.body = reqArea.value; }
-        const t0 = performance.now();
-        const r = await fetch(urlInput.value, init);
-        const txt = await r.text();
-        const ms = Math.round(performance.now() - t0);
-        let fmt = txt;
-        try { fmt = JSON.stringify(JSON.parse(txt), null, 2); } catch (_) {}
-        const cacheHdr = r.headers.get("x-aether-cache");
-        out.textContent = "HTTP " + r.status + " (" + ms + "ms)" + (cacheHdr ? " [cache: " + cacheHdr + "]" : "") + "\n\n" + fmt;
-      };
-      body.appendChild(btn);
-      body.appendChild(out);
-      card.querySelector(".op-head").onclick = () => card.classList.toggle("open");
-      card.appendChild(body);
-      root.appendChild(card);
-    }
-  }
-})();
-</script>
-</body>
-</html>`;const MAX_BODY_BYTES=1024*1024;const MAX_UPLOAD_BYTES=5*1024*1024;const UPLOAD_ACCESS=process.env.ORKALIO_UPLOAD_ACCESS??"public";if(UPLOAD_ACCESS!=="public"&&UPLOAD_ACCESS!=="private"){throw new Error("ORKALIO_UPLOAD_ACCESS must be public or private");}
+const __AETHER_DOCS_HTML=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${__aeCompilerName} API Explorer</title><style>:root{--bg:#0b0f19;--surface:#131a2a;--border:#23304d;--text:#eef2ff;--muted:#94a3b8;--accent:#6366f1}*{box-sizing:border-box}body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}header{padding:20px 28px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;background:var(--surface)}.title{font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px}.pill{font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(99,102,241,.2);color:#a5b4fc;font-weight:700}.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}input,textarea{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font:13px ui-monospace,SFMono-Regular,monospace}a.btn,button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 13px;font-weight:600;font-size:13px;cursor:pointer;text-decoration:none}main{max-width:1040px;margin:24px auto;padding:0 20px 60px;display:flex;flex-direction:column;gap:14px}.op{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}.op-head{padding:12px 16px;display:flex;align-items:center;gap:10px;cursor:pointer;flex-wrap:wrap}.m{font-size:11px;font-weight:800;padding:3px 8px;border-radius:6px;text-transform:uppercase;min-width:58px;text-align:center}.m-get{background:rgba(16,185,129,.2);color:#6ee7b7}.m-post{background:rgba(99,102,241,.25);color:#a5b4fc}.m-put,.m-patch{background:rgba(245,158,11,.2);color:#fcd34d}.m-delete{background:rgba(244,63,94,.2);color:#fda4af}.path{font:14px ui-monospace,SFMono-Regular,monospace;font-weight:600}.meta{margin-left:auto;display:flex;gap:6px;font-size:11px;color:var(--muted)}.tag{padding:2px 7px;border-radius:999px;border:1px solid var(--border)}.op-body{display:none;padding:14px 16px;border-top:1px solid var(--border);gap:10px;flex-direction:column}.op.open .op-body{display:flex}pre{margin:0;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;overflow:auto;font-size:12px;max-height:320px}</style></head><body><header><div class="title"><span>✦</span><span id="api-title">${__aeCompilerName} API Explorer</span><span class="pill">OpenAPI 3.1</span></div><div class="bar"><input id="bearer" placeholder="Bearer token (optional)" size="28"/><a class="btn" href="/_aether/openapi.json" target="_blank">openapi.json</a></div></header><main id="ops">Loading OpenAPI schema...</main><script>(async()=>{const s=await(await fetch("/_aether/openapi.json")).json();document.getElementById("api-title").textContent=(s.info&&s.info.title)||"${__aeCompilerName} API Explorer";const r=document.getElementById("ops");r.innerHTML="";const es=Object.entries(s.paths||{}).sort(([a],[b])=>a.startsWith("/_aether/")===b.startsWith("/_aether/")?a.localeCompare(b):a.startsWith("/_aether/")?1:-1);for(const[p,ms]of es)for(const[m,op]of Object.entries(ms)){const c=document.createElement("div");c.className="op";const b=[];if(op.security)b.push('<span class="tag">Bearer Auth</span>');if(op["x-aether-rate-limit-rpm"])b.push('<span class="tag">'+op["x-aether-rate-limit-rpm"]+' rpm</span>');if(op["x-aether-cache-ttl"])b.push('<span class="tag">cache '+op["x-aether-cache-ttl"]+'s</span>');c.innerHTML='<div class="op-head"><span class="m m-'+m+'">'+m+'</span><span class="path">'+p+'</span><div class="meta">'+b.join("")+'</div></div>';const bd=document.createElement("div");bd.className="op-body";const ui=document.createElement("input");ui.value=p;bd.appendChild(ui);let ra=null;if(["post","put","patch"].includes(m)){ra=document.createElement("textarea");ra.rows=3;ra.value=p.startsWith("/_aether/rpc/")?'{"args": []}':'{}';bd.appendChild(ra)}const bt=document.createElement("button");bt.textContent="Send "+m.toUpperCase();const o=document.createElement("pre");o.textContent="// Response will appear here";bt.onclick=async()=>{const h={},t=document.getElementById("bearer").value.trim();if(t)h.Authorization="Bearer "+t;const i={method:m.toUpperCase(),headers:h};if(ra){h["Content-Type"]="application/json";i.body=ra.value}const t0=performance.now(),res=await fetch(ui.value,i),tx=await res.text(),ms=Math.round(performance.now()-t0);let f=tx;try{f=JSON.stringify(JSON.parse(tx),null,2)}catch(_){}const ch=res.headers.get("x-aether-cache");o.textContent="HTTP "+res.status+" ("+ms+"ms)"+(ch?" [cache: "+ch+"]":"")+"\n\n"+f};bd.append(bt,o);c.querySelector(".op-head").onclick=()=>c.classList.toggle("open");c.appendChild(bd);r.appendChild(c)}})()</script></body></html>`;const MAX_BODY_BYTES=1024*1024;const MAX_UPLOAD_BYTES=5*1024*1024;const UPLOAD_ACCESS=process.env.ORKALIO_UPLOAD_ACCESS??"public";if(UPLOAD_ACCESS!=="public"&&UPLOAD_ACCESS!=="private"){throw new Error("ORKALIO_UPLOAD_ACCESS must be public or private");}
 const UPLOADS_DIR=process.env.AETHER_UPLOADS_DIR
 ?path.resolve(process.env.AETHER_UPLOADS_DIR)
 :process.env.AETHER_DB_MEMORY==="1"
@@ -526,7 +376,7 @@ const buf=__aeNodeFs.readFileSync(target);if(UPLOAD_ACCESS==="private"){writeHea
 const etag=`W/"f-${rawKey.slice(0, 16)}-${buf.length}"`;if(req.headers["if-none-match"]===etag){writeHead(304,{ETag:etag,"Access-Control-Allow-Origin":"*"});res.end();return;}
 const ext=path.extname(rawKey).toLowerCase();writeHead(200,{"Content-Type":MIME[ext]||"application/octet-stream","Content-Length":String(buf.length),"ETag":etag,"Cache-Control":"public, max-age=31536000, immutable","X-Content-Type-Options":"nosniff","Access-Control-Allow-Origin":"*",});res.end(buf);return;}
 if(pathname==="/_aether/ws/stats"&&req.method==="GET"){sendJson(res,200,__aeWsStats(getUrl().searchParams.get("channel")));return;}
-if(pathname==="/_aether/ws/publish"&&req.method==="POST"){try{const raw=await readBody(req);const parsed=raw?JSON.parse(raw):{};const ch=String(parsed.channel||"default");const payload=String(parsed.payload??"");const recipients=__aeWsBroadcast(ch,payload);sendJson(res,200,{ok:true,channel:ch,recipients});}catch(e){sendJson(res,400,{error:String(e&&e.message?e.message:"Invalid JSON")});}
+if(pathname==="/_aether/ws/publish"&&req.method==="POST"){try{const raw=await readBody(req);const parsed=raw?JSON.parse(raw):{};const ch=String(parsed.channel||"default");const payload=String(parsed.payload??"");const recipients=typeof __aeWsBroadcast==="function"?__aeWsBroadcast(ch,payload):0;sendJson(res,200,{ok:true,channel:ch,recipients});}catch(e){sendJson(res,400,{error:String(e&&e.message?e.message:"Invalid JSON")});}
 return;}
 if(pathname==="/_aether/openapi.json"){if(req.headers["if-none-match"]===__aeOpenApiEtag){writeHead(304,{ETag:__aeOpenApiEtag,"Access-Control-Allow-Origin":"*"});res.end();return;}
 const acceptGzip=__aeAcceptsGzip(res.__aeAcceptEnc);const body=acceptGzip?__aeOpenApiGzip:__aeOpenApiBuf;const hdrs={"Content-Type":"application/json; charset=utf-8","Content-Length":String(body.length),"ETag":__aeOpenApiEtag,"Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff","Access-Control-Allow-Origin":"*",};if(acceptGzip){hdrs["Content-Encoding"]="gzip";hdrs["Vary"]="Accept-Encoding";}
@@ -541,8 +391,8 @@ const contentType=String(req.headers["content-type"]||"").toLowerCase();if(!cont
 const parts=pathname.slice("/_aether/rpc/".length).split("/");const[svcName,methodName]=parts;const svc=Object.prototype.hasOwnProperty.call(__aetherServices,svcName)
 ?__aetherServices[svcName]
 :null;if(!svc||!Object.prototype.hasOwnProperty.call(svc,methodName)||typeof svc[methodName]!=="function"){sendJson(res,404,{error:`Unknown RPC endpoint ${svcName}.${methodName}`});return;}
-const reqUser=__aeNeedsReqStore?extractBearerUser(req):null;const requiredAuth=__aetherAuthMeta[`${svcName}.${methodName}`];if(requiredAuth==="user"||requiredAuth==="admin"){if(!reqUser){sendJson(res,401,{error:"No autorizado: token ausente o inválido"});return;}
-if(requiredAuth==="admin"&&reqUser.role!=="admin"){sendJson(res,403,{error:"Acceso denegado: se requiere rol admin"});return;}}
+const reqUser=__aeNeedsReqStore?extractBearerUser(req):null;const requiredAuth=__aetherAuthMeta[`${svcName}.${methodName}`];if(requiredAuth==="user"||requiredAuth==="admin"){if(!reqUser){sendJson(res,401,{error:"Unauthorized: missing or invalid token"});return;}
+if(requiredAuth==="admin"&&reqUser.role!=="admin"){sendJson(res,403,{error:"Forbidden: admin role required"});return;}}
 try{const raw=await readBody(req);let parsed;try{parsed=raw?JSON.parse(raw):{args:[]};}catch(_){sendJson(res,400,{error:"Invalid JSON body"});return;}
 const rpcKey=`${svcName}.${methodName}`;const policy=Object.prototype.hasOwnProperty.call(__aetherPolicy,rpcKey)?__aetherPolicy[rpcKey]:null;const reqCtx=(policy&&policy.rateLimit>0)||__aeNeedsReqStore?__ae_reqCtx(req,pathname):null;let extraHdrs=null;if(policy&&policy.rateLimit>0){const rl=__ae_checkRateLimit(`${reqCtx.ip}:rpc:${rpcKey}`,policy.rateLimit);if(rl.headers)extraHdrs=Object.assign({},rl.headers);if(!rl.ok){__aeMetrics.rateLimited+=1;sendJson(res,429,{error:"Too Many Requests"},extraHdrs);return;}}
 const cacheKey=policy&&policy.cacheTtl>0
@@ -558,8 +408,8 @@ if(e&&(e.statusCode===401||e.statusCode===403)){sendJson(res,e.statusCode,{error
 const failure=__ae_dataFailure(e);if(failure){sendJson(res,failure.status,{error:failure.message});return;}
 console.error("[aether] RPC error:",e);sendJson(res,500,{error:"Internal RPC error"});}
 return;}}
-if(__aetherHttpRoutes.length>0){const matched=__ae_matchRoute(__ae_httpTable,pathname,req.method||"GET");if(matched.route){const r=matched.route;const reqUser=(__aeNeedsReqStore||r.auth)?extractBearerUser(req):null;if(r.auth==="user"||r.auth==="admin"){if(!reqUser){sendJson(res,401,{error:"No autorizado: token ausente o inválido"});return;}
-if(r.auth==="admin"&&reqUser.role!=="admin"){sendJson(res,403,{error:"Acceso denegado: se requiere rol admin"});return;}}
+if(__aetherHttpRoutes.length>0){const matched=__ae_matchRoute(__ae_httpTable,pathname,req.method||"GET");if(matched.route){const r=matched.route;const reqUser=(__aeNeedsReqStore||r.auth)?extractBearerUser(req):null;if(r.auth==="user"||r.auth==="admin"){if(!reqUser){sendJson(res,401,{error:"Unauthorized: missing or invalid token"});return;}
+if(r.auth==="admin"&&reqUser.role!=="admin"){sendJson(res,403,{error:"Forbidden: admin role required"});return;}}
 try{const reqCtx=(r.rateLimit>0||__aeNeedsReqStore)?__ae_reqCtx(req,pathname):null;let extraHdrs=null;if(r.rateLimit>0){const rl=__ae_checkRateLimit(`${reqCtx.ip}:http:${r.method}:${r.path}`,r.rateLimit);if(rl.headers)extraHdrs=Object.assign({},rl.headers);if(!rl.ok){__aeMetrics.rateLimited+=1;sendJson(res,429,{error:"Too Many Requests"},extraHdrs);return;}}
 const cacheKey=r.cacheTtl>0&&r.method==="GET"
 ?`http:${pathname}${search}:${reqUser ? reqUser.id + ":" + reqUser.role : "anon"}`
@@ -607,7 +457,7 @@ return __aeBunFinishRoute(webReq,pathname,method,reqHrStart,reqId,r,cacheKey,ext
 const rawUrl=webReq.url;const slashIdx=rawUrl.indexOf("/",8);const pathAndQuery=slashIdx===-1?"/":rawUrl.slice(slashIdx);const qIdx=pathAndQuery.indexOf("?");let pathname=qIdx===-1?pathAndQuery:pathAndQuery.slice(0,qIdx);const search=qIdx===-1?"":pathAndQuery.slice(qIdx);if(pathname.charCodeAt(1)===95&&pathname.startsWith("/_orkalio/")){pathname="/_aether/"+pathname.slice(10);}
 if(pathname.charCodeAt(1)===95&&pathname==="/_aether/ws"){const ch=(new URL(rawUrl)).searchParams.get("channel")||"default";if(bunServer.upgrade(webReq,{data:{channel:ch}}))return;return new Response("WebSocket upgrade failed",{status:400});}
 const method=webReq.method;if(pathname.charCodeAt(1)!==95&&__aetherHttpRoutes.length>0&&method!=="OPTIONS"&&!__aeCloudSync.ready){const matched=__ae_matchRoute(__ae_httpTable,pathname,method);if(matched.route){const r=matched.route;const __reqHrStart=performance.now();const __reqId=__aeNextReqId(webReq.headers.get("x-request-id"));let reqUser=null;if(__aeNeedsReqStore||r.auth){const authHdr=webReq.headers.get("authorization")||"";if(authHdr.length>7&&authHdr.slice(0,7).toLowerCase()==="bearer "){const tok=authHdr.slice(7).trim();if(tok)reqUser=__aeVerifyToken(tok);}}
-if(r.auth==="user"||r.auth==="admin"){if(!reqUser)return __aeBunJson(webReq,pathname,method,__reqHrStart,__reqId,401,{error:"No autorizado: token ausente o inválido"},null);if(r.auth==="admin"&&reqUser.role!=="admin")return __aeBunJson(webReq,pathname,method,__reqHrStart,__reqId,403,{error:"Acceso denegado: se requiere rol admin"},null);}
+if(r.auth==="user"||r.auth==="admin"){if(!reqUser)return __aeBunJson(webReq,pathname,method,__reqHrStart,__reqId,401,{error:"Unauthorized: missing or invalid token"},null);if(r.auth==="admin"&&reqUser.role!=="admin")return __aeBunJson(webReq,pathname,method,__reqHrStart,__reqId,403,{error:"Forbidden: admin role required"},null);}
 let reqCtx=null;if(r.rateLimit>0||__aeNeedsReqStore){const headersObj={};webReq.headers.forEach((v,k)=>{headersObj[k.toLowerCase()]=v;});const fwd=(headersObj["x-forwarded-for"]||"").split(",")[0].trim();const ip=fwd||(bunServer.requestIP&&bunServer.requestIP(webReq)?.address)||"127.0.0.1";reqCtx={headers:headersObj,method,path:pathname,ip};}
 let extraHdrs=null;if(r.rateLimit>0){const rl=__ae_checkRateLimit(`${reqCtx.ip}:http:${r.method}:${r.path}`,r.rateLimit);if(rl.headers)extraHdrs=Object.assign({},rl.headers);if(!rl.ok){__aeMetrics.rateLimited+=1;return __aeBunJson(webReq,pathname,method,__reqHrStart,__reqId,429,{error:"Too Many Requests"},extraHdrs);}}
 const cacheKey=r.cacheTtl>0&&method==="GET"
@@ -631,8 +481,8 @@ res.writeHead(status,headers);res.end(body);};const __aeNodeFinish=(req,res,path
 __aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,outStatus,outJson,extraHdrs);};const __aeNodeErr=(req,res,pathname,method,reqHrStart,reqId,e)=>{if(e&&e.statusCode===413){__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,413,'{"error":"Request payload exceeds 1 MiB limit"}',null);return;}
 if(e&&(e.statusCode===401||e.statusCode===403)){__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,e.statusCode,JSON.stringify({error:e.message||"Unauthorized"}),null);return;}
 const failure=__ae_dataFailure(e);if(failure){__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,failure.status,JSON.stringify({error:failure.message}),null);return;}
-console.error("[aether] HTTP route error:",e);__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,500,'{"error":"Internal server error"}',null);};server=__aeNodeHttp.createServer((req,res)=>{const method=req.method||"GET";if(!__aeCloudSync.ready&&!__aeLogJson&&__aetherHttpRoutes.length>0&&(method==="GET"||method==="DELETE"||method==="HEAD")){const rawUrl=req.url||"/";if(rawUrl.charCodeAt(1)!==95){const qIdx=rawUrl.indexOf("?");const pathname=qIdx===-1?rawUrl:rawUrl.slice(0,qIdx);const search=qIdx===-1?"":rawUrl.slice(qIdx);if(!__aeOrigins||__aeOriginAllowed(req.headers.origin)){const matched=__ae_matchRoute(__ae_httpTable,pathname,method);if(matched.route){const r=matched.route;const reqHrStart=performance.now();const reqId=__aeNextReqId(req.headers["x-request-id"]);const reqUser=(__aeNeedsReqStore||r.auth)?extractBearerUser(req):null;if(r.auth==="user"||r.auth==="admin"){if(!reqUser){__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,401,'{"error":"No autorizado: token ausente o inválido"}',null);return;}
-if(r.auth==="admin"&&reqUser.role!=="admin"){__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,403,'{"error":"Acceso denegado: se requiere rol admin"}',null);return;}}
+console.error("[aether] HTTP route error:",e);__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,500,'{"error":"Internal server error"}',null);};server=__aeNodeHttp.createServer((req,res)=>{const method=req.method||"GET";if(!__aeCloudSync.ready&&!__aeLogJson&&__aetherHttpRoutes.length>0&&(method==="GET"||method==="DELETE"||method==="HEAD")){const rawUrl=req.url||"/";if(rawUrl.charCodeAt(1)!==95){const qIdx=rawUrl.indexOf("?");const pathname=qIdx===-1?rawUrl:rawUrl.slice(0,qIdx);const search=qIdx===-1?"":rawUrl.slice(qIdx);if(!__aeOrigins||__aeOriginAllowed(req.headers.origin)){const matched=__ae_matchRoute(__ae_httpTable,pathname,method);if(matched.route){const r=matched.route;const reqHrStart=performance.now();const reqId=__aeNextReqId(req.headers["x-request-id"]);const reqUser=(__aeNeedsReqStore||r.auth)?extractBearerUser(req):null;if(r.auth==="user"||r.auth==="admin"){if(!reqUser){__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,401,'{"error":"Unauthorized: missing or invalid token"}',null);return;}
+if(r.auth==="admin"&&reqUser.role!=="admin"){__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,403,'{"error":"Forbidden: admin role required"}',null);return;}}
 const reqCtx=(r.rateLimit>0||__aeNeedsReqStore)?__ae_reqCtx(req,pathname):null;let extraHdrs=null;if(r.rateLimit>0){const rl=__ae_checkRateLimit(`${reqCtx.ip}:http:${r.method}:${r.path}`,r.rateLimit);if(rl.headers)extraHdrs=Object.assign({},rl.headers);if(!rl.ok){__aeMetrics.rateLimited+=1;__aeNodeSendDirect(req,res,pathname,method,reqHrStart,reqId,429,'{"error":"Too Many Requests"}',extraHdrs);return;}}
 const cacheKey=r.cacheTtl>0&&method==="GET"
 ?`http:${pathname}${search}:${reqUser ? reqUser.id + ":" + reqUser.role : "anon"}`
@@ -644,9 +494,7 @@ const genBefore=__aeDbWriteGen;__aeMetrics.restCalls+=1;const svc=__aetherServic
 return;}}}}
 __aeHandleHttp(req,res).catch(()=>{if(!res.headersSent)sendJson(res,500,{error:"Internal server error"});else res.end();});});server.on("upgrade",__aeNodeWsUpgrade);}
 if(__aeDevHook&&typeof __aeDevHook.attachServer==="function"){__aeDevHook.attachServer(server,db);}
-const __aeJobTimers=[];if(process.env.AETHER_DISABLE_JOBS!=="1"&&__aetherWorkers.length>0){let reportedQueueFailure=false;const qt=setInterval(()=>{queue.drain().then(()=>{reportedQueueFailure=false;},()=>{if(!reportedQueueFailure)console.error("Queue storage unavailable. Retrying on next poll.");reportedQueueFailure=true;});},250);qt.unref();__aeJobTimers.push(qt);}
-if(process.env.AETHER_DISABLE_JOBS!=="1"&&__aetherJobs.length>0){for(const job of __aetherJobs){let running=false;const runJob=async()=>{if(running)return;running=true;try{const svc=__aetherServices[job.service];await __aeAuthStore.run({user:null},()=>svc[job.fnName]());}catch(e){console.error(`[aether] job '${job.name}' error:`,e);}finally{running=false;}};if(job.kind==="every"){const t=setInterval(runJob,Math.max(1,job.seconds)*1000);t.unref();__aeJobTimers.push(t);}else if(job.kind==="cron"){let lastMinuteKey="";const tick=()=>{const d=new Date();const key=`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${d.getHours()}-${d.getMinutes()}`;if(key===lastMinuteKey)return;if(__ae_cronMatches(job.expr,d)){lastMinuteKey=key;runJob();}};const t=setInterval(tick,15000);t.unref();__aeJobTimers.push(t);}}}
-const __aeShutdown=async()=>{for(const t of __aeJobTimers){try{clearInterval(t);}catch(_){}}
+const __aeJobTimers=[];const __aeShutdown=async()=>{for(const t of __aeJobTimers){try{clearInterval(t);}catch(_){}}
 try{await __aeCloudSync.flush();}catch(_){}
 try{if(typeof server.closeAllConnections==="function")server.closeAllConnections();}catch(_){}
 try{server.close(()=>{try{if(db&&typeof db.close==="function")db.close();}catch(_){}process.exit(0);});}catch(_){process.exit(0);}};process.on("SIGTERM",__aeShutdown);process.on("SIGINT",__aeShutdown);Promise.resolve(__aeCloudSync.hydrate()).finally(()=>{server.listen(PORT,__aeHost,()=>{const addr=server.address();const boundPort=addr&&typeof addr==="object"?addr.port:PORT;console.log(`[aether] Full-stack server running at http://localhost:${boundPort} (db=${db.driver}, sync=${__aeCloudSync.mode})`);});});
