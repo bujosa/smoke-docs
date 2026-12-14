@@ -18,9 +18,9 @@ In a project folder, omit `[file.oki]` to use the entry from `orkalio.json`. App
 | `orkalio dev [file.oki]` | `--port 3000` | Start a local server with live reload |
 | `orkalio check [file.oki]` | `--json` | Find errors without running the app |
 | `orkalio test [file.oki]` | `--json` | Run the tests in your code |
-| `orkalio build [file.oki]` | `--target all\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|desktop\|html\|postgres` `--out dist` `--minify` `--json` | Compile your app into dist/ |
+| `orkalio build [file.oki]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres` `--out dist` `--minify` `--json` | Compile your app into dist/ |
 | `orkalio video [file.oki]` | `--out dist/video.mp4` `--audio track.mp3` `--json` | Render one Canvas or Landscape to MP4 |
-| `orkalio verify [file.oki]` | `--target all\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|desktop\|html\|postgres` `--out dist` `--minify` `--json` | Check, test and build a project |
+| `orkalio verify [file.oki]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres` `--out dist` `--minify` `--json` | Check, test and build a project |
 | `orkalio doctor` | `--es` `--json` | Check local runtimes |
 | `orkalio generate <model\|service\|view\|crud> <Name>` | `--dry-run` `--json` | Add a model, service, view or CRUD module |
 | `orkalio fmt [file.oki]` | `--write` `-w` `--check` | Preview formatting or write it with -w |
