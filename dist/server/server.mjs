@@ -464,14 +464,46 @@ return err("Network error: " + __ae_errmsg(e));
 finish();
 }
 }
+async function __ae_net_dns(host) {
+const target = String(host || "").trim();
+if (!target) return err("net.dns: host must not be empty");
+if (__aeNetMocks !== null) {
+for (let i = __aeNetMocks.length - 1; i >= 0; i--) {
+const m = __aeNetMocks[i];
+if ((m.method === null || m.method === "DNS") && __ae_net_glob(m.pattern, target)) {
+if (m.status >= 200 && m.status < 300) {
+try {
+const parsed = JSON.parse(m.body);
+if (Array.isArray(parsed)) return ok(parsed.map(String));
+} catch (_) {}
+return ok(String(m.body).split(/[,\s]+/).map((s) => s.trim()).filter(Boolean));
+}
+return err("DNS " + m.status + ": " + m.body.slice(0, 300));
+}
+}
+return err("net.dns blocked in tests: no net.mock matches '" + target + "'");
+}
+try {
+const dns = await import("node:dns/promises");
+const records = await dns.lookup(target, { all: true });
+const addrs = [];
+for (const r of records || []) {
+if (r && r.address && !addrs.includes(r.address)) addrs.push(r.address);
+}
+return ok(addrs);
+} catch (e) {
+return err("DNS lookup failed for '" + target + "': " + __ae_errmsg(e));
+}
+}
 const net = {
 get(url, opts) { return __ae_net_request("GET", url, undefined, opts); },
 post(url, body, opts) { return __ae_net_request("POST", url, body, opts); },
+dns(host) { return __ae_net_dns(host); },
 mock(pattern, status, body) {
 if (__aeNetMocks === null) __aeNetMocks = [];
 let method = null;
 let pat = String(pattern);
-const m = /^(GET|POST)\s+(.*)$/.exec(pat);
+const m = /^(GET|POST|DNS)\s+(.*)$/.exec(pat);
 if (m) { method = m[1]; pat = m[2]; }
 __aeNetMocks.push({
 method,
@@ -698,8 +730,17 @@ applyDeleteCascade(next, childName, childIds, dirty);
 }
 }
 }
+const hasDeletedFilter = (f) => Boolean(f && Object.keys(f).some((k) => k === "deleted_at" || k.startsWith("deleted_at_")));
+const isAlive = (name, row) => {
+if (!schema[name]?.softDelete) return true;
+const d = row ? __ae_db_plain(row.deleted_at) : null;
+return d === null || d === undefined;
+};
+const activeRows = (name) => table(name).filter((row) => isAlive(name, row));
 return {
 driver: "json",
+ping() { return true; },
+stores() { return { default: { driver: "json", path: jsonPath || "memory", models: Object.keys(schema) } }; },
 __onChange(fn) {
 listeners.add(fn);
 return () => listeners.delete(fn);
@@ -708,17 +749,17 @@ __init(nextSchema) {
 schema = nextSchema || {};
 },
 all(name) {
-return [...table(name)];
+return [...activeRows(name)];
 },
 find(name, id) {
-const found = table(name).find((row) => row && row.id === id);
+const found = activeRows(name).find((row) => row && row.id === id);
 return found !== undefined ? some(found) : None;
 },
 exists(name, id) {
-return table(name).some((row) => row && row.id === id);
+return activeRows(name).some((row) => row && row.id === id);
 },
 children(name, fkField, parentId) {
-return table(name).filter((row) => row && row[fkField] === parentId);
+return activeRows(name).filter((row) => row && row[fkField] === parentId);
 },
 parent(name, fkId) {
 if (fkId === null || fkId === undefined || (fkId && fkId._tag === "None")) return None;
@@ -728,22 +769,25 @@ return this.find(name, key);
 },
 where(name, filters) {
 const opts = parseQueryOpts(name, filters, true, true);
-return applyOrderAndPaging(table(name).filter((row) => matchesPreds(row, opts.preds)), opts);
+const base = hasDeletedFilter(filters) ? table(name) : activeRows(name);
+return applyOrderAndPaging(base.filter((row) => matchesPreds(row, opts.preds)), opts);
 },
 first(name, filters) {
 const opts = parseQueryOpts(name, filters, true, false);
-const list = applyOrderAndPaging(table(name).filter((row) => matchesPreds(row, opts.preds)), opts);
+const base = hasDeletedFilter(filters) ? table(name) : activeRows(name);
+const list = applyOrderAndPaging(base.filter((row) => matchesPreds(row, opts.preds)), opts);
 return list.length > 0 ? some(list[0]) : None;
 },
 count(name, filters) {
-if (!filters) return table(name).length;
+if (!filters) return activeRows(name).length;
 const opts = parseQueryOpts(name, filters, false, false);
-return table(name).filter((row) => matchesPreds(row, opts.preds)).length;
+const base = hasDeletedFilter(filters) ? table(name) : activeRows(name);
+return base.filter((row) => matchesPreds(row, opts.preds)).length;
 },
 search(name, query, opts) {
 const q = String(query ?? "").trim().toLowerCase();
 const o = opts || {};
-let rows = table(name).slice();
+let rows = activeRows(name).slice();
 if (q.length > 0) {
 rows = rows.filter((row) => {
 if (!row || typeof row !== "object") return false;
@@ -760,58 +804,92 @@ if (o.limit != null) rows = rows.slice(0, Math.max(0, Number(o.limit) || 0));
 return rows;
 },
 insert(name, record) {
-schema[name]?.validate?.(record);
-requireId("db.insert", name, record);
-if (table(name).some((row) => row && row.id === record.id)) {
-throw Object.assign(new Error(`db.insert failed: duplicate id '${record.id}' in table '${name}' (use db.upsert to replace)`), { __aeConflict: true });
+const def = schema[name];
+const rec = def?.timestamps ? { ...record, created_at: record?.created_at || Date.now(), updated_at: Date.now() } : record;
+def?.validate?.(rec);
+requireId("db.insert", name, rec);
+if (table(name).some((row) => row && row.id === rec.id)) {
+throw Object.assign(new Error(`db.insert failed: duplicate id '${rec.id}' in table '${name}' (use db.upsert to replace)`), { __aeConflict: true });
 }
-checkUnique("db.insert", name, record, null);
+checkUnique("db.insert", name, rec, null);
 const next = cloneTables(tables);
 if (!next.has(name)) next.set(name, []);
-next.get(name).push(record);
-checkForeignKeys("db.insert", name, record, next);
+next.get(name).push(rec);
+checkForeignKeys("db.insert", name, rec, next);
 commitSnapshot(next);
 recordWrite(name);
-return record;
+return rec;
 },
 upsert(name, record) {
-schema[name]?.validate?.(record);
-requireId("db.upsert", name, record);
-checkUnique("db.upsert", name, record, record.id);
+const def = schema[name];
+const nowMs = Date.now();
 const next = cloneTables(tables);
 if (!next.has(name)) next.set(name, []);
 const rows = next.get(name);
-const idx = rows.findIndex((row) => row && row.id === record.id);
-if (idx >= 0) rows[idx] = record;
-else rows.push(record);
-checkForeignKeys("db.upsert", name, record, next);
+const idx = rows.findIndex((row) => row && row.id === record?.id);
+let rec = { ...record };
+if (def?.timestamps) {
+rec.created_at = idx >= 0 && rows[idx].created_at ? rows[idx].created_at : (rec.created_at || nowMs);
+rec.updated_at = nowMs;
+}
+if (idx >= 0 && def?.fields) {
+for (const f of def.fields) {
+if (f.immutable && rows[idx][f.name] !== undefined) rec[f.name] = rows[idx][f.name];
+}
+}
+def?.validate?.(rec);
+requireId("db.upsert", name, rec);
+checkUnique("db.upsert", name, rec, rec.id);
+if (idx >= 0) rows[idx] = rec;
+else rows.push(rec);
+checkForeignKeys("db.upsert", name, rec, next);
 commitSnapshot(next);
 recordWrite(name);
-return record;
+return rec;
 },
 update(name, id, record) {
-schema[name]?.validate?.(record);
-checkUnique("db.update", name, record, id);
+const def = schema[name];
 const next = cloneTables(tables);
 if (!next.has(name)) next.set(name, []);
 const rows = next.get(name);
-const idx = rows.findIndex((row) => row && row.id === id);
+const idx = rows.findIndex((row) => row && row.id === id && isAlive(name, row));
+let rec = { ...record };
+if (def?.timestamps) rec.updated_at = Date.now();
+if (idx >= 0 && def?.fields) {
+for (const f of def.fields) {
+if (f.immutable && rows[idx][f.name] !== undefined) rec[f.name] = rows[idx][f.name];
+}
+}
+def?.validate?.(rec);
+checkUnique("db.update", name, rec, id);
 if (idx >= 0) {
-rows[idx] = record;
-checkForeignKeys("db.update", name, record, next);
+rows[idx] = rec;
+checkForeignKeys("db.update", name, rec, next);
 commitSnapshot(next);
 recordWrite(name);
 }
-return record;
+return rec;
 },
 patch(name, id, fields) {
-schema[name]?.validate?.(fields);
+const def = schema[name];
+const patchObj = { ...(fields || {}) };
+if (def?.fields) {
+for (const k of Object.keys(patchObj)) {
+if (k === "id") continue;
+const f = def.fields.find((x) => x.name === k);
+if (f && f.immutable) {
+throw Object.assign(new Error(`Cannot modify immutable field '${name}.${k}'`), { __aeImmutable: true });
+}
+}
+}
+if (def?.timestamps) patchObj.updated_at = Date.now();
+def?.validate?.(patchObj);
 const next = cloneTables(tables);
 const rows = next.get(name);
 if (!rows) return None;
-const idx = rows.findIndex((row) => row && row.id === id);
+const idx = rows.findIndex((row) => row && row.id === id && isAlive(name, row));
 if (idx < 0) return None;
-const merged = { ...rows[idx], ...(fields || {}), id };
+const merged = { ...rows[idx], ...patchObj, id };
 checkUnique("db.patch", name, merged, id);
 rows[idx] = merged;
 checkForeignKeys("db.patch", name, merged, next);
@@ -823,8 +901,14 @@ delete(name, id) {
 const next = cloneTables(tables);
 if (!next.has(name)) return false;
 const rows = next.get(name);
-const idx = rows.findIndex((row) => row && row.id === id);
+const idx = rows.findIndex((row) => row && row.id === id && isAlive(name, row));
 if (idx >= 0) {
+if (schema[name]?.softDelete) {
+rows[idx] = { ...rows[idx], deleted_at: some(Date.now()) };
+commitSnapshot(next);
+recordWrite(name);
+return true;
+}
 rows.splice(idx, 1);
 const dirty = new Set();
 applyDeleteCascade(next, name, new Set([id]), dirty);
@@ -840,6 +924,21 @@ const opts = parseQueryOpts(name, filters || {}, false, false);
 const next = cloneTables(tables);
 const rows = next.get(name);
 if (!rows || rows.length === 0) return 0;
+if (schema[name]?.softDelete) {
+let count = 0;
+const ts = some(Date.now());
+for (let i = 0; i < rows.length; i++) {
+if (isAlive(name, rows[i]) && matchesPreds(rows[i], opts.preds)) {
+rows[i] = { ...rows[i], deleted_at: ts };
+count++;
+}
+}
+if (count > 0) {
+commitSnapshot(next);
+recordWrite(name);
+}
+return count;
+}
 const keep = [];
 const removedIds = new Set();
 for (const r of rows) {
@@ -984,10 +1083,10 @@ return v === undefined && f.def ? f.def() : v;
 function ensureIndexes(t) {
 for (const f of t.cols) {
 if (f.unique) {
-conn.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ${q("uidx_" + t.name + "_" + f.name)} ON ${q(t.name)}(${q(f.name)})`);
+conn.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ${q("uidx_" + t.sqlName + "_" + f.name)} ON ${q(t.sqlName)}(${q(f.name)})`);
 } else if (f.indexed) {
-const name = f.name.toLowerCase() === "seq" ? "aether_seq_field_" + t.name : "idx_" + t.name + "_" + f.name;
-conn.exec(`CREATE INDEX IF NOT EXISTS ${q(name)} ON ${q(t.name)}(${q(f.name)})`);
+const name = f.name.toLowerCase() === "seq" ? "aether_seq_field_" + t.sqlName : "idx_" + t.sqlName + "_" + f.name;
+conn.exec(`CREATE INDEX IF NOT EXISTS ${q(name)} ON ${q(t.sqlName)}(${q(f.name)})`);
 }
 }
 }
@@ -995,14 +1094,15 @@ function columnDef(f) {
 let def = `${q(f.name)} ${SQL_TYPE[f.kind]}`;
 if (f.ref) {
 const act = f.ref.onDelete === "cascade" ? "CASCADE" : f.ref.onDelete === "set_null" ? "SET NULL" : "RESTRICT";
-def += ` REFERENCES ${q(f.ref.model)}(id) ON DELETE ${act}`;
+const targetTable = schema[f.ref.model]?.sqlName || f.ref.model;
+def += ` REFERENCES ${q(targetTable)}(id) ON DELETE ${act}`;
 }
 return def;
 }
 function createTable(t) {
 const cols = t.cols.map((f) => ", " + columnDef(f)).join("");
-conn.exec(`CREATE TABLE IF NOT EXISTS ${q(t.name)} (id TEXT PRIMARY KEY, _seq INTEGER NOT NULL${cols})`);
-conn.exec(`CREATE INDEX IF NOT EXISTS ${q("idx_" + t.name + "_seq")} ON ${q(t.name)}(_seq)`);
+conn.exec(`CREATE TABLE IF NOT EXISTS ${q(t.sqlName)} (id TEXT PRIMARY KEY, _seq INTEGER NOT NULL${cols})`);
+conn.exec(`CREATE INDEX IF NOT EXISTS ${q("idx_" + t.sqlName + "_seq")} ON ${q(t.sqlName)}(_seq)`);
 ensureIndexes(t);
 }
 function markDependentTablesDirty(parentName, visited = new Set()) {
@@ -1020,7 +1120,7 @@ break;
 }
 function insertRow(t, record, seqVal, conflict) {
 const names = ["id", "_seq", ...t.cols.map((f) => f.name)];
-const sql = `INSERT ${conflict}INTO ${q(t.name)} (${names.map(q).join(", ")}) VALUES (${names.map(() => "?").join(", ")})`;
+const sql = `INSERT ${conflict}INTO ${q(t.sqlName)} (${names.map(q).join(", ")}) VALUES (${names.map(() => "?").join(", ")})`;
 return prep(sql).run(String(record.id), seqVal, ...t.cols.map((f) => enc(f, valueFor(f, record))));
 }
 function tableExists(name) {
@@ -1051,6 +1151,9 @@ for (const [name, def] of Object.entries(nextSchema || {})) {
 const fields = def.fields;
 schema[name] = {
 name,
+sqlName: def.table || name,
+timestamps: Boolean(def.timestamps),
+softDelete: Boolean(def.softDelete),
 validate: def.validate,
 fields,
 cols: fields.filter((f) => f.name !== "id"),
@@ -1062,41 +1165,41 @@ conn.exec("BEGIN IMMEDIATE");
 try {
 const existingTables = [];
 for (const t of Object.values(schema)) {
-const info = conn.prepare(`PRAGMA table_info(${q(t.name)})`).all();
+const info = conn.prepare(`PRAGMA table_info(${q(t.sqlName)})`).all();
 if (info.length === 0) createTable(t);
 else existingTables.push([t, info]);
 }
 for (const [t, info] of existingTables) {
 const existing = new Map(info.map((c) => [String(c.name), String(c.type || "").toUpperCase()]));
 if (!existing.has("id") || !existing.has("_seq")) {
-throw new Error(`table '${t.name}' already exists but was not created by Aether`);
+throw new Error(`table '${t.sqlName}' already exists but was not created by Aether`);
 }
 const changed = t.cols.find((f) => existing.has(f.name) && existing.get(f.name) !== SQL_TYPE[f.kind]);
 const added = t.cols.filter((f) => !existing.has(f.name));
 const rowCount = changed || added.length
-? Number(conn.prepare(`SELECT COUNT(*) AS c FROM ${q(t.name)}`).get().c)
+? Number(conn.prepare(`SELECT COUNT(*) AS c FROM ${q(t.sqlName)}`).get().c)
 : 0;
 if (changed) {
 if (rowCount > 0) {
 throw new Error(
 `field '${t.name}.${changed.name}' changed storage type from ${existing.get(changed.name)} to ${SQL_TYPE[changed.kind]} ` +
-`but table '${t.name}' has ${rowCount} row(s); migrate the data manually or restore the previous field type`
+`but table '${t.sqlName}' has ${rowCount} row(s); migrate the data manually or restore the previous field type`
 );
 }
-conn.exec(`DROP TABLE ${q(t.name)}`);
+conn.exec(`DROP TABLE ${q(t.sqlName)}`);
 createTable(t);
 continue;
 }
 for (const f of added) {
 if (rowCount > 0 && !f.opt && !f.def) {
 throw new Error(
-`model '${t.name}' added required field '${f.name}' but table '${t.name}' has ${rowCount} existing row(s); ` +
+`model '${t.name}' added required field '${f.name}' but table '${t.sqlName}' has ${rowCount} existing row(s); ` +
 `give it a default ('${f.name}: Type = value') or make it Option<Type>`
 );
 }
-conn.exec(`ALTER TABLE ${q(t.name)} ADD COLUMN ${columnDef(f)}`);
+conn.exec(`ALTER TABLE ${q(t.sqlName)} ADD COLUMN ${columnDef(f)}`);
 if (rowCount > 0 && f.def) {
-conn.prepare(`UPDATE ${q(t.name)} SET ${q(f.name)} = ? WHERE ${q(f.name)} IS NULL`).run(enc(f, f.def()));
+conn.prepare(`UPDATE ${q(t.sqlName)} SET ${q(f.name)} = ? WHERE ${q(f.name)} IS NULL`).run(enc(f, f.def()));
 }
 }
 ensureIndexes(t);
@@ -1110,10 +1213,11 @@ throw new Error("Aether schema migration failed: " + (e && e.message ? e.message
 stmtCache.clear();
 seq = 0;
 for (const t of Object.values(schema)) {
-const row = conn.prepare(`SELECT COALESCE(MAX(_seq), 0) AS m FROM ${q(t.name)}`).get();
+const row = conn.prepare(`SELECT COALESCE(MAX(_seq), 0) AS m FROM ${q(t.sqlName)}`).get();
 seq = Math.max(seq, row ? Number(row.m) : 0);
 }
 }
+const hasDeletedFilter = (f) => Boolean(f && Object.keys(f).some((k) => k === "deleted_at" || k.startsWith("deleted_at_")));
 function splitKey(t, k) {
 if (t.byName.has(k)) return [k, "eq"];
 for (const [suf, op] of [["_contains", "contains"], ["_gte", "gte"], ["_lte", "lte"], ["_gt", "gt"], ["_lt", "lt"], ["_ne", "ne"], ["_in", "in"]]) {
@@ -1124,6 +1228,9 @@ return [k, "eq"];
 function buildQuery(t, filters, allowOrder, allowPaging) {
 const clauses = [];
 const params = [];
+if (t.softDelete && !hasDeletedFilter(filters)) {
+clauses.push('"deleted_at" IS NULL');
+}
 let orderSql = " ORDER BY _seq ASC";
 let limit = null;
 let offset = null;
@@ -1227,6 +1334,8 @@ conn.exec(`RELEASE SAVEPOINT ae_${depth}`);
 let jobStore;
 return {
 driver: "sqlite",
+ping() { prep("SELECT 1").get(); return true; },
+stores() { return { default: { driver: "sqlite", path: dbPath, models: Object.keys(schema) } }; },
 __queueStore(create = true) {
 if (jobStore) return jobStore;
 if (!create && !tableExists("orkalio:jobs")) return null;
@@ -1245,16 +1354,19 @@ migrate(nextSchema);
 },
 all(name) {
 const t = tableOf(name);
-return prep(`SELECT * FROM ${q(t.name)} ORDER BY _seq ASC`).all().map((r) => hydrate(t, r));
+const guard = t.softDelete ? ' WHERE "deleted_at" IS NULL' : "";
+return prep(`SELECT * FROM ${q(t.sqlName)}${guard} ORDER BY _seq ASC`).all().map((r) => hydrate(t, r));
 },
 find(name, id) {
 const t = tableOf(name);
-const row = prep(`SELECT * FROM ${q(t.name)} WHERE id = ?`).get(String(id));
+const guard = t.softDelete ? ' AND "deleted_at" IS NULL' : "";
+const row = prep(`SELECT * FROM ${q(t.sqlName)} WHERE id = ?${guard}`).get(String(id));
 return row ? some(hydrate(t, row)) : None;
 },
 exists(name, id) {
 const t = tableOf(name);
-return Boolean(prep(`SELECT 1 AS x FROM ${q(t.name)} WHERE id = ?`).get(String(id)));
+const guard = t.softDelete ? ' AND "deleted_at" IS NULL' : "";
+return Boolean(prep(`SELECT 1 AS x FROM ${q(t.sqlName)} WHERE id = ?${guard}`).get(String(id)));
 },
 children(name, fkField, parentId) {
 return this.where(name, { [String(fkField)]: parentId });
@@ -1268,18 +1380,18 @@ return this.find(name, key);
 where(name, filters) {
 const t = tableOf(name);
 const b = buildQuery(t, filters, true, true);
-return prep(`SELECT * FROM ${q(t.name)}${b.whereSql}${b.orderSql}${b.pageSql}`).all(...b.params).map((r) => hydrate(t, r));
+return prep(`SELECT * FROM ${q(t.sqlName)}${b.whereSql}${b.orderSql}${b.pageSql}`).all(...b.params).map((r) => hydrate(t, r));
 },
 first(name, filters) {
 const t = tableOf(name);
 const b = buildQuery(t, filters, true, false);
-const row = prep(`SELECT * FROM ${q(t.name)}${b.whereSql}${b.orderSql} LIMIT 1`).get(...b.params);
+const row = prep(`SELECT * FROM ${q(t.sqlName)}${b.whereSql}${b.orderSql} LIMIT 1`).get(...b.params);
 return row ? some(hydrate(t, row)) : None;
 },
 count(name, filters) {
 const t = tableOf(name);
 const b = buildQuery(t, filters, false, false);
-const row = prep(`SELECT COUNT(*) AS c FROM ${q(t.name)}${b.whereSql}`).get(...b.params);
+const row = prep(`SELECT COUNT(*) AS c FROM ${q(t.sqlName)}${b.whereSql}`).get(...b.params);
 return row ? Number(row.c) : 0;
 },
 search(name, query, opts) {
@@ -1287,16 +1399,18 @@ const t = tableOf(name);
 const needle = String(query ?? "").trim().toLowerCase();
 const o = opts || {};
 const params = [];
-let whereSql = "";
+const parts = [];
+if (t.softDelete) parts.push('"deleted_at" IS NULL');
 if (needle.length > 0) {
 const textCols = t.fields.filter((f) => f.kind === "text" || f.kind === "json");
 if (textCols.length === 0) return [];
 const pat = `%${needle}%`;
-whereSql = " WHERE (" + textCols.map((f) => {
+parts.push("(" + textCols.map((f) => {
 params.push(pat);
 return `LOWER(COALESCE(CAST(${q(f.name)} AS TEXT), '')) LIKE ?`;
-}).join(" OR ") + ")";
+}).join(" OR ") + ")");
 }
+const whereSql = parts.length ? " WHERE " + parts.join(" AND ") : "";
 let pageSql = "";
 if (o.limit != null) {
 pageSql += ` LIMIT ${Math.max(0, Number(o.limit) || 0)}`;
@@ -1304,68 +1418,89 @@ if (o.offset != null) pageSql += ` OFFSET ${Math.max(0, Number(o.offset) || 0)}`
 } else if (o.offset != null) {
 pageSql += ` LIMIT -1 OFFSET ${Math.max(0, Number(o.offset) || 0)}`;
 }
-return prep(`SELECT * FROM ${q(t.name)}${whereSql} ORDER BY _seq ASC${pageSql}`).all(...params).map((r) => hydrate(t, r));
+return prep(`SELECT * FROM ${q(t.sqlName)}${whereSql} ORDER BY _seq ASC${pageSql}`).all(...params).map((r) => hydrate(t, r));
 },
 insert(name, record) {
 const t = tableOf(name);
-t.validate?.(record);
-if (!record || record.id === undefined || record.id === null) {
+const nowMs = Date.now();
+const rec = t.timestamps ? { ...record, created_at: record?.created_at || nowMs, updated_at: nowMs } : record;
+t.validate?.(rec);
+if (!rec || rec.id === undefined || rec.id === null) {
 throw new Error(`db.insert("${t.name}") requires a record with an 'id'`);
 }
-if (prep(`SELECT 1 AS x FROM ${q(t.name)} WHERE id = ?`).get(String(record.id))) {
-throw Object.assign(new Error(`db.insert failed: duplicate id '${record.id}' in table '${t.name}' (use db.upsert to replace)`), { __aeConflict: true });
+if (prep(`SELECT 1 AS x FROM ${q(t.sqlName)} WHERE id = ?`).get(String(rec.id))) {
+throw Object.assign(new Error(`db.insert failed: duplicate id '${rec.id}' in table '${t.name}' (use db.upsert to replace)`), { __aeConflict: true });
 }
-insertRow(t, record, ++seq, "");
+insertRow(t, rec, ++seq, "");
 recordWrite(t.name);
-return record;
+return rec;
 },
 upsert(name, record) {
 const t = tableOf(name);
-t.validate?.(record);
-if (!record || record.id === undefined || record.id === null) {
+const nowMs = Date.now();
+const rec = t.timestamps ? { ...record, created_at: record?.created_at || nowMs, updated_at: nowMs } : record;
+t.validate?.(rec);
+if (!rec || rec.id === undefined || rec.id === null) {
 throw new Error(`db.upsert("${t.name}") requires a record with an 'id'`);
 }
 const names = ["id", "_seq", ...t.cols.map((f) => f.name)];
-const action = t.cols.length
-? "DO UPDATE SET " + t.cols.map((f) => `${q(f.name)} = excluded.${q(f.name)}`).join(", ")
+const mutableCols = t.cols.filter((f) => !f.immutable);
+const action = mutableCols.length
+? "DO UPDATE SET " + mutableCols.map((f) => `${q(f.name)} = excluded.${q(f.name)}`).join(", ")
 : "DO NOTHING";
-const sql = `INSERT INTO ${q(t.name)} (${names.map(q).join(", ")}) VALUES (${names.map(() => "?").join(", ")}) ON CONFLICT(id) ${action}`;
-prep(sql).run(String(record.id), ++seq, ...t.cols.map((f) => enc(f, valueFor(f, record))));
+const sql = `INSERT INTO ${q(t.sqlName)} (${names.map(q).join(", ")}) VALUES (${names.map(() => "?").join(", ")}) ON CONFLICT(id) ${action}`;
+prep(sql).run(String(rec.id), ++seq, ...t.cols.map((f) => enc(f, valueFor(f, rec))));
 recordWrite(t.name);
-return record;
+return rec;
 },
 update(name, id, record) {
 const t = tableOf(name);
-t.validate?.(record);
-if (t.cols.length === 0) return record;
-const sql = `UPDATE ${q(t.name)} SET ${t.cols.map((f) => `${q(f.name)} = ?`).join(", ")} WHERE id = ?`;
-const res = prep(sql).run(...t.cols.map((f) => enc(f, valueFor(f, record))), String(id));
+const rec = t.timestamps ? { ...record, updated_at: Date.now() } : record;
+t.validate?.(rec);
+const mutableCols = t.cols.filter((f) => !f.immutable);
+if (mutableCols.length === 0) return rec;
+const guard = t.softDelete ? ' AND "deleted_at" IS NULL' : "";
+const sql = `UPDATE ${q(t.sqlName)} SET ${mutableCols.map((f) => `${q(f.name)} = ?`).join(", ")} WHERE id = ?${guard}`;
+const res = prep(sql).run(...mutableCols.map((f) => enc(f, valueFor(f, rec))), String(id));
 if (Number(res && res.changes) > 0) recordWrite(t.name);
-return record;
+return rec;
 },
 patch(name, id, fields) {
 const t = tableOf(name);
-t.validate?.(fields);
-const keys = Object.keys(fields || {}).filter((k) => k !== "id");
-if (keys.length === 0) {
-const cur = prep(`SELECT * FROM ${q(t.name)} WHERE id = ?`).get(String(id));
-return cur ? some(hydrate(t, cur)) : None;
-}
-const cols = keys.map((k) => {
+const patchObj = { ...(fields || {}) };
+for (const k of Object.keys(patchObj)) {
+if (k === "id") continue;
 const f = t.byName.get(k);
 if (!f) throw new Error(`db.patch: model '${t.name}' has no field '${k}'`);
-return f;
-});
-const sql = `UPDATE ${q(t.name)} SET ${cols.map((f) => `${q(f.name)} = ?`).join(", ")} WHERE id = ?`;
-const res = prep(sql).run(...cols.map((f) => enc(f, fields[f.name])), String(id));
+if (f.immutable) {
+throw Object.assign(new Error(`Cannot modify immutable field '${t.name}.${k}'`), { __aeImmutable: true });
+}
+}
+if (t.timestamps) patchObj.updated_at = Date.now();
+t.validate?.(patchObj);
+const keys = Object.keys(patchObj).filter((k) => k !== "id");
+const guard = t.softDelete ? ' AND "deleted_at" IS NULL' : "";
+if (keys.length === 0) {
+const cur = prep(`SELECT * FROM ${q(t.sqlName)} WHERE id = ?${guard}`).get(String(id));
+return cur ? some(hydrate(t, cur)) : None;
+}
+const cols = keys.map((k) => t.byName.get(k));
+const sql = `UPDATE ${q(t.sqlName)} SET ${cols.map((f) => `${q(f.name)} = ?`).join(", ")} WHERE id = ?${guard}`;
+const res = prep(sql).run(...cols.map((f) => enc(f, patchObj[f.name])), String(id));
 if (Number(res && res.changes) === 0) return None;
 recordWrite(t.name);
-const updated = prep(`SELECT * FROM ${q(t.name)} WHERE id = ?`).get(String(id));
+const updated = prep(`SELECT * FROM ${q(t.sqlName)} WHERE id = ?${guard}`).get(String(id));
 return updated ? some(hydrate(t, updated)) : None;
 },
 delete(name, id) {
 const t = tableOf(name);
-const res = prep(`DELETE FROM ${q(t.name)} WHERE id = ?`).run(String(id));
+if (t.softDelete) {
+const res = prep(`UPDATE ${q(t.sqlName)} SET "deleted_at" = ? WHERE id = ? AND "deleted_at" IS NULL`).run(Date.now(), String(id));
+const deleted = Number(res && res.changes) > 0;
+if (deleted) recordWrite(t.name);
+return deleted;
+}
+const res = prep(`DELETE FROM ${q(t.sqlName)} WHERE id = ?`).run(String(id));
 const deleted = Number(res && res.changes) > 0;
 if (deleted) {
 recordWrite(t.name);
@@ -1376,7 +1511,13 @@ return deleted;
 delete_where(name, filters) {
 const t = tableOf(name);
 const b = buildQuery(t, filters || {}, false, false);
-const res = prep(`DELETE FROM ${q(t.name)}${b.whereSql}`).run(...b.params);
+if (t.softDelete) {
+const res = prep(`UPDATE ${q(t.sqlName)} SET "deleted_at" = ?${b.whereSql}`).run(Date.now(), ...b.params);
+const count = Number(res && res.changes) || 0;
+if (count > 0) recordWrite(t.name);
+return count;
+}
+const res = prep(`DELETE FROM ${q(t.sqlName)}${b.whereSql}`).run(...b.params);
 const count = Number(res && res.changes) || 0;
 if (count > 0) {
 recordWrite(t.name);
@@ -1427,7 +1568,7 @@ txDepth = 0;
 txDirty.length = 0;
 try { conn.exec("PRAGMA foreign_keys = OFF;"); } catch (_) {}
 try {
-for (const t of Object.values(schema)) conn.exec(`DELETE FROM ${q(t.name)}`);
+for (const t of Object.values(schema)) conn.exec(`DELETE FROM ${q(t.sqlName)}`);
 } finally {
 try { conn.exec("PRAGMA foreign_keys = ON;"); } catch (_) {}
 }
@@ -1443,8 +1584,8 @@ const isMemory = typeof process !== "undefined" && process.env.AETHER_DB_MEMORY 
 const envDriver = typeof process !== "undefined" ? process.env.AETHER_DB_DRIVER : "";
 const envPath = typeof process !== "undefined" ? process.env.AETHER_DB_PATH : "";
 const wantJson = envDriver === "json" || (!isMemory && envPath && envPath.endsWith(".json"));
-if (!wantJson) {
 let SqliteCtor = null;
+if (!wantJson) {
 if (typeof Bun !== "undefined") {
 try {
 const mod = await import("bun:sqlite");
@@ -1457,21 +1598,140 @@ const mod = await import("node:sqlite");
 if (mod && mod.DatabaseSync) SqliteCtor = mod.DatabaseSync;
 } catch (_) {}
 }
-if (SqliteCtor) {
-const dbPath = isMemory
-? ":memory:"
-: (envPath || (typeof path !== "undefined" && typeof process !== "undefined"
-? path.resolve(process.cwd(), ".aether-data/aether.db")
-: ":memory:"));
-return createSqliteDb(SqliteCtor, dbPath);
 }
+function openNamedStore(storeName) {
+const safeName = String(storeName || "default").replace(/[^a-zA-Z0-9_-]/g, "_");
+const envKey = "ORKALIO_DB_" + safeName.toUpperCase() + "_PATH";
+const namedPath = typeof process !== "undefined" ? (process.env[envKey] || "") : "";
+if (SqliteCtor) {
+let dbPath;
+if (isMemory) {
+dbPath = ":memory:";
+} else if (storeName === "default") {
+dbPath = envPath || (typeof path !== "undefined" && typeof process !== "undefined"
+? path.resolve(process.cwd(), ".aether-data/aether.db")
+: ":memory:");
+} else {
+const baseDir = envPath && typeof path !== "undefined"
+? path.dirname(path.resolve(envPath))
+: (typeof path !== "undefined" && typeof process !== "undefined"
+? path.resolve(process.cwd(), ".aether-data")
+: null);
+dbPath = namedPath || (baseDir ? path.join(baseDir, `${safeName}.db`) : ":memory:");
+}
+return createSqliteDb(SqliteCtor, dbPath);
 }
 const jsonPath = isMemory
 ? null
-: (envPath || (typeof path !== "undefined" && typeof process !== "undefined" && typeof __aeNodeFs !== "undefined"
+: (storeName === "default"
+? (envPath || (typeof path !== "undefined" && typeof process !== "undefined" && typeof __aeNodeFs !== "undefined"
 ? path.resolve(process.cwd(), ".aether-data/db.json")
-: null));
+: null))
+: (namedPath || (typeof path !== "undefined" && typeof process !== "undefined" && typeof __aeNodeFs !== "undefined"
+? path.resolve(process.cwd(), `.aether-data/${safeName}.json`)
+: null)));
 return createJsonDb(jsonPath);
+}
+const primary = openNamedStore("default");
+const storeMap = new Map([["default", primary]]);
+const modelStore = new Map();
+const modelLists = new Map([["default", []]]);
+const changeListeners = new Set();
+primary.__onChange((models) => {
+for (const fn of changeListeners) {
+try { fn(models); } catch (_) {}
+}
+});
+function forModel(name) {
+return modelStore.get(String(name)) || primary;
+}
+return {
+get driver() { return storeMap.size > 1 ? `polyglot(${primary.driver}x${storeMap.size})` : primary.driver; },
+...(primary.__queueStore ? {
+get __queueStorage() { return primary.__queueStorage; },
+__queueStore(create = true) { return primary.__queueStore(create); },
+__resetQueue() { primary.__resetQueue?.(); },
+} : {}),
+__onChange(fn) {
+changeListeners.add(fn);
+return () => changeListeners.delete(fn);
+},
+__init(fullSchema) {
+const grouped = new Map();
+modelStore.clear();
+modelLists.clear();
+for (const [mName, def] of Object.entries(fullSchema || {})) {
+const sName = def.db || "default";
+if (!grouped.has(sName)) grouped.set(sName, {});
+grouped.get(sName)[mName] = def;
+}
+if (!grouped.has("default")) grouped.set("default", {});
+for (const [sName, subSchema] of grouped.entries()) {
+let store = storeMap.get(sName);
+if (!store) {
+store = openNamedStore(sName);
+store.__onChange((models) => {
+for (const fn of changeListeners) {
+try { fn(models); } catch (_) {}
+}
+});
+storeMap.set(sName, store);
+}
+store.__init(subSchema);
+const names = Object.keys(subSchema);
+modelLists.set(sName, names);
+for (const mName of names) modelStore.set(mName, store);
+}
+},
+ping() {
+for (const store of storeMap.values()) {
+if (typeof store.ping === "function") store.ping();
+}
+return true;
+},
+stores() {
+const out = {};
+for (const [sName, store] of storeMap.entries()) {
+const info = typeof store.stores === "function" ? store.stores().default : { driver: store.driver };
+const urlEnv = typeof process !== "undefined"
+? process.env["ORKALIO_DB_" + sName.toUpperCase().replace(/[^A-Z0-9]/g, "_") + "_URL"]
+: "";
+out[sName] = {
+driver: info?.driver || store.driver,
+models: modelLists.get(sName) || [],
+...(urlEnv ? { configured_uri_scheme: String(urlEnv).split(":")[0] } : {}),
+};
+}
+return out;
+},
+all(name) { return forModel(name).all(name); },
+find(name, id) { return forModel(name).find(name, id); },
+exists(name, id) { return forModel(name).exists(name, id); },
+children(name, fkField, parentId) { return forModel(name).children(name, fkField, parentId); },
+parent(name, fkId) { return forModel(name).parent(name, fkId); },
+where(name, filters) { return forModel(name).where(name, filters); },
+first(name, filters) { return forModel(name).first(name, filters); },
+count(name, filters) { return forModel(name).count(name, filters); },
+search(name, query, opts) { return forModel(name).search(name, query, opts); },
+insert(name, record) { return forModel(name).insert(name, record); },
+upsert(name, record) { return forModel(name).upsert(name, record); },
+update(name, id, record) { return forModel(name).update(name, id, record); },
+patch(name, id, fields) { return forModel(name).patch(name, id, fields); },
+delete(name, id) { return forModel(name).delete(name, id); },
+delete_where(name, filters) { return forModel(name).delete_where(name, filters); },
+transaction(fn) {
+const stores = [...storeMap.values()];
+if (stores.length === 1) return stores[0].transaction(fn);
+const runNested = (idx) => idx >= stores.length ? fn() : stores[idx].transaction(() => runNested(idx + 1));
+return runNested(0);
+},
+reset() {
+for (const store of storeMap.values()) store.reset?.();
+},
+close() {
+for (const store of storeMap.values()) store.close?.();
+},
+};
 }
 const db = await createAetherDb();
 const __aeAuthStore = new AsyncLocalStorage();
@@ -2081,9 +2341,9 @@ return "Exporta un modelo o enum como JSON Schema";
 } else {
 return "Export a model or enum as JSON Schema";
 } })() }), CliCommand({ id: "migrate", cmd: "orkalio migrate", example: "orkalio migrate --from old.oki --json", summary: (() => { if (spanish) {
-return "Genera SQL o compara dos versiones";
+return "Genera esquemas SQL/MongoDB o compara dos versiones";
 } else {
-return "Generate SQL or compare two versions";
+return "Generate SQL/MongoDB schemas or compare two versions";
 } })() }), CliCommand({ id: "sdk", cmd: "orkalio sdk", example: "orkalio sdk --lang python --out sdk", summary: (() => { if (spanish) {
 return "Genera un cliente tipado";
 } else {
@@ -2181,7 +2441,7 @@ search(q) {
 return ok(search_sections(q));
 },
 spec() {
-return ok("# Orkalio (.oki) v1.5.0-dev.12 — AI-Agent Quick Reference\n\nCompiles modular `.oki` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` & streaming + Local SQLite Job Queues `@worker`/`queue.*` + Email `email.*` + AES-256-GCM `crypto.*` + Turso/LibSQL Cloud Sync + Binary Uploads `/_aether/upload` + RFC 6455 WebSockets + Prometheus `/_aether/metrics` + OpenAPI 3.1 + Cache/RateLimit + Cron + Live SSE + SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO + Optimistic UI + FileUpload + SVG Charts + Accordion), Mobile (Expo), Edge Workers (`--target edge`), Typed TS/Python SDKs (`orkalio sdk`), and Deploy Bundles (`orkalio deploy`).\n\n## Start here\nSave as `hello.oki` and run `orkalio run hello.oki`. Run its tests with `orkalio test hello.oki`.\n```orkalio\nmodel Item { name: String price: Float }\nenum Size { Small, Large(Int) }\nlet TAX = 0.21   // a fixed top-level value is visible in every function\n\nfn total(items: List<Item>) -> Float {\n  items.map((item) => item.price).sum() * (1 + TAX)\n}\n\nfn half(n: Int) -> Result<Int, String> {\n  if n % 2 != 0 { return err(\"{n} is odd\") }\n  ok(floor(n / 2))\n}\n\nlet cart = [Item(name: \"Tea\", price: 4.5), Item(name: \"Cup\", price: 9.0)]\nfor item in cart { print(\"{item.name}: {item.price}\") }\nprint(\"Total: {total(cart)}\")\n\nmatch cart.find((item) => item.name == \"Tea\") {\n  some(item) => print(\"Found {item.name}\")\n  none => print(\"Not found\")\n}\n\nlet mut count = 0\nwhile count < 3 { count += 1 }\nif count == 3 { print(\"three\") } else { print(\"other\") }\n\nmatch Size.Large(42) {\n  Size.Small => print(\"small\")\n  Size.Large(n) => print(\"large {n}\")\n}\nprint(half(10), half(3))   // ok(5) err(\"3 is odd\")\nlet five = half(10)?       // here '?' would stop the program with \"error: ...\" on a failure\nprint(five)\n\ntest \"total adds prices and tax\" {\n  assert total([Item(name: \"A\", price: 100.0), Item(name: \"B\", price: 100.0)]) == 242.0\n}\n```\n\n## Core Rules\n1. A file holds declarations (`fn`, `model`, `enum`, `service`, `view`, `test`...) and, for programs, statements at the top level that run in order. Write either top-level statements or `fn main() { ... }`, not both. A top-level `let` with a fixed value (number, text, list, map, model, enum value, or arithmetic on other such values) is a constant: every function, test and importing file can read it, in any order, and nothing can change it. A top-level value that changes (`let mut`) or is computed while running (`let started = time.now()`) is visible only to the top-level statements, so pass it to functions as an argument. So is a top-level `let` named like a built-in (`email`, `max`, `time`): rename it to share it. Another file is read with `import \"./config\"`, which makes its declarations and constants visible, or with `import \"./config\" as cfg` to write `cfg.LIMIT`.\n2. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`. Every parameter has a type: `fn add(a: Int, b: Int) -> Int { a + b }`. The last expression is the result. `return` exits early. Leave out `-> Type` when a function returns nothing. A `let` may state its type: `let total: Float = 0.0`. Changing a list or map in place (`.push`, `.set`, `.remove`) needs `let mut`.\n3. Equality `==`/`!=` (NEVER `===`). Logic `&&`, `||`, `!` (NEVER `and`/`or`/`not`). Compound ops `+=`, `-=`, `*=`, `/=` (NEVER `i++`). `/` always gives a Float, so use `floor(a / b)` for an Int. Loops: `for x in xs {}`, `for i in 0..n {}`, `while cond {}`, `break`, `continue`. Branches: `if a {} else if b {} else {}`.\n4. NO `null`/`undefined` — use `Option<T>` (`some(x)`/`none`) & `Result<T, E>` (`ok(x)`/`err(e)`). Unwrap safely via `match` (exhaustive `E0120`), `if let some(x) = opt`, `.unwrap_or(def)`, or `?` + `.ok_or(\"msg\")`. A `Result` must be used (`E0123`): handle it with `match`, pass it on with `?`, or drop it on purpose with `let _ = save(x)`. In a test write `save(x).unwrap()`. `?` passes a failure to the caller, so that function returns `Result` (or `Option`). In the starting point (top-level statements or `fn main`) `?` stops the program: it prints `error: <reason>` and exits with code 1, as a failed `unwrap()` or `assert` does.\n5. Strings interpolate `{expr}` and show the value as `print` does. A quote inside the braces is written `\\\"`: `\"{greet(\\\"Ana\\\")}\"`. Use raw strings `r\"...\"` or `r#\"{\"a\":1}\"#` for JSON/regex without escaping `{`. `print(a, b)` shows `ok(5)`, `some(\"x\")`, `none`, `[\"a\", \"b\"]`, and `{name: \"Tea\"}` for a model or a map. A whole Float prints without decimals (`9.0` shows `9`) and any other Float in full (`0.1 + 0.2` shows `0.30000000000000004`), so round for display with `price.toFixed(2)`.\n6. Data with named fields is a `model`, built with `Item(name: \"Tea\", price: 4.5)` and read with `item.name`. Maps `Map<T>` have string keys: `{ \"key\": val }` and empty `{:}` (index `m[\"k\"]`, `.get(k)->Option`, `.has(k)`, `.set(k, v)`, `.remove(k)->Bool`, `.keys()`, `.values()`). Ranges: `0..n` & `0..=n`. An `enum` variant carries no value or one (`Large(Int)`); for several, carry a model: `Rect(Size)` and `Shape.Rect(s) => s.width * s.height`.\n7. NO `async`/`await` — calls wait for their result automatically (`E0304`/`E0305` reject async inside `derived`/`render`/synchronous list callbacks).\n8. Effects: a function that touches the outside world lists what it uses, `fn load() -> List<Task> uses [db.read] { ... }`, and so does every function that calls it. The compiler names the missing effect (`E0201`). The starting point of a program (top-level statements or `fn main`) needs no `uses`.\n   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `ai`, `auth.user`, `auth.admin`, `server.tasks`\n   - Client-only: `ui`, `storage.local` | Mobile-only: `device.camera|gps|haptics|push|biometrics` | Universal: `net`, `time`, `rand`, `log`\n9. Unified `snake_case` stdlib:\n   - `String`: `.len()`, `.is_empty()`, `.trim()`, `.to_lower()`, `.to_upper()`, `.contains(s)`, `.starts_with(s)`, `.ends_with(s)`, `.split(sep)`, `.chars()`, `.repeat(n)`, `.replace(a, b)`, `.slice(a, b)`, `.parse_int()->Option<Int>`, `.parse_float()->Option<Float>`\n   - `List<T>`: `.len()`, `.is_empty()`, `.first()->Option`, `.last()->Option`, `.find(f)->Option`, `.contains(x)`, `.push(x)`, `.filter(f)`, `.map(f)`, `.flat_map(f)`, `.flat()` (one level), `.concat(other)`, `.reduce(init, f)`, `.sum()`, `.unique()`, `.any(f)`, `.all(f)`, `.sorted()` (ascending numbers, strings or booleans), `.sorted((a, b) => a.price - b.price)` (a negative number puts `a` first), `.take(n)`, `.skip(n)`, `.reverse()`, `.join(sep)`\n   - `Int`/`Float`/`Bool`: `.to_string()` | `Option`/`Result`: `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap()`, `.unwrap_or(def)`, `.ok_or(msg)`\n   - Named synchronous functions and immutable aliases keep their signatures as list callbacks. `let f = double` then `xs.filter(even).map(f).reduce(0, add)`. Use one parameter for map/filter, two for reduce/sorted. Use `parallel.map` for bounded concurrent work or `for` to run sequentially.\n   - Numeric `.toFixed(digits)` accepts 0 through 100 decimal places and `.toString(radix)` accepts bases 2 through 36. Both arguments are optional. E0145 flags an out-of-range integer literal. Check computed values before calling.\n   - `match` and `if let` accept both `Some(n)` and `some(n)`, likewise `Ok`, `Err` and `None`. Match user enums by their qualified name. Keep `unwrap_or` defaults and propagated `?` errors type-compatible.\n   - Pure numeric functions accept Int and Float without `uses`. `math.pi()`, `math.sin(radians)`, `math.cos(radians)`, `math.atan2(y, x)`, `math.sqrt(value)`, `math.lerp(start, end, fraction)` and `physics.fall(y, velocity, gravity, seconds)` return Float. `physics.bounce(y, velocity, gravity, floor, restitution, seconds)` returns Float with restitution from 0 (stop) to 1 (elastic). `physics.hit(x1, y1, radius1, x2, y2, radius2)` tests contact between two circles and returns Bool.\n\n## Lambdas and generics\n- Local lambdas capture their scope. `let double = (n) => n * 2` then `double(21)`, or `((n) => n * 2)(21)`. Use immutable `let` for async functions. Storing them in lists, maps or other contexts that erase the await contract is E0305. A local async lambda must stay in known direct calls or concurrent groups. Local `?` returns a failure from that lambda only.\n- Generic top-level functions infer types from arguments. `fn identity<T>(x: T) -> T { x }` works with strings, models and collections. Declare each type parameter in a value parameter. Methods and externs use concrete signatures. Model parameters are inferred in constructors like `model Box<T> { value: T }` and `Box(value: 42)`. Use `fn twice<T: Number>(x: T) -> T { x+x }` for Int and Float. Persist concrete models with an id.\n\n## Concurrency (console and server)\n```orkalio\nfn price(id: Int) -> Int uses [time] { time.wait(10) id * 100 }\n\nprint(parallel.map([1, 2, 3], price))          // ok([100, 200, 300])\nprint(parallel.all([price(1), price(2)]))      // ok([100, 200])\n\nlet inbox = channel<String>()\nlet sender = spawn { inbox.send(\"hello\") }\nprint(inbox.receive())                         // ok(\"hello\")\nprint(sender.join())                           // ok(true)\n```\n- `parallel.map(items, work)` runs up to 8 jobs at once with 30000 ms for the entire group and returns ordered `Result<List<T>,String>`. To choose both write `parallel.map(items, 2, 1000, work)` (limit 1..32, timeout 1..2147483647 ms). `work` is a named function, an immutable local lambda or `(n) => ...`. `parallel.settle` has the same shapes and keeps per-item errors in `Result<List<Result<T,String>>,String>`. Empty input succeeds.\n- A job returns a plain value when it cannot fail, or `Result<T,String>` when it can. `err(reason)` fails the group. A job without a value yields `true`. A job that ends in `if` needs an `else` with the other value.\n- `parallel.all([task1(), () => task2()])` takes a literal list of 1..32 calls or zero-argument functions (named or anonymous) and an optional timeout, `parallel.all([...], 1000)`. `all` and `map` stop on the first observed error. `race` returns the first result, `any` the first success or the first input error if all fail. Cancellation interrupts cooperative waits and HTTP requests and joins started work. Side effects are not undone. A direct task call and its arguments obey the same rules as `() => call()`, including `?`. Assertions and invalid unwraps fail the caller even in `any` and `settle`.\n- `channel<String>()` waits for a reader. `channel<String>(16)` buffers 1..65536 messages FIFO. `send` returns `Result<Bool,String>` and `receive` returns `Result<T,String>`. Their optional final timeout is in ms, default 30000. `inbox.close()` rejects writers, then readers drain buffered values. `parallel.select([a, b])` receives just one message from 1..32 channels of the same type, breaks ties in input order and takes an optional timeout.\n- `spawn { ... }` is a statement or a direct let initializer. Up to 32 children run per lexical block. Use `handle.cancel()` to request cooperative cancellation, `handle.join()` to get its result as `Result<T,String>`. On block exit unfinished children are cancelled and joined. Use a queue for durable work.\n- Outside the starting point, a function that uses `parallel.*`, `spawn` or channels declares `uses [server.tasks]` plus the effects of its jobs.\n\n## Programs, servers and builds\n- Console: `orkalio run hello.oki` runs the file. `orkalio build --target console` creates `dist/console/main.mjs`.\n- First endpoint: `orkalio new endpoint greeting` creates a tested API. To write one by hand use `service Greetings { @get \"/hello\" fn hello() -> String { \"Hello, world!\" } }`. Save as hello.oki, run `orkalio dev hello.oki` and GET http://localhost:3000/hello. JSON strings include quotes. Path parameters may be `String` or `Int`; a non-numeric value for an `Int` gets a 400.\n- On Node/Bun servers `ORKALIO_HOST=127.0.0.1` binds to loopback. `ORKALIO_ORIGINS` accepts a comma-separated list of HTTP(S) origins. Use explicit authorization for private data.\n- Built-in routes and settings have two spellings. Every `/_aether/...` route also answers at `/_orkalio/...`, and a setting named `AETHER_X` may be written `ORKALIO_X`. A POST, PUT, PATCH or DELETE to an unknown path gets a 404 whose JSON lists the declared routes.\n- `orkalio build --target postgres` emits `dist/postgres/server.mjs`, `schema.sql` and `package.json`. Review and apply the SQL and install dependencies before starting with `ORKALIO_POSTGRES_URL`. Use idempotent workers. Default builds keep their original database driver.\n- Experimental `orkalio build --target native` uses rustc to create dist/native/main (main.exe on Windows) for pure console functions with immutable locals, print, scalar literals and string interpolation. Unsupported syntax fails explicitly. Use console for general programs.\n\n## Shared list in one file\nStart with `orkalio new simple tasks` or ask `orkalio_examples` for template `simple`. This is a public shared list with writable REST and RPC routes. Use explicit services for per-user authorization.\n```orkalio\nmodel Task { title: String done: Bool = false }\napi Task { crud }\npage Home {\n  title \"My tasks\"\n  input \"New task\" -> Task.create\n  for task in Task.all {\n    checkbox task.done\n    text task.title\n  }\n}\n```\nPlace model, api and page together. CRUD assigns id: String and creates TaskApi.list/by_id/create/update/remove and set_done for the flag. POST takes required fields. PUT replaces editable fields. PATCH /api/tasks/:id/done takes the desired Boolean. Page owns /, reads live data and supports one list. Optional input needs one required String. Optional checkbox needs a Bool. Use view for custom layouts.\n\n## Declarations\n- `import \"./m.oki\"` | `import \"pkg\"` | `import \"pkg/sub\"` | `import \"pkg\" as p` | `import { A, B as C } from \"pkg\"` — bare imports resolve via `orkalio.json` dependencies with compile-time capability sandboxing (`E0309` enforces package `permissions`).\n- `enum E { Unit, Pay(Type) }` — use `.` (`E.Unit`, `E.values()`), NEVER `::`. Unit enums (no payload variants) also provide `E.parse(text: String) -> Option<E>`, `val.to_string() -> String`, and work directly as `@get`/`@delete` path or query parameters (`Option<E>` for optional query params).\n- `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }` — `db.*` requires `id: String` (`E0116`); `@ref(Target[, restrict|cascade|set_null])` enforces SQLite & JSON FKs; `rec.with(f: v)` updates immutably.\n- `fn f(a: T) -> R [uses [...]] [requires expr] { ... }` | `extern fn f(...) -> R from \"./mod.mjs\" uses [...]`\n- `service S { @get \"/api/x/:id\" @cache 30 @rate_limit 120 fn get_x(id: String) -> Result<X, String> ...; @post \"/webhooks/hook\" fn hook(body: String) ...; @every 60 fn tick() ...; @cron \"0 9 * * *\" fn daily() ... }` -> exposes typed RPC (`POST /_aether/rpc/S/m`), declarative HTTP REST/Webhook routes (`@get|@post|@put|@patch|@delete`), auto OpenAPI 3.1 (`/_aether/openapi.json` + `/_aether/docs`), a JSON body that fills the parameters by name (`{\"title\": \"Tea\"}` for `fn add(title: String)`; a lone `body: String` parameter receives the raw body), sliding-window `@rate_limit N` (429), DB-write-invalidated `@cache N` (X-Orkalio-Cache), and background jobs (`@every`/`@cron`).\n- `view V(p: T) uses [ui, net] { state x: T = init; derived d = expr; on_mount {} on_live [M1, M2] {} on_channel \"room\" (msg: String) {} fn act() uses [net] { optimistic { ... } } render { ... Slot() ... } }` (`E0310` restricts `optimistic` to views; auto-rolls back state on `Err`).\n- `route \"/path/:id\" -> V` (`E0132` param check) | `test \"name\" { assert cond }` (isolated `:memory:` SQLite, auth, env, fs & `net.mock`). Call a service method as `S.method(args)`, in tests too. A failed `assert a == b` reports both values.\n\n- Literal route segments win over parameters. Avoid equivalent paths such as `/items/:id` and `/items/:slug`. `@get`/`@delete` query parameters accept scalars (`String`, `Id`, `Int`, `Float`, `Bool`), unit enums, or `Option<...>` of those; use `@post`/`@put`/`@patch` for models, lists, or payload enums.\n- `test --json` puts output in each case's optional `logs`. `verify --json` checks, tests, then builds. Check the exit status and parse stdout once.\n\n## Backend APIs\n- `db` (`db.read`/`db.write`): `db.all(\"M\")`, `db.find(\"M\", id)->Option<M>`, `db.exists(\"M\", id)->Bool`, `db.search(\"M\", query [, limit, offset])->List<M>`, `db.children(\"Child\", \"fk\", parent_id)->List<Child>`, `db.parent(\"Parent\", fk_id)->Option<Parent>`, `db.where(\"M\", f: v, f_gt|gte|lt|lte|ne|contains|in: ..., order_by: \"col\"|\"-col\", limit: Int, offset: Int)->List<M>`, `db.first(...)`, `db.count(...)`, `db.insert(\"M\", r)->M` (strict), `db.upsert(\"M\", r)->M`, `db.update(\"M\", id, r)->M`, `db.patch(\"M\", id, f: v, ...)->Option<M>`, `db.delete(\"M\", id)->Bool`, `db.delete_where(\"M\", f: v, ...)->Int`, `db.transaction(() => { ... ok(v) })`; optional zero-dep Turso/LibSQL HTTP cloud sync via `AETHER_DB_URL` + `AETHER_DB_TOKEN`.\n- `auth`: `auth.issue_token(id, role)`, `auth.verify_token(tok)`, `auth.hash_password(pwd)`, `auth.verify_password(pwd, hash)`, `auth.hmac_sha256(secret, payload)`, `auth.timing_safe_eq(a, b)` (`uses [secrets]`); `auth.user`, `auth.admin`; `auth.act_as(id, role)` (test-only).\n- REST unwraps outer `Option` (404 for None) and `Result`, and serializes nested `Option<T>` fields as plain JSON values or `null` (matching OpenAPI 3.1). Model constraints apply to copies and writes (400), duplicate unique values return 409. Edge development sessions live for up to 24h on a single isolate and require a fresh sign-in after restarts.\n- `http` (server-only): `http.header(name)->Option<String>`, `http.cookie(name)->Option<String>`, `http.method()`, `http.path()`, `http.ip()`; `http.set_header(k, v)` (test-only).\n- `queue` (`db.read`/`db.write`) & `@worker \"topic\" @retries 3`: `queue.enqueue(topic, payload)->String`, `queue.pending(topic)->Int`, `queue.dead_letters(topic)->Int`, `queue.drain()->Int`, `queue.retry(jobId)->Bool`. Reads need db.read. Other operations need db.write. Use one worker per topic taking zero arguments or one String. @retries sets the total attempt limit (default 3). E0143 invalid topic/signature, E0144 duplicate topic.\n- Enqueue a record ID in the same db.transaction as the record. On a file-backed server, SQLite keeps pending jobs, dead letters and completed counts across restarts. Delivery may repeat. Make effects idempotent. After exhaustion, retry a dead job once per replay by its job ID. GET /_aether/queues reports counts, storage and topics. JSON, :memory: and edge queues are volatile. In tests and edge call queue.drain() explicitly outside transactions.\n- `email` (`uses [net]`): `email.send(to:, subject:, body:, html?:, from?:)->Result<String,String>` (Resend/SendGrid/Postmark/dev mailbox `GET /_aether/mailbox`), `email.sent()`/`last_to()`/`last_subject()` (test-only).\n- `crypto`: `crypto.sha256(s)`, `crypto.base64_encode(s)`, `crypto.base64_decode(s)->Result`, `crypto.uuid()` (pure universal); `crypto.encrypt(s)`/`decrypt(s)->Result` (AES-256-GCM, `uses [secrets]`).\n- `fs` (`fs.read`/`fs.write`, sandboxed): `fs.read_text(p)->Result<String,String>`, `fs.write_text(p, s)->Result<Bool,String>`, `fs.exists(p)->Bool`, `fs.delete(p)->Result<Bool,String>`.\n- `env` (`env`): `env.get(k)->Option<String>`, `env.require(k)->Result<String,String>`, `env.set(k, v)` (test-only).\n- `net` (`net`): `net.get(url [, headers, auth, timeout_ms])`, `net.post(url, body [, headers, auth, timeout_ms])`, `net.mock(pat, status, body)` (test-only).\n- `json`: `json.encode(x)`, `json.decode(\"M\", text)->Result<M, String>`.\n- `realtime` (`uses [net]`, Server/Web/Mobile): `realtime.publish(channel, payload)->Bool`, `realtime.presence(channel)->Int`; WebSocket endpoint `GET /_aether/ws?channel=<name>` + `on_channel \"room\" (msg: String) {}`.\n- `ai` (`uses [ai]`, Server/Edge): `ai.complete(prompt [, system, model, temperature, max_tokens])->Result<String,String>`, `ai.stream(prompt [, channel, on_token, system, model])->Result<String,String>` (live SSE/WS token streaming), `ai.extract(\"Model\", prompt [, system, model, temperature])->Result<Model,String>` (input JSON Schema via `orkalio_schema`, runtime `where` validation), `ai.embed(text [, model])->Result<List<Float>,String>`, `ai.cosine(a, b)->Float` (pure universal), `ai.mock(pattern, response)` (test-only).\n- Media & Observability: `POST /_aether/upload` (raw/JSON/multipart) + `GET /_aether/files/:key` (immutable ETag); automatic `X-Request-Id`, `Server-Timing: app;dur=...`, and `GET /_aether/metrics` (Prometheus text or `?format=json`).\n- Pure universal built-ins (no `uses`): `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `crypto.uuid()`, `crypto.sha256`, `crypto.base64_encode/decode`, `ai.cosine`. Effectful universal namespaces: `time.wait(ms)`/`time.now()`/`time.iso()` (`uses [time]`), `rand.int(a, b)`/`rand.float()`/`rand.bool()`/`rand.uuid()`/`rand.pick(xs)` (`uses [rand]`), `log.info/warn/error` (`uses [log]`).\n\n## UI Primitives & Tokens\nComplete `view` + `render` pattern (methods declare their own `uses [...]`; `state` updates directly; `for`/`if`/`else` work inside `render`; `Heading`/`Subheading`/`Text` accept positional text, while `Badge`/`Banner` take `text:`):\n```orkalio\nview Board uses [ui, net] {\n  state items: List<Item> = []\n  state filter: String = \"All\"\n  state title: String = \"\"\n  state error: String = \"\"\n  derived count = items.len()\n\n  fn reload() uses [net] { items = Items.list(filter) }\n  fn add() uses [net] {\n    match Items.create(title) {\n      Ok(_) => { title = \"\" error = \"\" reload() }\n      Err(msg) => { error = msg }\n    }\n  }\n  on_mount { reload() }\n  on_live [Item] { reload() }\n\n  render {\n    Page(title: \"Board\", lang: \"en\", theme: \"focus\") {\n      Column(gap: 16, width: \"md\") {\n        Heading(\"Board ({count})\")\n        if error != \"\" { Banner(text: error, tone: \"error\") }\n        Row(gap: 8, align: \"end\") {\n          Input(value: bind title, label: \"Title\", placeholder: \"New item\", grow: true, on_submit: add)\n          Select(value: bind filter, label: \"Filter\", options: [\"All\", \"Open\", \"Done\"], on_change: (_) => reload())\n          Button(label: \"Add\", variant: \"primary\", on_click: add)\n        }\n        for item in items {\n          Card(key: item.id, padding: 12) {\n            Row(justify: \"between\", align: \"center\") {\n              Text(item.name)\n              Badge(text: \"Active\", tone: \"success\")\n            }\n          }\n        }\n      }\n    }\n  }\n}\nroute \"/\" -> Board\n```\n- Shared themes use `theme Aurora { primary: \"#55368A\" background: \"#F8F6FC\" font: \"serif\" spacing: 18 radius: 16 motion: \"rise\" duration: 520 }`. Apply with `Page(theme: \"Aurora\")` or `page Home(theme: \"Aurora\")`. Other optional fields are `on_primary`, `text`, `muted`, `surface`, `border`, `font_size` and `title_size`. Colors are #RRGGBB. Wrap the elements to animate in `Motion()`. Explicit component options win. See `context --json` for theme names.\n- For web and desktop use a local bare CSS import, e.g. `import \"./theme.css\"`, and `Heading(\"Hello\", class: \"hero\")`. Built-in elements except Slot accept `class: String`, including conditional strings. Compact lists accept `page Home(class: \"tasks\") { ... }`. CSS is global in first-import order after the base styles. Use local UTF-8 files under the entry directory. No CSS preprocessing or asset copying. Native mobile uses themes and component props.\n- Layout (`width: \"auto|full|sm|md|lg\"`, `grow: Bool`, `radius: \"none|sm|md|lg|full\"`, `tone: \"default|muted|accent|success|warning|danger\"`, `hide_on: \"mobile|desktop\"`): `Page(title, lang?: \"en\", theme: \"focus|store|dark|docs|ocean\")`, `Column`, `Row(align: \"start|center|end|stretch|baseline\", justify: \"start|center|end|between|around|evenly\", compact: \"wrap|stack|keep\")`, `Grid`, `Split`, `Card(variant: \"default|elevated|list|item|product|sidebar\")`, `Divider`, `Slot`\n- Display (20): `CodeBlock(code, lang?, title?, copyable?)`, `Chart(kind: \"bar|line|area\", title?, labels, values, tone?)`, `Accordion(title, open?) { ... }`, `Link(to, label, variant: \"default|muted|button\")`, `Spinner(label, size: \"sm|md|lg\")`, `Avatar(name, src?, size: \"sm|md|lg\", tone?)`, `Table(columns: List<String>, rows: List<List<String>>, empty_text?)`, `Image`, `Price(cents, size: \"sm|md|lg\")`, `SpecRow`, `Heading(text, control_id?)`, `Subheading`, `Text`, `Badge(text, tone: \"neutral|info|accent|success|warning|danger\")`, `Stat(label, value, tone: \"neutral|info|accent|success|warning|danger\")`, `ProgressBar`, `Banner(text, tone: \"info|success|warning|error|danger\")`, `EmptyState`, `Splash`, `Modal`\n- Controls (7): `Input(value: bind s, kind: \"text|password|email|number|search|tel|url|date\", placeholder, label, on_submit)`, `Textarea`, `Select(value: bind s, options: List<String>, label?, on_change?: (v) => ...)`, `Button(label, variant: \"primary|secondary|ghost|danger|nav\", size: \"sm|md|lg\", accessibility_label?, on_click, on_long_press?)`, `Checkbox(checked: bind b, label, on_change?: (b) => ...)`, `Tabs(items: List<String>, active: String, on_change: (tab) => ...)`, `FileUpload(label?, accept?, on_upload: (url) => ..., on_error: (message) => ...)`\n- Animated drawing: `orkalio new animation orbit` then `orkalio verify`. Inside `Canvas(width: 960, height: 540, fps: 30, duration: 8000) { Circle(x: 60 + 840 * progress, y: 270, radius: 40) }` each frame binds `progress` (0..1), `seconds` (Float) and `frame_ms` (Int). Use Rect, Circle, Line, Shape, Shader(kind: \"aurora\"|\"plasma\"|\"ocean\") and Particles(kind: \"snow\"|\"rain\"|\"stars\"|\"sparks\"). Put buttons outside Canvas. Set `paused` or seek with `time` in ms.\n- Inside Canvas, `Shader(field: 0.5 + 0.5 * math.sin(6 * u + seconds), color: \"#161642\", accent: \"#59F6CE\")` mixes two colors. Normalized pixel coordinates u and v start at the top left. Supports numeric variables, + - * /, abs, min, max, math.pi(), math.sin, math.cos, math.sqrt, math.lerp and math.atan2. Preset props kind, speed and intensity cannot be combined with field.\n- `orkalio video app.oki --out clip.mp4` runs trusted local code with one unconditional Canvas or Landscape in the root view. Renders initial state without controls. Optional `--audio track.mp3` uses a local audio track, trimmed or padded with silence to match the drawing and encoded as AAC. Silent by default. Requires Node, FFmpeg with libx264, and `npm install --prefix target/render --no-save @napi-rs/canvas@0.1.100`. Never overwrites existing files.\n- Animation and drawing (11). Wrap UI in `Motion(effect: \"rise\", duration: 520, delay: 0, paused: false) { ... }`. Entries are `fade`, `rise`, `slide`, `pop`, `flip`, `bounce` and `spring`. Cycles are `float`, `drift`, `sway`, `spin`, `breathe` and `twinkle`. Use milliseconds and change `key` to replay. `amount` controls distance, angle or scale percentage. System reduced motion takes priority.\n- `Landscape(sky: \"aurora\", terrain: \"fjord\", wind: 42, paused: false, alt: \"Northern lights\")` is an animated 16:9 scene. Pick sky aurora/night/dawn, terrain fjord/islands/open, wind and intensity 0..100, speed 0..300 percent, seed 0..65535, village Bool. Optional time 0..20000 pins a frame in ms. Omit time for playback. Web and macOS use Canvas, Expo uses a local WebView. No child nodes.\n- `Solid(kind: \"crystal\", speed: 18, particles: 72, paused: false, alt: \"Crystal\")` projects a draggable 3D solid with inertia. Choose `crystal`, `cube`, `diamond` or `torus`. Speed is -180 to 180 degrees per second. Particles range from 0 to 160. Use `Motion(effect: \"flip\", key: screen)` for keyed screen transitions.\n- `Scene(width: 100, height: 100, alt: \"Triangle\") { Shape(path: \"M50 5L95 95H5Z\", fill: \"#65F6D2\") }`. Layers paint in order. Group paths in a Motion inside a Scene to animate them together. Shape accepts a vertical gradient via `end`, `stroke`, `weight` and `opacity` from 0 to 100. Use #RRGGBB or none for colors.\n- Client helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.set_token`, `ui.clear_token`, `ui.get_token`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.pulse`, `ui.burst`, `storage.get/set/remove`, `device.haptics.impact`, `device.camera.capture`, `device.gps.current`, `device.biometrics.authenticate`, `device.push.request_permission`.\n\nFileUpload picks one document and posts multipart data to `/_aether/upload`. The callback receives a relative server path like `/_aether/files/...`. Both handlers take String. Cancellation calls neither handler. The sample endpoint is public. Use test files up to 5 MiB.\n\n## CLI & MCP\nPrefer relative imports such as `import \"./src/models\"`. Import resolution tries the source file’s own extension first.\nFrom the project root, use `orkalio help --json` for commands, options and examples. Inspect allowed UI properties with `orkalio help ui Button --json`. Project commands take an optional `[file.oki]`. Explicit files override `orkalio.json` and the local `app.oki` fallback. Use `orkalio help build --es` for Spanish help.\n- Create and run with `orkalio new hello`, `cd hello`, `orkalio dev` for apps, `orkalio run` for console projects. One name creates a fullstack app. Choose a template with `orkalio new api catalog` or `orkalio new catalog --template api`.\n- Templates: fullstack (notes), simple (shared list), endpoint (GET /hello and a test), api (REST + SQLite), web (static), mobile (Expo), edge (Fetch handler), worker (local SQLite queue), minimal (one UI file), animation (Canvas to HTML), console (terminal), routines (bounded tasks, try `orkalio new routines demo`), package (library). Use `orkalio new --list --json` for examples and `orkalio new web demo --dry-run --json` to preview files.\n- `orkalio build` uses the optional app manifest `target` (fallback all = server, web and mobile). An explicit file skips manifest defaults. Use `--target` to override the destination. For libraries run `orkalio pkg pack`.\n- Export a single local UI page to a portable `dist/html/index.html` with `orkalio build --target html --minify`. Scripts and CSS are embedded. Use only local drawing or data URLs for images.\n- For a local UI-only page on macOS use `orkalio build --target desktop` then `bash dist/desktop/build.sh`. Services, external modules and multi-page routing require another target.\n- Offline library registry: `orkalio pkg publish utils --registry registry` and `orkalio add utils --registry registry --version 0.1.0`. Dependencies must come from the same registry and are pinned by version and integrity. Verify the entire graph with `orkalio pkg audit --locked` before building.\n- For Expo, build, then run `npm install`, `npm run typecheck` and `npm start` in `dist/mobile`. Use Expo Go for SDK 52. Set `EXPO_PUBLIC_ORKALIO_API_URL` before starting Expo for a physical device or a custom server port. Never put secrets in public variables.\n- Every check is always on: numeric narrowing (an `Int` never takes a `Float`), list and map literals of one type, and callback parameter types. Division of two numbers yields Float. Use floor, ceil or round to choose an Int deliberately. `--strict` (MCP `strict: true`) is still accepted and changes nothing.\n- Modular references: `orkalio spec --core` (language only), `--fullstack` (rules + services + DB + UI views without animation/video/CLI), `--service` (rules + services + backend APIs), or `--ui` (views + UI primitives + themes + animation). MCP `orkalio_spec` accepts `section: \"core\"|\"fullstack\"|\"service\"|\"ui\"|\"full\"` (or `core: true`). Inspect exact prop types & allowed tokens with `orkalio help ui Button --json` or MCP `orkalio_ui`.\n- Inspect with `orkalio context [--json]`, `outline --json` and `check --json`. Review diagnostics before `fix --json` or `fmt --write`, which edit files. Verify with `test --json` and `build --target all|web|server|mobile|edge|console|desktop [--minify]`.\n- Use `orkalio schema --model Note` (MCP `orkalio_schema`), `openapi`, `migrate [--from old.oki] [--dialect sqlite|postgres] [--out path] [--json]` or `orkalio sdk --lang ts|python`.\n- Extend a project with `orkalio generate crud Product --dry-run` (also model, service, view). Run again without --dry-run to add a new file and its import. Check, test, then build with `orkalio verify --minify`.\n- For MCP clients start `orkalio mcp` in a workspace. Use orkalio_examples, orkalio_ui, orkalio_plan, orkalio_new, orkalio_generate and orkalio_verify. Pass es: true to orkalio_examples, orkalio_plan and orkalio_new for Spanish guides and localized mobile and fullstack screens. Pass dir for an existing project, file for single-file tools. Review suggested fixes before calling orkalio_fix.\n- Packages support `add <pkg> --path dir` or `--git url`, `install` and `pkg audit|pack`. Use `orkalio pkg audit --locked --json` or `orkalio_pkg_audit` with `locked: true` to check installed direct dependencies against orkalio.lock without rewriting it. Other tools include `doctor`, `bench`, `deploy` (local files), `lsp` and `mcp` (23 tools). Preview package contents without writing with `orkalio pkg pack --dry-run --json` or `orkalio_pkg_preview`.\n");
+return ok("# Orkalio (.oki) v1.5.0-dev.12 — AI-Agent Quick Reference\n\nCompiles modular `.oki` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + Native AI/LLM `ai.*` & streaming + Local SQLite Job Queues `@worker`/`queue.*` + Email `email.*` + AES-256-GCM `crypto.*` + Turso/LibSQL Cloud Sync + Binary Uploads `/_aether/upload` + RFC 6455 WebSockets + Prometheus `/_aether/metrics` + OpenAPI 3.1 + Cache/RateLimit + Cron + Live SSE + SQLite FKs + Auth), Reactive Web (DOM + SSR/SEO + Optimistic UI + FileUpload + SVG Charts + Accordion), Mobile (Expo), Edge Workers (`--target edge`), Typed TS/Python SDKs (`orkalio sdk`), and Deploy Bundles (`orkalio deploy`).\n\n## Start here\nSave as `hello.oki` and run `orkalio run hello.oki`. Run its tests with `orkalio test hello.oki`.\n```orkalio\nmodel Item { name: String price: Float }\nenum Size { Small, Large(Int) }\nlet TAX = 0.21   // a fixed top-level value is visible in every function\n\nfn total(items: List<Item>) -> Float {\n  items.map((item) => item.price).sum() * (1 + TAX)\n}\n\nfn half(n: Int) -> Result<Int, String> {\n  if n % 2 != 0 { return err(\"{n} is odd\") }\n  ok(floor(n / 2))\n}\n\nlet cart = [Item(name: \"Tea\", price: 4.5), Item(name: \"Cup\", price: 9.0)]\nfor item in cart { print(\"{item.name}: {item.price}\") }\nprint(\"Total: {total(cart)}\")\n\nmatch cart.find((item) => item.name == \"Tea\") {\n  some(item) => print(\"Found {item.name}\")\n  none => print(\"Not found\")\n}\n\nlet mut count = 0\nwhile count < 3 { count += 1 }\nif count == 3 { print(\"three\") } else { print(\"other\") }\n\nmatch Size.Large(42) {\n  Size.Small => print(\"small\")\n  Size.Large(n) => print(\"large {n}\")\n}\nprint(half(10), half(3))   // ok(5) err(\"3 is odd\")\nlet five = half(10)?       // here '?' would stop the program with \"error: ...\" on a failure\nprint(five)\n\ntest \"total adds prices and tax\" {\n  assert total([Item(name: \"A\", price: 100.0), Item(name: \"B\", price: 100.0)]) == 242.0\n}\n```\n\n## Core Rules\n1. A file holds declarations (`fn`, `model`, `enum`, `service`, `view`, `test`...) and, for programs, statements at the top level that run in order. Write either top-level statements or `fn main() { ... }`, not both. A top-level `let` with a fixed value (number, text, list, map, model, enum value, or arithmetic on other such values) is a constant: every function, test and importing file can read it, in any order, and nothing can change it. A top-level value that changes (`let mut`) or is computed while running (`let started = time.now()`) is visible only to the top-level statements, so pass it to functions as an argument. So is a top-level `let` named like a built-in (`email`, `max`, `time`): rename it to share it. Another file is read with `import \"./config\"`, which makes its declarations and constants visible, or with `import \"./config\" as cfg` to write `cfg.LIMIT`.\n2. `let` (immutable) / `let mut` (mutable) — NEVER `const`/`var`. `fn` — NEVER `function`/`def`. Every parameter has a type: `fn add(a: Int, b: Int) -> Int { a + b }`. The last expression is the result. `return` exits early. Leave out `-> Type` when a function returns nothing. A `let` may state its type: `let total: Float = 0.0`. Changing a list or map in place (`.push`, `.set`, `.remove`) needs `let mut`.\n3. Equality `==`/`!=` (NEVER `===`). Logic `&&`, `||`, `!` (NEVER `and`/`or`/`not`). Compound ops `+=`, `-=`, `*=`, `/=` (NEVER `i++`). `/` always gives a Float, so use `floor(a / b)` for an Int. Loops: `for x in xs {}`, `for i in 0..n {}`, `while cond {}`, `break`, `continue`. Branches: `if a {} else if b {} else {}`.\n4. NO `null`/`undefined` — use `Option<T>` (`some(x)`/`none`) & `Result<T, E>` (`ok(x)`/`err(e)`). Unwrap safely via `match` (exhaustive `E0120`), `if let some(x) = opt`, `.unwrap_or(def)`, or `?` + `.ok_or(\"msg\")`. A `Result` must be used (`E0123`): handle it with `match`, pass it on with `?`, or drop it on purpose with `let _ = save(x)`. In a test write `save(x).unwrap()`. `?` passes a failure to the caller, so that function returns `Result` (or `Option`). In the starting point (top-level statements or `fn main`) `?` stops the program: it prints `error: <reason>` and exits with code 1, as a failed `unwrap()` or `assert` does.\n5. Strings interpolate `{expr}` and show the value as `print` does. A quote inside the braces is written `\\\"`: `\"{greet(\\\"Ana\\\")}\"`. Use raw strings `r\"...\"` or `r#\"{\"a\":1}\"#` for JSON/regex without escaping `{`. `print(a, b)` shows `ok(5)`, `some(\"x\")`, `none`, `[\"a\", \"b\"]`, and `{name: \"Tea\"}` for a model or a map. A whole Float prints without decimals (`9.0` shows `9`) and any other Float in full (`0.1 + 0.2` shows `0.30000000000000004`), so round for display with `price.toFixed(2)`.\n6. Data with named fields is a `model`, built with `Item(name: \"Tea\", price: 4.5)` and read with `item.name`. Maps `Map<T>` have string keys: `{ \"key\": val }` and empty `{:}` (index `m[\"k\"]`, `.get(k)->Option`, `.has(k)`, `.set(k, v)`, `.remove(k)->Bool`, `.keys()`, `.values()`). Ranges: `0..n` & `0..=n`. An `enum` variant carries no value or one (`Large(Int)`); for several, carry a model: `Rect(Size)` and `Shape.Rect(s) => s.width * s.height`.\n7. NO `async`/`await` — calls wait for their result automatically (`E0304`/`E0305` reject async inside `derived`/`render`/synchronous list callbacks).\n8. Effects: a function that touches the outside world lists what it uses, `fn load() -> List<Task> uses [db.read] { ... }`, and so does every function that calls it. The compiler names the missing effect (`E0201`). The starting point of a program (top-level statements or `fn main`) needs no `uses`.\n   - Server-only: `db.read`, `db.write`, `fs.read`, `fs.write`, `env`, `secrets`, `ai`, `auth.user`, `auth.admin`, `server.tasks`\n   - Client-only: `ui`, `storage.local` | Mobile-only: `device.camera|gps|haptics|push|biometrics` | Universal: `net`, `time`, `rand`, `log`\n9. Unified `snake_case` stdlib:\n   - `String`: `.len()`, `.is_empty()`, `.trim()`, `.to_lower()`, `.to_upper()`, `.contains(s)`, `.starts_with(s)`, `.ends_with(s)`, `.split(sep)`, `.chars()`, `.repeat(n)`, `.replace(a, b)`, `.slice(a, b)`, `.parse_int()->Option<Int>`, `.parse_float()->Option<Float>`\n   - `List<T>`: `.len()`, `.is_empty()`, `.first()->Option`, `.last()->Option`, `.find(f)->Option`, `.contains(x)`, `.push(x)`, `.filter(f)`, `.map(f)`, `.flat_map(f)`, `.flat()` (one level), `.concat(other)`, `.reduce(init, f)`, `.sum()`, `.unique()`, `.any(f)`, `.all(f)`, `.sorted()` (ascending numbers, strings or booleans), `.sorted((a, b) => a.price - b.price)` (a negative number puts `a` first), `.take(n)`, `.skip(n)`, `.reverse()`, `.join(sep)`\n   - `Int`/`Float`/`Bool`: `.to_string()` | `Option`/`Result`: `.is_some()`, `.is_none()`, `.is_ok()`, `.is_err()`, `.unwrap()`, `.unwrap_or(def)`, `.ok_or(msg)`\n   - Named synchronous functions and immutable aliases keep their signatures as list callbacks. `let f = double` then `xs.filter(even).map(f).reduce(0, add)`. Use one parameter for map/filter, two for reduce/sorted. Use `parallel.map` for bounded concurrent work or `for` to run sequentially.\n   - Numeric `.toFixed(digits)` accepts 0 through 100 decimal places and `.toString(radix)` accepts bases 2 through 36. Both arguments are optional. E0145 flags an out-of-range integer literal. Check computed values before calling.\n   - `match` and `if let` accept both `Some(n)` and `some(n)`, likewise `Ok`, `Err` and `None`. Match user enums by their qualified name. Keep `unwrap_or` defaults and propagated `?` errors type-compatible.\n   - Pure numeric functions accept Int and Float without `uses`. `math.pi()`, `math.sin(radians)`, `math.cos(radians)`, `math.atan2(y, x)`, `math.sqrt(value)`, `math.lerp(start, end, fraction)` and `physics.fall(y, velocity, gravity, seconds)` return Float. `physics.bounce(y, velocity, gravity, floor, restitution, seconds)` returns Float with restitution from 0 (stop) to 1 (elastic). `physics.hit(x1, y1, radius1, x2, y2, radius2)` tests contact between two circles and returns Bool.\n\n## Lambdas and generics\n- Local lambdas capture their scope. `let double = (n) => n * 2` then `double(21)`, or `((n) => n * 2)(21)`. Use immutable `let` for async functions. Storing them in lists, maps or other contexts that erase the await contract is E0305. A local async lambda must stay in known direct calls or concurrent groups. Local `?` returns a failure from that lambda only.\n- Generic top-level functions infer types from arguments. `fn identity<T>(x: T) -> T { x }` works with strings, models and collections. Declare each type parameter in a value parameter. Methods and externs use concrete signatures. Model parameters are inferred in constructors like `model Box<T> { value: T }` and `Box(value: 42)`. Use `fn twice<T: Number>(x: T) -> T { x+x }` for Int and Float. Persist concrete models with an id.\n\n## Concurrency (console and server)\n```orkalio\nfn price(id: Int) -> Int uses [time] { time.wait(10) id * 100 }\n\nprint(parallel.map([1, 2, 3], price))          // ok([100, 200, 300])\nprint(parallel.all([price(1), price(2)]))      // ok([100, 200])\n\nlet inbox = channel<String>()\nlet sender = spawn { inbox.send(\"hello\") }\nprint(inbox.receive())                         // ok(\"hello\")\nprint(sender.join())                           // ok(true)\n```\n- `parallel.map(items, work)` runs up to 8 jobs at once with 30000 ms for the entire group and returns ordered `Result<List<T>,String>`. To choose both write `parallel.map(items, 2, 1000, work)` (limit 1..32, timeout 1..2147483647 ms). `work` is a named function, an immutable local lambda or `(n) => ...`. `parallel.settle` has the same shapes and keeps per-item errors in `Result<List<Result<T,String>>,String>`. Empty input succeeds.\n- A job returns a plain value when it cannot fail, or `Result<T,String>` when it can. `err(reason)` fails the group. A job without a value yields `true`. A job that ends in `if` needs an `else` with the other value.\n- `parallel.all([task1(), () => task2()])` takes a literal list of 1..32 calls or zero-argument functions (named or anonymous) and an optional timeout, `parallel.all([...], 1000)`. `all` and `map` stop on the first observed error. `race` returns the first result, `any` the first success or the first input error if all fail. Cancellation interrupts cooperative waits and HTTP requests and joins started work. Side effects are not undone. A direct task call and its arguments obey the same rules as `() => call()`, including `?`. Assertions and invalid unwraps fail the caller even in `any` and `settle`.\n- `channel<String>()` waits for a reader. `channel<String>(16)` buffers 1..65536 messages FIFO. `send` returns `Result<Bool,String>` and `receive` returns `Result<T,String>`. Their optional final timeout is in ms, default 30000. `inbox.close()` rejects writers, then readers drain buffered values. `parallel.select([a, b])` receives just one message from 1..32 channels of the same type, breaks ties in input order and takes an optional timeout.\n- `spawn { ... }` is a statement or a direct let initializer. Up to 32 children run per lexical block. Use `handle.cancel()` to request cooperative cancellation, `handle.join()` to get its result as `Result<T,String>`. On block exit unfinished children are cancelled and joined. Use a queue for durable work.\n- Outside the starting point, a function that uses `parallel.*`, `spawn` or channels declares `uses [server.tasks]` plus the effects of its jobs.\n\n## Programs, servers and builds\n- Console: `orkalio run hello.oki` runs the file. `orkalio build --target console` creates `dist/console/main.mjs`.\n- First endpoint: `orkalio new endpoint greeting` creates a tested API. To write one by hand use `service Greetings { @get \"/hello\" fn hello() -> String { \"Hello, world!\" } }`. Save as hello.oki, run `orkalio dev hello.oki` and GET http://localhost:3000/hello. JSON strings include quotes. Path parameters may be `String` or `Int`; a non-numeric value for an `Int` gets a 400.\n- On Node/Bun servers `ORKALIO_HOST=127.0.0.1` binds to loopback. `ORKALIO_ORIGINS` accepts a comma-separated list of HTTP(S) origins. Use explicit authorization for private data.\n- Built-in routes and settings have two spellings. Every `/_aether/...` route also answers at `/_orkalio/...`, and a setting named `AETHER_X` may be written `ORKALIO_X`. A POST, PUT, PATCH or DELETE to an unknown path gets a 404 whose JSON lists the declared routes.\n- Multi-database backends: `orkalio build --target postgres`, `--target mysql` (or `mariadb`), and `--target mongo` (or `mongodb`) emit dedicated server bundles (`server.mjs`, `schema.sql`/`schema.mongosh.js`, `package.json`) with connection pooling, ACID transactions, durable queues, and `ORKALIO_POSTGRES_URL` / `ORKALIO_MARIADB_URL` / `ORKALIO_MONGO_URL`. In `--target server`, annotate models with `@db(\"store\")`, `@table(\"name\")`/`@collection(\"name\")`, `@timestamps`, `@soft_delete`, and fields with `@secret`/`@hidden`, `@immutable`/`@readonly`, or `@check(expr)` for zero-setup isolated polyglot stores, automatic timestamping, soft deletion, immutable-field protection, and automatic HTTP/RPC secret redaction. In `--target c`, setting `ORKALIO_POSTGRES_URL` switches the native binary dynamically to `libpq` via `dlopen` (default SQLite WAL).\n- Observability & DNS: every HTTP response includes `X-Request-Id` and `Server-Timing`; set `ORKALIO_LOG=json` for structured JSON request logs (both JS and native C11). Call `net.dns(host)` (`uses [net]`) to resolve DNS addresses as `Result<List<String>, String>`, and query `/_aether/health?deep=1&dns=localhost` for live DB ping + DNS health checks.\n- Experimental `orkalio build --target native` uses rustc to create dist/native/main (main.exe on Windows) for pure console functions with immutable locals, print, scalar literals and string interpolation. Unsupported syntax fails explicitly. Use console for general programs.\n\n## Shared list in one file\nStart with `orkalio new simple tasks` or ask `orkalio_examples` for template `simple`. This is a public shared list with writable REST and RPC routes. Use explicit services for per-user authorization.\n```orkalio\nmodel Task { title: String done: Bool = false }\napi Task { crud }\npage Home {\n  title \"My tasks\"\n  input \"New task\" -> Task.create\n  for task in Task.all {\n    checkbox task.done\n    text task.title\n  }\n}\n```\nPlace model, api and page together. CRUD assigns id: String and creates TaskApi.list/by_id/create/update/remove and set_done for the flag. POST takes required fields. PUT replaces editable fields. PATCH /api/tasks/:id/done takes the desired Boolean. Page owns /, reads live data and supports one list. Optional input needs one required String. Optional checkbox needs a Bool. Use view for custom layouts.\n\n## Declarations\n- `import \"./m.oki\"` | `import \"pkg\"` | `import \"pkg/sub\"` | `import \"pkg\" as p` | `import { A, B as C } from \"pkg\"` — bare imports resolve via `orkalio.json` dependencies with compile-time capability sandboxing (`E0309` enforces package `permissions`).\n- `enum E { Unit, Pay(Type) }` — use `.` (`E.Unit`, `E.values()`), NEVER `::`. Unit enums (no payload variants) also provide `E.parse(text: String) -> Option<E>`, `val.to_string() -> String`, and work directly as `@get`/`@delete` path or query parameters (`Option<E>` for optional query params).\n- `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }` — `db.*` requires `id: String` (`E0116`); `@ref(Target[, restrict|cascade|set_null])` enforces SQLite & JSON FKs; `rec.with(f: v)` updates immutably.\n- `fn f(a: T) -> R [uses [...]] [requires expr] { ... }` | `extern fn f(...) -> R from \"./mod.mjs\" uses [...]`\n- `service S { @get \"/api/x/:id\" @cache 30 @rate_limit 120 fn get_x(id: String) -> Result<X, String> ...; @post \"/webhooks/hook\" fn hook(body: String) ...; @every 60 fn tick() ...; @cron \"0 9 * * *\" fn daily() ... }` -> exposes typed RPC (`POST /_aether/rpc/S/m`), declarative HTTP REST/Webhook routes (`@get|@post|@put|@patch|@delete`), auto OpenAPI 3.1 (`/_aether/openapi.json` + `/_aether/docs`), a JSON body that fills the parameters by name (`{\"title\": \"Tea\"}` for `fn add(title: String)`; a lone `body: String` parameter receives the raw body), sliding-window `@rate_limit N` (429), DB-write-invalidated `@cache N` (X-Orkalio-Cache), and background jobs (`@every`/`@cron`).\n- `view V(p: T) uses [ui, net] { state x: T = init; derived d = expr; on_mount {} on_live [M1, M2] {} on_channel \"room\" (msg: String) {} fn act() uses [net] { optimistic { ... } } render { ... Slot() ... } }` (`E0310` restricts `optimistic` to views; auto-rolls back state on `Err`).\n- `route \"/path/:id\" -> V` (`E0132` param check) | `test \"name\" { assert cond }` (isolated `:memory:` SQLite, auth, env, fs & `net.mock`). Call a service method as `S.method(args)`, in tests too. A failed `assert a == b` reports both values.\n\n- Literal route segments win over parameters. Avoid equivalent paths such as `/items/:id` and `/items/:slug`. `@get`/`@delete` query parameters accept scalars (`String`, `Id`, `Int`, `Float`, `Bool`), unit enums, or `Option<...>` of those; use `@post`/`@put`/`@patch` for models, lists, or payload enums.\n- `test --json` puts output in each case's optional `logs`. `verify --json` checks, tests, then builds. Check the exit status and parse stdout once.\n\n## Backend APIs\n- `db` (`db.read`/`db.write`): `db.all(\"M\")`, `db.find(\"M\", id)->Option<M>`, `db.exists(\"M\", id)->Bool`, `db.search(\"M\", query [, limit, offset])->List<M>`, `db.children(\"Child\", \"fk\", parent_id)->List<Child>`, `db.parent(\"Parent\", fk_id)->Option<Parent>`, `db.where(\"M\", f: v, f_gt|gte|lt|lte|ne|contains|in: ..., order_by: \"col\"|\"-col\", limit: Int, offset: Int)->List<M>`, `db.first(...)`, `db.count(...)`, `db.insert(\"M\", r)->M` (strict), `db.upsert(\"M\", r)->M`, `db.update(\"M\", id, r)->M`, `db.patch(\"M\", id, f: v, ...)->Option<M>`, `db.delete(\"M\", id)->Bool`, `db.delete_where(\"M\", f: v, ...)->Int`, `db.transaction(() => { ... ok(v) })`; optional zero-dep Turso/LibSQL HTTP cloud sync via `AETHER_DB_URL` + `AETHER_DB_TOKEN`.\n- `auth`: `auth.issue_token(id, role)`, `auth.verify_token(tok)`, `auth.hash_password(pwd)`, `auth.verify_password(pwd, hash)`, `auth.hmac_sha256(secret, payload)`, `auth.timing_safe_eq(a, b)` (`uses [secrets]`); `auth.user`, `auth.admin`; `auth.act_as(id, role)` (test-only).\n- REST unwraps outer `Option` (404 for None) and `Result`, and serializes nested `Option<T>` fields as plain JSON values or `null` (matching OpenAPI 3.1). Model constraints apply to copies and writes (400), duplicate unique values return 409. Edge development sessions live for up to 24h on a single isolate and require a fresh sign-in after restarts.\n- `http` (server-only): `http.header(name)->Option<String>`, `http.cookie(name)->Option<String>`, `http.method()`, `http.path()`, `http.ip()`; `http.set_header(k, v)` (test-only).\n- `queue` (`db.read`/`db.write`) & `@worker \"topic\" @retries 3`: `queue.enqueue(topic, payload)->String`, `queue.pending(topic)->Int`, `queue.dead_letters(topic)->Int`, `queue.drain()->Int`, `queue.retry(jobId)->Bool`. Reads need db.read. Other operations need db.write. Use one worker per topic taking zero arguments or one String. @retries sets the total attempt limit (default 3). E0143 invalid topic/signature, E0144 duplicate topic.\n- Enqueue a record ID in the same db.transaction as the record. On a file-backed server, SQLite keeps pending jobs, dead letters and completed counts across restarts. Delivery may repeat. Make effects idempotent. After exhaustion, retry a dead job once per replay by its job ID. GET /_aether/queues reports counts, storage and topics. JSON, :memory: and edge queues are volatile. In tests and edge call queue.drain() explicitly outside transactions.\n- `email` (`uses [net]`): `email.send(to:, subject:, body:, html?:, from?:)->Result<String,String>` (Resend/SendGrid/Postmark/dev mailbox `GET /_aether/mailbox`), `email.sent()`/`last_to()`/`last_subject()` (test-only).\n- `crypto`: `crypto.sha256(s)`, `crypto.base64_encode(s)`, `crypto.base64_decode(s)->Result`, `crypto.uuid()` (pure universal); `crypto.encrypt(s)`/`decrypt(s)->Result` (AES-256-GCM, `uses [secrets]`).\n- `fs` (`fs.read`/`fs.write`, sandboxed): `fs.read_text(p)->Result<String,String>`, `fs.write_text(p, s)->Result<Bool,String>`, `fs.exists(p)->Bool`, `fs.delete(p)->Result<Bool,String>`.\n- `env` (`env`): `env.get(k)->Option<String>`, `env.require(k)->Result<String,String>`, `env.set(k, v)` (test-only).\n- `net` (`net`): `net.get(url [, headers, auth, timeout_ms])`, `net.post(url, body [, headers, auth, timeout_ms])`, `net.mock(pat, status, body)` (test-only).\n- `json`: `json.encode(x)`, `json.decode(\"M\", text)->Result<M, String>`.\n- `realtime` (`uses [net]`, Server/Web/Mobile): `realtime.publish(channel, payload)->Bool`, `realtime.presence(channel)->Int`; WebSocket endpoint `GET /_aether/ws?channel=<name>` + `on_channel \"room\" (msg: String) {}`.\n- `ai` (`uses [ai]`, Server/Edge): `ai.complete(prompt [, system, model, temperature, max_tokens])->Result<String,String>`, `ai.stream(prompt [, channel, on_token, system, model])->Result<String,String>` (live SSE/WS token streaming), `ai.extract(\"Model\", prompt [, system, model, temperature])->Result<Model,String>` (input JSON Schema via `orkalio_schema`, runtime `where` validation), `ai.embed(text [, model])->Result<List<Float>,String>`, `ai.cosine(a, b)->Float` (pure universal), `ai.mock(pattern, response)` (test-only).\n- Media & Observability: `POST /_aether/upload` (raw/JSON/multipart) + `GET /_aether/files/:key` (immutable ETag); automatic `X-Request-Id`, `Server-Timing: app;dur=...`, and `GET /_aether/metrics` (Prometheus text or `?format=json`).\n- Pure universal built-ins (no `uses`): `len`, `uid()`, `now()`, `print`, `floor`, `ceil`, `round`, `min`, `max`, `abs`, `crypto.uuid()`, `crypto.sha256`, `crypto.base64_encode/decode`, `ai.cosine`. Effectful universal namespaces: `time.wait(ms)`/`time.now()`/`time.iso()` (`uses [time]`), `rand.int(a, b)`/`rand.float()`/`rand.bool()`/`rand.uuid()`/`rand.pick(xs)` (`uses [rand]`), `log.info/warn/error` (`uses [log]`).\n\n## UI Primitives & Tokens\nComplete `view` + `render` pattern (methods declare their own `uses [...]`; `state` updates directly; `for`/`if`/`else` work inside `render`; `Heading`/`Subheading`/`Text` accept positional text, while `Badge`/`Banner` take `text:`):\n```orkalio\nview Board uses [ui, net] {\n  state items: List<Item> = []\n  state filter: String = \"All\"\n  state title: String = \"\"\n  state error: String = \"\"\n  derived count = items.len()\n\n  fn reload() uses [net] { items = Items.list(filter) }\n  fn add() uses [net] {\n    match Items.create(title) {\n      Ok(_) => { title = \"\" error = \"\" reload() }\n      Err(msg) => { error = msg }\n    }\n  }\n  on_mount { reload() }\n  on_live [Item] { reload() }\n\n  render {\n    Page(title: \"Board\", lang: \"en\", theme: \"focus\") {\n      Column(gap: 16, width: \"md\") {\n        Heading(\"Board ({count})\")\n        if error != \"\" { Banner(text: error, tone: \"error\") }\n        Row(gap: 8, align: \"end\") {\n          Input(value: bind title, label: \"Title\", placeholder: \"New item\", grow: true, on_submit: add)\n          Select(value: bind filter, label: \"Filter\", options: [\"All\", \"Open\", \"Done\"], on_change: (_) => reload())\n          Button(label: \"Add\", variant: \"primary\", on_click: add)\n        }\n        for item in items {\n          Card(key: item.id, padding: 12) {\n            Row(justify: \"between\", align: \"center\") {\n              Text(item.name)\n              Badge(text: \"Active\", tone: \"success\")\n            }\n          }\n        }\n      }\n    }\n  }\n}\nroute \"/\" -> Board\n```\n- Shared themes use `theme Aurora { primary: \"#55368A\" background: \"#F8F6FC\" font: \"serif\" spacing: 18 radius: 16 motion: \"rise\" duration: 520 }`. Apply with `Page(theme: \"Aurora\")` or `page Home(theme: \"Aurora\")`. Other optional fields are `on_primary`, `text`, `muted`, `surface`, `border`, `font_size` and `title_size`. Colors are #RRGGBB. Wrap the elements to animate in `Motion()`. Explicit component options win. See `context --json` for theme names.\n- For web and desktop use a local bare CSS import, e.g. `import \"./theme.css\"`, and `Heading(\"Hello\", class: \"hero\")`. Built-in elements except Slot accept `class: String`, including conditional strings. Compact lists accept `page Home(class: \"tasks\") { ... }`. CSS is global in first-import order after the base styles. Use local UTF-8 files under the entry directory. No CSS preprocessing or asset copying. Native mobile uses themes and component props.\n- Layout (`width: \"auto|full|sm|md|lg\"`, `grow: Bool`, `radius: \"none|sm|md|lg|full\"`, `tone: \"default|muted|accent|success|warning|danger\"`, `hide_on: \"mobile|desktop\"`): `Page(title, lang?: \"en\", theme: \"focus|store|dark|docs|ocean\")`, `Column`, `Row(align: \"start|center|end|stretch|baseline\", justify: \"start|center|end|between|around|evenly\", compact: \"wrap|stack|keep\")`, `Grid`, `Split`, `Card(variant: \"default|elevated|list|item|product|sidebar\")`, `Divider`, `Slot`\n- Display (20): `CodeBlock(code, lang?, title?, copyable?)`, `Chart(kind: \"bar|line|area\", title?, labels, values, tone?)`, `Accordion(title, open?) { ... }`, `Link(to, label, variant: \"default|muted|button\")`, `Spinner(label, size: \"sm|md|lg\")`, `Avatar(name, src?, size: \"sm|md|lg\", tone?)`, `Table(columns: List<String>, rows: List<List<String>>, empty_text?)`, `Image`, `Price(cents, size: \"sm|md|lg\")`, `SpecRow`, `Heading(text, control_id?)`, `Subheading`, `Text`, `Badge(text, tone: \"neutral|info|accent|success|warning|danger\")`, `Stat(label, value, tone: \"neutral|info|accent|success|warning|danger\")`, `ProgressBar`, `Banner(text, tone: \"info|success|warning|error|danger\")`, `EmptyState`, `Splash`, `Modal`\n- Controls (7): `Input(value: bind s, kind: \"text|password|email|number|search|tel|url|date\", placeholder, label, on_submit)`, `Textarea`, `Select(value: bind s, options: List<String>, label?, on_change?: (v) => ...)`, `Button(label, variant: \"primary|secondary|ghost|danger|nav\", size: \"sm|md|lg\", accessibility_label?, on_click, on_long_press?)`, `Checkbox(checked: bind b, label, on_change?: (b) => ...)`, `Tabs(items: List<String>, active: String, on_change: (tab) => ...)`, `FileUpload(label?, accept?, on_upload: (url) => ..., on_error: (message) => ...)`\n- Animated drawing: `orkalio new animation orbit` then `orkalio verify`. Inside `Canvas(width: 960, height: 540, fps: 30, duration: 8000) { Circle(x: 60 + 840 * progress, y: 270, radius: 40) }` each frame binds `progress` (0..1), `seconds` (Float) and `frame_ms` (Int). Use Rect, Circle, Line, Shape, Shader(kind: \"aurora\"|\"plasma\"|\"ocean\") and Particles(kind: \"snow\"|\"rain\"|\"stars\"|\"sparks\"). Put buttons outside Canvas. Set `paused` or seek with `time` in ms.\n- Inside Canvas, `Shader(field: 0.5 + 0.5 * math.sin(6 * u + seconds), color: \"#161642\", accent: \"#59F6CE\")` mixes two colors. Normalized pixel coordinates u and v start at the top left. Supports numeric variables, + - * /, abs, min, max, math.pi(), math.sin, math.cos, math.sqrt, math.lerp and math.atan2. Preset props kind, speed and intensity cannot be combined with field.\n- `orkalio video app.oki --out clip.mp4` runs trusted local code with one unconditional Canvas or Landscape in the root view. Renders initial state without controls. Optional `--audio track.mp3` uses a local audio track, trimmed or padded with silence to match the drawing and encoded as AAC. Silent by default. Requires Node, FFmpeg with libx264, and `npm install --prefix target/render --no-save @napi-rs/canvas@0.1.100`. Never overwrites existing files.\n- Animation and drawing (11). Wrap UI in `Motion(effect: \"rise\", duration: 520, delay: 0, paused: false) { ... }`. Entries are `fade`, `rise`, `slide`, `pop`, `flip`, `bounce` and `spring`. Cycles are `float`, `drift`, `sway`, `spin`, `breathe` and `twinkle`. Use milliseconds and change `key` to replay. `amount` controls distance, angle or scale percentage. System reduced motion takes priority.\n- `Landscape(sky: \"aurora\", terrain: \"fjord\", wind: 42, paused: false, alt: \"Northern lights\")` is an animated 16:9 scene. Pick sky aurora/night/dawn, terrain fjord/islands/open, wind and intensity 0..100, speed 0..300 percent, seed 0..65535, village Bool. Optional time 0..20000 pins a frame in ms. Omit time for playback. Web and macOS use Canvas, Expo uses a local WebView. No child nodes.\n- `Solid(kind: \"crystal\", speed: 18, particles: 72, paused: false, alt: \"Crystal\")` projects a draggable 3D solid with inertia. Choose `crystal`, `cube`, `diamond` or `torus`. Speed is -180 to 180 degrees per second. Particles range from 0 to 160. Use `Motion(effect: \"flip\", key: screen)` for keyed screen transitions.\n- `Scene(width: 100, height: 100, alt: \"Triangle\") { Shape(path: \"M50 5L95 95H5Z\", fill: \"#65F6D2\") }`. Layers paint in order. Group paths in a Motion inside a Scene to animate them together. Shape accepts a vertical gradient via `end`, `stroke`, `weight` and `opacity` from 0 to 100. Use #RRGGBB or none for colors.\n- Client helpers: `ui.navigate`, `ui.back`, `ui.copy`, `ui.set_token`, `ui.clear_token`, `ui.get_token`, `ui.toast`, `ui.focus`, `ui.celebrate`, `ui.pulse`, `ui.burst`, `storage.get/set/remove`, `device.haptics.impact`, `device.camera.capture`, `device.gps.current`, `device.biometrics.authenticate`, `device.push.request_permission`.\n\nFileUpload picks one document and posts multipart data to `/_aether/upload`. The callback receives a relative server path like `/_aether/files/...`. Both handlers take String. Cancellation calls neither handler. The sample endpoint is public. Use test files up to 5 MiB.\n\n## CLI & MCP\nPrefer relative imports such as `import \"./src/models\"`. Import resolution tries the source file’s own extension first.\nFrom the project root, use `orkalio help --json` for commands, options and examples. Inspect allowed UI properties with `orkalio help ui Button --json`. Project commands take an optional `[file.oki]`. Explicit files override `orkalio.json` and the local `app.oki` fallback. Use `orkalio help build --es` for Spanish help.\n- Create and run with `orkalio new hello`, `cd hello`, `orkalio dev` for apps, `orkalio run` for console projects. One name creates a fullstack app. Choose a template with `orkalio new api catalog` or `orkalio new catalog --template api`.\n- Templates: fullstack (notes), simple (shared list), endpoint (GET /hello and a test), api (REST + SQLite), web (static), mobile (Expo), edge (Fetch handler), worker (local SQLite queue), minimal (one UI file), animation (Canvas to HTML), console (terminal), routines (bounded tasks, try `orkalio new routines demo`), package (library). Use `orkalio new --list --json` for examples and `orkalio new web demo --dry-run --json` to preview files.\n- `orkalio build` uses the optional app manifest `target` (fallback all = server, web and mobile). An explicit file skips manifest defaults. Use `--target` to override the destination. For libraries run `orkalio pkg pack`.\n- Export a single local UI page to a portable `dist/html/index.html` with `orkalio build --target html --minify`. Scripts and CSS are embedded. Use only local drawing or data URLs for images.\n- For a local UI-only page on macOS use `orkalio build --target desktop` then `bash dist/desktop/build.sh`. Services, external modules and multi-page routing require another target.\n- Offline library registry: `orkalio pkg publish utils --registry registry` and `orkalio add utils --registry registry --version 0.1.0`. Dependencies must come from the same registry and are pinned by version and integrity. Verify the entire graph with `orkalio pkg audit --locked` before building.\n- For Expo, build, then run `npm install`, `npm run typecheck` and `npm start` in `dist/mobile`. Use Expo Go for SDK 52. Set `EXPO_PUBLIC_ORKALIO_API_URL` before starting Expo for a physical device or a custom server port. Never put secrets in public variables.\n- Every check is always on: numeric narrowing (an `Int` never takes a `Float`), list and map literals of one type, and callback parameter types. Division of two numbers yields Float. Use floor, ceil or round to choose an Int deliberately. `--strict` (MCP `strict: true`) is still accepted and changes nothing.\n- Modular references: `orkalio spec --core` (language only), `--fullstack` (rules + services + DB + UI views without animation/video/CLI), `--service` (rules + services + backend APIs), or `--ui` (views + UI primitives + themes + animation). MCP `orkalio_spec` accepts `section: \"core\"|\"fullstack\"|\"service\"|\"ui\"|\"full\"` (or `core: true`). Inspect exact prop types & allowed tokens with `orkalio help ui Button --json` or MCP `orkalio_ui`.\n- Inspect with `orkalio context [--json]`, `outline --json` and `check --json`. Review diagnostics before `fix --json` or `fmt --write`, which edit files. Verify with `test --json` and `build --target all|web|server|mobile|edge|console|desktop [--minify]`.\n- Use `orkalio schema --model Note` (MCP `orkalio_schema`), `openapi`, `migrate [--from old.oki] [--dialect sqlite|postgres|mysql|mariadb|mongo] [--out path] [--json]` or `orkalio sdk --lang ts|python`.\n- Extend a project with `orkalio generate crud Product --dry-run` (also model, service, view). Run again without --dry-run to add a new file and its import. Check, test, then build with `orkalio verify --minify`.\n- For MCP clients start `orkalio mcp` in a workspace. Use orkalio_examples, orkalio_ui, orkalio_plan, orkalio_new, orkalio_generate and orkalio_verify. Pass es: true to orkalio_examples, orkalio_plan and orkalio_new for Spanish guides and localized mobile and fullstack screens. Pass dir for an existing project, file for single-file tools. Review suggested fixes before calling orkalio_fix.\n- Packages support `add <pkg> --path dir` or `--git url`, `install` and `pkg audit|pack`. Use `orkalio pkg audit --locked --json` or `orkalio_pkg_audit` with `locked: true` to check installed direct dependencies against orkalio.lock without rewriting it. Other tools include `doctor`, `bench`, `deploy` (local files), `lsp` and `mcp` (23 tools). Preview package contents without writing with `orkalio pkg pack --dry-run --json` or `orkalio_pkg_preview`.\n");
 },
 benchmarks() {
 return ok(all_benchmarks());
@@ -2460,8 +2720,12 @@ if (value._tag === "None" && keys.length === 1) return null;
 if (value._tag === "Some" && keys.length === 2 && Object.prototype.hasOwnProperty.call(value, "value")) {
 return __ae_restJson(value.value);
 }
+const redact = typeof __ae_secretKeysFor === "function" ? __ae_secretKeysFor(value) : null;
 const out = {};
-for (const k of keys) out[k] = __ae_restJson(value[k]);
+for (const k of keys) {
+if (redact && redact.has(k)) continue;
+out[k] = __ae_restJson(value[k]);
+}
 return out;
 }
 function __ae_httpResponse(route, result) {
@@ -2515,8 +2779,10 @@ if (args.length !== meta.arity) throw new Error(`expected ${meta.arity} argument
 return meta.decode(args);
 }
 function __ae_dataFailure(error) {
-if (error?.__aeValidation) return {status: 400, message: error.message};
+if (error?.__aeValidation || error?.__aeImmutable) return {status: 400, message: error.message};
 if (error?.__aeConflict || error?.code === "23505" ||
+error?.code === "ER_DUP_ENTRY" || error?.errno === 1062 ||
+error?.code === 11000 ||
 error?.code === "SQLITE_CONSTRAINT_UNIQUE" || error?.code === "SQLITE_CONSTRAINT_PRIMARYKEY" ||
 error?.errcode === 2067 || error?.errcode === 1555 ||
 /^UNIQUE constraint failed:/.test(error?.message || "")) {
@@ -2740,6 +3006,7 @@ hdrs["Vary"] = hdrs["Vary"] ? hdrs["Vary"] + ", Origin" : "Origin";
 }
 if (!hdrs["X-Request-Id"]) hdrs["X-Request-Id"] = reqId;
 if (!hdrs["Server-Timing"]) hdrs["Server-Timing"] = `app;dur=${dur.toFixed(2)}`;
+if (!hdrs["Access-Control-Expose-Headers"]) hdrs["Access-Control-Expose-Headers"] = "X-Request-Id, Server-Timing";
 return hdrs;
 }
 function __aeWriteHead(req, res, pathname, reqHrStart, reqId, code, hdrs) {
@@ -3256,6 +3523,7 @@ res.on("finish", () => {
 const ctx = __ae_reqCtx(req, pathname);
 console.log(JSON.stringify({
 ts: new Date().toISOString(),
+level: res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info",
 request_id: __reqId,
 method: ctx.method,
 path: ctx.path,
@@ -3285,10 +3553,44 @@ if (handled) return;
 if (pathname.charCodeAt(1) === 95) {
 if (pathname === "/_aether/health") {
 const wsStats = __aeWsStats(null);
-sendJson(res, 200, {
-ok: true,
+const params = search ? getUrl().searchParams : null;
+const deep = params && (params.get("deep") === "1" || params.get("deep") === "true");
+const stores = typeof db.stores === "function" ? db.stores() : { default: { driver: db.driver } };
+let healthy = true;
+let checks = undefined;
+if (deep) {
+checks = {};
+const tDb = performance.now();
+try {
+if (typeof db.ping === "function") await db.ping();
+checks.db = { ok: true, latency_ms: Number((performance.now() - tDb).toFixed(2)) };
+} catch (e) {
+healthy = false;
+checks.db = { ok: false, error: String((e && e.message) || e) };
+}
+const dnsHost = params.get("dns");
+if (dnsHost && /^[A-Za-z0-9.-]{1,253}$/.test(dnsHost)) {
+const tDns = performance.now();
+try {
+const dns = await import("node:dns/promises");
+const recs = await dns.lookup(dnsHost, { all: true });
+const addrs = [];
+for (const r of recs || []) {
+if (r && r.address && !addrs.includes(r.address)) addrs.push(r.address);
+}
+checks.dns = { ok: true, host: dnsHost, addresses: addrs, latency_ms: Number((performance.now() - tDns).toFixed(2)) };
+} catch (e) {
+healthy = false;
+checks.dns = { ok: false, host: dnsHost, error: String((e && e.message) || e) };
+}
+}
+}
+sendJson(res, healthy ? 200 : 503, {
+ok: healthy,
 runtime: __aeRuntimeVersion,
 db_driver: db.driver,
+stores,
+...(checks ? { checks } : {}),
 cloud_sync: __aeCloudSync.mode,
 cloud_sync_pushed: __aeCloudSync.pushed,
 cloud_sync_errors: __aeCloudSync.errors,
@@ -3584,7 +3886,7 @@ __aeMetrics.rpcCalls += 1;
 const result = __aeNeedsReqStore
 ? await __aeAuthStore.run({ user: reqUser, req: reqCtx }, () => svc[methodName](...args))
 : await svc[methodName](...args);
-const payload = { result };
+const payload = { result: typeof __ae_redactRpc === "function" ? __ae_redactRpc(result) : result };
 if (cacheKey) {
 __aeMetrics.cacheMisses += 1;
 __ae_cacheSet(cacheKey, 200, payload, policy.cacheTtl, genBefore);

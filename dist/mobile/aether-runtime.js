@@ -452,14 +452,46 @@ return err("Network error: " + __ae_errmsg(e));
 finish();
 }
 }
+async function __ae_net_dns(host) {
+const target = String(host || "").trim();
+if (!target) return err("net.dns: host must not be empty");
+if (__aeNetMocks !== null) {
+for (let i = __aeNetMocks.length - 1; i >= 0; i--) {
+const m = __aeNetMocks[i];
+if ((m.method === null || m.method === "DNS") && __ae_net_glob(m.pattern, target)) {
+if (m.status >= 200 && m.status < 300) {
+try {
+const parsed = JSON.parse(m.body);
+if (Array.isArray(parsed)) return ok(parsed.map(String));
+} catch (_) {}
+return ok(String(m.body).split(/[,\s]+/).map((s) => s.trim()).filter(Boolean));
+}
+return err("DNS " + m.status + ": " + m.body.slice(0, 300));
+}
+}
+return err("net.dns blocked in tests: no net.mock matches '" + target + "'");
+}
+try {
+const dns = await import("node:dns/promises");
+const records = await dns.lookup(target, { all: true });
+const addrs = [];
+for (const r of records || []) {
+if (r && r.address && !addrs.includes(r.address)) addrs.push(r.address);
+}
+return ok(addrs);
+} catch (e) {
+return err("DNS lookup failed for '" + target + "': " + __ae_errmsg(e));
+}
+}
 const net = {
 get(url, opts) { return __ae_net_request("GET", url, undefined, opts); },
 post(url, body, opts) { return __ae_net_request("POST", url, body, opts); },
+dns(host) { return __ae_net_dns(host); },
 mock(pattern, status, body) {
 if (__aeNetMocks === null) __aeNetMocks = [];
 let method = null;
 let pat = String(pattern);
-const m = /^(GET|POST)\s+(.*)$/.exec(pat);
+const m = /^(GET|POST|DNS)\s+(.*)$/.exec(pat);
 if (m) { method = m[1]; pat = m[2]; }
 __aeNetMocks.push({
 method,

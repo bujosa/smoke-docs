@@ -18,9 +18,9 @@ In a project folder, omit `[file.oki]` to use the entry from `orkalio.json`. App
 | `orkalio dev [file.oki]` | `--port 3000` | Start a local server with live reload |
 | `orkalio check [file.oki]` | `--json` | Find errors without running the app |
 | `orkalio test [file.oki]` | `--json` | Run the tests in your code |
-| `orkalio build [file.oki]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres` `--out dist` `--minify` `--json` | Compile your app into dist/ |
+| `orkalio build [file.oki]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres\|mysql\|mariadb\|mongo` `--out dist` `--minify` `--json` | Compile your app into dist/ |
 | `orkalio video [file.oki]` | `--out dist/video.mp4` `--audio track.mp3` `--json` | Render one Canvas or Landscape to MP4 |
-| `orkalio verify [file.oki]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres` `--out dist` `--minify` `--json` | Check, test and build a project |
+| `orkalio verify [file.oki]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres\|mysql\|mariadb\|mongo` `--out dist` `--minify` `--json` | Check, test and build a project |
 | `orkalio doctor` | `--es` `--json` | Check local runtimes |
 | `orkalio generate <model\|service\|view\|crud> <Name>` | `--dry-run` `--json` | Add a model, service, view or CRUD module |
 | `orkalio fmt [file.oki]` | `--write` `-w` `--check` | Preview formatting or write it with -w |
@@ -29,7 +29,7 @@ In a project folder, omit `[file.oki]` to use the entry from `orkalio.json`. App
 | `orkalio bench [file.oki]` | `--iterations 10` `--json` | Measure compile time and output sizes |
 | `orkalio openapi [file.oki]` | `--out file` | Export the HTTP API as OpenAPI |
 | `orkalio schema [file.oki]` | `--model name` `--out file` | Export a model or enum as JSON Schema |
-| `orkalio migrate [file.oki]` | `--from old.oki` `--dialect sqlite\|postgres` `--out path` `--json` | Generate SQL or compare two versions |
+| `orkalio migrate [file.oki]` | `--from old.oki` `--dialect sqlite\|postgres\|mysql\|mariadb\|mongo` `--out path` `--json` | Generate SQL/MongoDB schemas or compare two versions |
 | `orkalio sdk [file.oki]` | `--lang ts\|python` `--out path` | Generate a typed client |
 | `orkalio deploy [file.oki]` | `--out deploy` `--name app` `--native` `--json` | Generate deployment files locally |
 | `orkalio add <package>` | `--path dir` `--git url` `--registry dir` `--version x.y.z` `--rev ref` `--tag tag` `--branch branch` `--permissions a,b` `--dir project` | Add a dependency from a folder, Git or a local registry |
