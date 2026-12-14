@@ -839,7 +839,7 @@ fn all_cli_commands(spanish: Bool) -> List<CliCommand> {
     CliCommand(id: "schema", cmd: "orkalio schema", example: r##"orkalio schema --model Note"##, summary: if spanish { r##"Exporta un modelo o enum como JSON Schema"## } else { r##"Export a model or enum as JSON Schema"## }),
     CliCommand(id: "migrate", cmd: "orkalio migrate", example: r##"orkalio migrate --from old.oki --json"##, summary: if spanish { r##"Genera SQL o compara dos versiones"## } else { r##"Generate SQL or compare two versions"## }),
     CliCommand(id: "sdk", cmd: "orkalio sdk", example: r##"orkalio sdk --lang python --out sdk"##, summary: if spanish { r##"Genera un cliente tipado"## } else { r##"Generate a typed client"## }),
-    CliCommand(id: "deploy", cmd: "orkalio deploy", example: r##"orkalio deploy --out deploy"##, summary: if spanish { r##"Genera archivos de despliegue locales"## } else { r##"Generate deployment files locally"## }),
+    CliCommand(id: "deploy", cmd: "orkalio deploy", example: r##"orkalio deploy --native --out deploy"##, summary: if spanish { r##"Genera archivos de despliegue locales"## } else { r##"Generate deployment files locally"## }),
     CliCommand(id: "add", cmd: "orkalio add", example: r##"orkalio add utils --path ../utils"##, summary: if spanish { r##"Agrega una dependencia desde una carpeta, Git o un registro local"## } else { r##"Add a dependency from a folder, Git or a local registry"## }),
     CliCommand(id: "install", cmd: "orkalio install", example: r##"orkalio install"##, summary: if spanish { r##"Instala las dependencias del proyecto"## } else { r##"Restore project dependencies"## }),
     CliCommand(id: "pkg audit", cmd: "orkalio pkg audit", example: r##"orkalio pkg audit --json"##, summary: if spanish { r##"Revisa permisos e integridad de las dependencias"## } else { r##"Check dependency permissions and integrity"## }),
@@ -875,7 +875,7 @@ fn all_mcp_tools() -> List<McpToolEntry> {
     McpToolEntry(id: "orkalio_pkg_audit", name: "orkalio_pkg_audit", summary: r##"Check dependency permissions, compilation, extern bindings and SHA-256 integrity. Set locked=true to compare installed direct dependencies with orkalio.lock."##),
     McpToolEntry(id: "orkalio_migrate", name: "orkalio_migrate", summary: r##"Generate full SQLite or PostgreSQL DDL, or pass from to plan an additive migration. A blocked plan reports blockers and returns no SQL. Never executes SQL."##),
     McpToolEntry(id: "orkalio_bench", name: "orkalio_bench", summary: r##"Benchmark Orkalio compiler pipeline latency (analyze + Server/Web/Mobile/Edge emit in microseconds, KLOC/s) and output bundle/AI-context sizes."##),
-    McpToolEntry(id: "orkalio_deploy", name: "orkalio_deploy", summary: r##"Generate a complete zero-dependency production deployment bundle (Dockerfile, docker-compose.yml, fly.toml, render.yaml, wrangler.toml, SQLite+PostgreSQL migrations, and minified Server/Web/Mobile/Edge builds)."##),
+    McpToolEntry(id: "orkalio_deploy", name: "orkalio_deploy", summary: r##"Generate a complete zero-dependency production deployment bundle (Dockerfile, docker-compose.yml, fly.toml, render.yaml, wrangler.toml, SQLite+PostgreSQL migrations, and minified builds). Set native=true for a ~10 MB single-binary Alpine C11 container."##),
     McpToolEntry(id: "orkalio_sdk", name: "orkalio_sdk", summary: r##"Generate a zero-dependency typed TypeScript or Python client SDK directly from the project's models, enums, and services."##)
   ]
 }

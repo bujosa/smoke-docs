@@ -690,14 +690,14 @@ return [DocSection({ id: "sec-overview", slug: "overview", num: "01", title: "Yo
 }
 function playground_preset(name) {
 {
-const __m_84993 = name;
-if (__m_84993 === "WebSocket Chat") {
+const __m_87460 = name;
+if (__m_87460 === "WebSocket Chat") {
 return "service Chat {\n  @post \"/api/chat\"\n  fn send(room: String, msg: String) -> Result<Bool, String> uses [net] {\n    ok(realtime.publish(room, msg))\n  }\n}\n\nview Lobby() uses [ui, net] {\n  state feed: List<String> = []\n  on_channel \"lobby\" (msg: String) { feed.push(msg) }\n  render { Page(title: \"Chat\") { for m in feed { Text(m) } } }\n}\nroute \"/\" -> Lobby";
 }
-else if (__m_84993 === "AI Extract") {
+else if (__m_87460 === "AI Extract") {
 return "model Ticket {\n  id: String\n  title: String\n  severity: Int where severity >= 1 && severity <= 5\n  urgent: Bool = false\n}\n\nservice TriageAI {\n  @post \"/api/triage\"\n  @rate_limit 30\n  fn triage(raw: String) -> Result<Ticket, String> uses [ai] {\n    ai.extract(\"Ticket\", raw, system: \"Classify incident severity 1-5\", model: \"gpt-4o-mini\")\n  }\n}\n\ntest \"deterministic offline AI extraction\" {\n  ai.mock(\"outage\", r#\"{\"id\":\"t1\",\"title\":\"DB Failover\",\"severity\":5}\"#)\n  let t = TriageAI.triage(\"Production DB outage!\").unwrap()\n  assert t.severity == 5\n  assert ai.cosine([1.0, 0.0], [1.0, 0.0]) == 1.0\n}";
 }
-else if (__m_84993 === "FK + Optimistic") {
+else if (__m_87460 === "FK + Optimistic") {
 return "model Project {\n  id: String\n  @unique slug: String\n  name: String\n}\n\nmodel Issue {\n  id: String\n  @ref(Project, cascade) @index project_id: String\n  title: String\n  done: Bool = false\n}\n\nservice Tracker {\n  @get \"/api/projects/:id/issues\"\n  @cache 30\n  fn issues(id: String) -> Result<List<Issue>, String> uses [db.read] {\n    ok(db.children(\"Issue\", \"project_id\", id))\n  }\n}";
 }
 else if (true) {
@@ -837,7 +837,7 @@ return "Generate SQL or compare two versions";
 return "Genera un cliente tipado";
 } else {
 return "Generate a typed client";
-} })() }), CliCommand({ id: "deploy", cmd: "orkalio deploy", example: "orkalio deploy --out deploy", summary: (() => { if (spanish) {
+} })() }), CliCommand({ id: "deploy", cmd: "orkalio deploy", example: "orkalio deploy --native --out deploy", summary: (() => { if (spanish) {
 return "Genera archivos de despliegue locales";
 } else {
 return "Generate deployment files locally";
@@ -880,7 +880,7 @@ return "Start the MCP server over stdio";
 } })() })];
 }
 function all_mcp_tools() {
-return [McpToolEntry({ id: "orkalio_spec", name: "orkalio_spec", summary: "Read the Orkalio language rules and the CLI and MCP workflow for agents. Pass section ('core', 'fullstack', 'service', 'ui', or 'full') or core: true for a smaller slice." }), McpToolEntry({ id: "orkalio_check", name: "orkalio_check", summary: "Check types, effects and server/client boundaries. Return diagnostics and suggested_fixes." }), McpToolEntry({ id: "orkalio_fix", name: "orkalio_fix", summary: "Automatically apply all deterministic compiler suggested_fixes in place across the project." }), McpToolEntry({ id: "orkalio_outline", name: "orkalio_outline", summary: "Return a compact multi-file semantic outline (models, enums, services, views, routes, functions, line ranges)." }), McpToolEntry({ id: "orkalio_test", name: "orkalio_test", summary: "Run inline tests with an isolated SQLite in-memory database." }), McpToolEntry({ id: "orkalio_build", name: "orkalio_build", summary: "Compile the project using its manifest target by default. Choose either dir or file." }), McpToolEntry({ id: "orkalio_verify", name: "orkalio_verify", summary: "Check and run tests before building. Libraries skip build unless target is explicit." }), McpToolEntry({ id: "orkalio_examples", name: "orkalio_examples", summary: "List the starter catalog or read a complete example with template. Does not create files." }), McpToolEntry({ id: "orkalio_ui", name: "orkalio_ui", summary: "List built-in UI components or inspect the accepted properties of a component." }), McpToolEntry({ id: "orkalio_new", name: "orkalio_new", summary: "Create a starter in an empty project folder. Set dry_run=true to preview." }), McpToolEntry({ id: "orkalio_generate", name: "orkalio_generate", summary: "Add one checked module and its import. CRUD creates public REST example routes. Set dry_run=true to preview." }), McpToolEntry({ id: "orkalio_plan", name: "orkalio_plan", summary: "Preview without writing. Provide a project name and optional template, or kind and a module name for an existing project." }), McpToolEntry({ id: "orkalio_symbol", name: "orkalio_symbol", summary: "Inspect a single symbol (Model, Enum, Service, Service.method, View, or fn) and return its exact file, line range, signature, and source snippet." }), McpToolEntry({ id: "orkalio_fmt", name: "orkalio_fmt", summary: "Format the source file (2-space indentation, comment-preserving, idempotent)." }), McpToolEntry({ id: "orkalio_schema", name: "orkalio_schema", summary: "Export JSON Schema for one Orkalio model or enum, including reachable types and supported where constraints." }), McpToolEntry({ id: "orkalio_openapi", name: "orkalio_openapi", summary: "Generate an OpenAPI 3.1.0 JSON specification from the project's models, enums, HTTP routes, and RPC endpoints." }), McpToolEntry({ id: "orkalio_context", name: "orkalio_context", summary: "Single-call ultra-compact project snapshot (files, packages, health/errors, models + FKs, services + REST/cache/rate_limit/cron, views + routes, tests) designed for instant AI-agent onboarding." }), McpToolEntry({ id: "orkalio_pkg_preview", name: "orkalio_pkg_preview", summary: "Preview the files, declared permissions and SHA-256 content digest of a package. Does not create an archive or publish anything." }), McpToolEntry({ id: "orkalio_pkg_audit", name: "orkalio_pkg_audit", summary: "Check dependency permissions, compilation, extern bindings and SHA-256 integrity. Set locked=true to compare installed direct dependencies with orkalio.lock." }), McpToolEntry({ id: "orkalio_migrate", name: "orkalio_migrate", summary: "Generate full SQLite or PostgreSQL DDL, or pass from to plan an additive migration. A blocked plan reports blockers and returns no SQL. Never executes SQL." }), McpToolEntry({ id: "orkalio_bench", name: "orkalio_bench", summary: "Benchmark Orkalio compiler pipeline latency (analyze + Server/Web/Mobile/Edge emit in microseconds, KLOC/s) and output bundle/AI-context sizes." }), McpToolEntry({ id: "orkalio_deploy", name: "orkalio_deploy", summary: "Generate a complete zero-dependency production deployment bundle (Dockerfile, docker-compose.yml, fly.toml, render.yaml, wrangler.toml, SQLite+PostgreSQL migrations, and minified Server/Web/Mobile/Edge builds)." }), McpToolEntry({ id: "orkalio_sdk", name: "orkalio_sdk", summary: "Generate a zero-dependency typed TypeScript or Python client SDK directly from the project's models, enums, and services." })];
+return [McpToolEntry({ id: "orkalio_spec", name: "orkalio_spec", summary: "Read the Orkalio language rules and the CLI and MCP workflow for agents. Pass section ('core', 'fullstack', 'service', 'ui', or 'full') or core: true for a smaller slice." }), McpToolEntry({ id: "orkalio_check", name: "orkalio_check", summary: "Check types, effects and server/client boundaries. Return diagnostics and suggested_fixes." }), McpToolEntry({ id: "orkalio_fix", name: "orkalio_fix", summary: "Automatically apply all deterministic compiler suggested_fixes in place across the project." }), McpToolEntry({ id: "orkalio_outline", name: "orkalio_outline", summary: "Return a compact multi-file semantic outline (models, enums, services, views, routes, functions, line ranges)." }), McpToolEntry({ id: "orkalio_test", name: "orkalio_test", summary: "Run inline tests with an isolated SQLite in-memory database." }), McpToolEntry({ id: "orkalio_build", name: "orkalio_build", summary: "Compile the project using its manifest target by default. Choose either dir or file." }), McpToolEntry({ id: "orkalio_verify", name: "orkalio_verify", summary: "Check and run tests before building. Libraries skip build unless target is explicit." }), McpToolEntry({ id: "orkalio_examples", name: "orkalio_examples", summary: "List the starter catalog or read a complete example with template. Does not create files." }), McpToolEntry({ id: "orkalio_ui", name: "orkalio_ui", summary: "List built-in UI components or inspect the accepted properties of a component." }), McpToolEntry({ id: "orkalio_new", name: "orkalio_new", summary: "Create a starter in an empty project folder. Set dry_run=true to preview." }), McpToolEntry({ id: "orkalio_generate", name: "orkalio_generate", summary: "Add one checked module and its import. CRUD creates public REST example routes. Set dry_run=true to preview." }), McpToolEntry({ id: "orkalio_plan", name: "orkalio_plan", summary: "Preview without writing. Provide a project name and optional template, or kind and a module name for an existing project." }), McpToolEntry({ id: "orkalio_symbol", name: "orkalio_symbol", summary: "Inspect a single symbol (Model, Enum, Service, Service.method, View, or fn) and return its exact file, line range, signature, and source snippet." }), McpToolEntry({ id: "orkalio_fmt", name: "orkalio_fmt", summary: "Format the source file (2-space indentation, comment-preserving, idempotent)." }), McpToolEntry({ id: "orkalio_schema", name: "orkalio_schema", summary: "Export JSON Schema for one Orkalio model or enum, including reachable types and supported where constraints." }), McpToolEntry({ id: "orkalio_openapi", name: "orkalio_openapi", summary: "Generate an OpenAPI 3.1.0 JSON specification from the project's models, enums, HTTP routes, and RPC endpoints." }), McpToolEntry({ id: "orkalio_context", name: "orkalio_context", summary: "Single-call ultra-compact project snapshot (files, packages, health/errors, models + FKs, services + REST/cache/rate_limit/cron, views + routes, tests) designed for instant AI-agent onboarding." }), McpToolEntry({ id: "orkalio_pkg_preview", name: "orkalio_pkg_preview", summary: "Preview the files, declared permissions and SHA-256 content digest of a package. Does not create an archive or publish anything." }), McpToolEntry({ id: "orkalio_pkg_audit", name: "orkalio_pkg_audit", summary: "Check dependency permissions, compilation, extern bindings and SHA-256 integrity. Set locked=true to compare installed direct dependencies with orkalio.lock." }), McpToolEntry({ id: "orkalio_migrate", name: "orkalio_migrate", summary: "Generate full SQLite or PostgreSQL DDL, or pass from to plan an additive migration. A blocked plan reports blockers and returns no SQL. Never executes SQL." }), McpToolEntry({ id: "orkalio_bench", name: "orkalio_bench", summary: "Benchmark Orkalio compiler pipeline latency (analyze + Server/Web/Mobile/Edge emit in microseconds, KLOC/s) and output bundle/AI-context sizes." }), McpToolEntry({ id: "orkalio_deploy", name: "orkalio_deploy", summary: "Generate a complete zero-dependency production deployment bundle (Dockerfile, docker-compose.yml, fly.toml, render.yaml, wrangler.toml, SQLite+PostgreSQL migrations, and minified builds). Set native=true for a ~10 MB single-binary Alpine C11 container." }), McpToolEntry({ id: "orkalio_sdk", name: "orkalio_sdk", summary: "Generate a zero-dependency typed TypeScript or Python client SDK directly from the project's models, enums, and services." })];
 }
 function all_error_codes() {
 return [ErrorCodeEntry({ id: "e1", range: "E0001-E0039", category: "Syntax & Anti-Habits", details: "Auto-fixable const/var/===/function/def/async/await/::/null, string interpolation (E0020), extern syntax (E0021), reserved numeric namespace (E0036)" }), ErrorCodeEntry({ id: "e2", range: "E0040-E0046", category: "Modules, Packages & FFI", details: "Import cycle (E0040), missing file (E0041), unknown export (E0042), missing .mjs FFI (E0043), alias shadow (E0045), undeclared package (E0046)" }), ErrorCodeEntry({ id: "e3", range: "E0100-E0119", category: "Types & Schema", details: "Duplicate decl/route (E0100), arity/job params (E0102), gradual type/field/immutability (E0110-E0115), missing id: String (E0116)" }), ErrorCodeEntry({ id: "e4", range: "E0120", category: "Exhaustiveness", details: "Non-exhaustive match on enum, Option, Result, Bool or literals (functions & render)" }), ErrorCodeEntry({ id: "e5", range: "E0130-E0137", category: "UI & Layout Tokens", details: "Unknown UI tag/prop with did-you-mean autofix, route param mismatch (E0132), invalid layout token, SVG path or shader expression (E0137)" }), ErrorCodeEntry({ id: "e6", range: "E0138-E0142", category: "REST, Cron, FKs & Policies", details: "Reserved /_aether/ route (E0138), invalid @cron/@every/@retries (E0139), @ref FK checks (E0140-E0141), @cache/@rate_limit (E0142)" }), ErrorCodeEntry({ id: "workers", range: "E0143-E0144", category: "Workers", details: "Use a non-empty topic with zero arguments or one String (E0143). Keep one worker per topic (E0144)." }), ErrorCodeEntry({ id: "format-range", range: "E0145", category: "Number formatting", details: "Use 0 through 100 decimal places for toFixed or a base from 2 through 36 for toString. Check computed arguments before the call." }), ErrorCodeEntry({ id: "e7", range: "E0201", category: "Effects", details: "Undeclared capability in uses [...] — always provides a deterministic autofix" }), ErrorCodeEntry({ id: "e8", range: "E0301-E0310", category: "Realm, Async & Sandbox", details: "Server in view (E0301), client in service (E0302), async in pure/render/tx (E0304-E0306), extern realm (E0308), package capability violation (E0309), optimistic outside view (E0310)" }), ErrorCodeEntry({ id: "e9", range: "E0401-E0406", category: "Control Flow", details: "? / .ok_or() propagation rules (E0401-E0404), break/continue outside loop (E0406)" })];
@@ -890,17 +890,17 @@ return [ReleaseEntry({ id: "r1500", version: "v1.5.0", title: "Zero-Toolchain Di
 }
 function ui_catalog_rows(category) {
 {
-const __m_108483 = category;
-if (__m_108483 === "Layout (8)") {
+const __m_111001 = category;
+if (__m_111001 === "Layout (8)") {
 return [["Page", "title, theme (focus|store|dark|docs|ocean)", "Root container & theme switcher"], ["Column / Row", "gap, padding, align, justify, width, grow, radius, tone, hide_on", "Flex stack primitives with responsive tokens"], ["Grid / Split", "columns, gap, width, hide_on", "Responsive grid & sticky sidebar/main split"], ["Card", "padding, variant (elevated|sidebar|list|item), radius, tone", "Themed surface container"], ["Divider / Slot", "key", "Horizontal divider & component children slot"]];
 }
-else if (__m_108483 === "Canvas (6)") {
+else if (__m_111001 === "Canvas (6)") {
 return [["Canvas", "width, height, duration, fps, time, paused, background, alt, key, class", "Runs a drawing function at each frame. Clock values are seconds, progress, frame_ms."], ["Circle", "x, y, radius, fill, end, stroke, weight, opacity", "Draw a disk or ring around its center."], ["Rect", "x, y, width, height, fill, end, stroke, weight, opacity", "Draw from a top-left origin."], ["Line", "x1, y1, x2, y2, stroke, weight, opacity", "Draw a line with rounded caps."], ["Shader", "kind, field, color, accent, speed, intensity", "Choose aurora, plasma or ocean, or use field to mix two colors at each pixel."], ["Particles", "kind, seed, count, size, wind, gravity, speed, color, opacity", "Choose stars, snow, rain or sparks."]];
 }
-else if (__m_108483 === "Motion (5)") {
+else if (__m_111001 === "Motion (5)") {
 return [["Motion", "effect, duration, delay, amount, paused, key", "Animate a group. Use rise for an entrance or float for a loop. Times are in milliseconds."], ["Landscape", "sky, terrain, wind, intensity, seed, village, speed, time, paused, alt, class, key", "Animate a sky over water. Set time in milliseconds to pin a frame in a 20-second loop."], ["Solid", "kind, speed, particles, paused, alt, key", "Drag a crystal, cube or diamond to rotate it. Use speed in degrees per second."], ["Scene", "width, height, alt, key", "Stack vector layers in a responsive drawing area."], ["Shape", "path, fill, end, stroke, weight, opacity, key", "Draw an SVG path. Use #RRGGBB colors. Add end for a vertical gradient."]];
 }
-else if (__m_108483 === "Controls (7)") {
+else if (__m_111001 === "Controls (7)") {
 return [["Input", "value: bind s, kind (text|password|email|number|search|tel|url|date), on_submit", "Two-way bound input with keyboard shortcuts"], ["Textarea", "value: bind s, rows, max_length, placeholder, label", "Multi-line bound text editor"], ["Select", "value: bind s, options, label, on_cancel", "Native dropdown (Web) / modal picker (Mobile)"], ["Button", "label, variant (primary|secondary|ghost|danger|nav), active, on_click", "Accessible button with pressed/disabled states"], ["Checkbox", "checked: bind b, label, on_change", "Boolean toggle (Checkbox on Web, Switch on Mobile)"], ["Tabs", "items: List<String>, active: String, on_change: (t) => ...", "ARIA tablist compiled to Web & React Native"], ["FileUpload", "label, accept, on_upload, on_error", "Choose one document up to 5 MiB on web or mobile. Receive the server path after upload."]];
 }
 else if (true) {
@@ -941,41 +941,41 @@ return idx;
 }
 function section_es(s) {
 {
-const __m_119880 = s.slug;
-if (__m_119880 === "overview") {
+const __m_122398 = s.slug;
+if (__m_122398 === "overview") {
 return first_app_es();
 }
-else if (__m_119880 === "store") {
+else if (__m_122398 === "store") {
 return ({ ...(s), title: "Crea una API", eyebrow: "GUÍA PRÁCTICA", lead: "Crea una tienda con SQLite. Añade los productos, comprueba las rutas y consulta la lista desde otra terminal.", snippet_title: "1. Abre una carpeta de trabajo y ejecuta", snippet_code: "orkalio new api tienda --es\ncd tienda\norkalio generate crud Product --dry-run\norkalio generate crud Product\norkalio verify --minify\norkalio dev", callout: "La primera generación con --dry-run muestra el módulo y la importación. La segunda los escribe. Usa un nombre de carpeta nuevo.", highlights: ["2. Verás cuatro pruebas correctas. Revisa src/product.oki y la importación en app.oki.", "3. Abre http://localhost:3000/_orkalio/docs. Las rutas de ejemplo son públicas. Añade permisos antes de exponer el servicio."] });
 }
-else if (__m_119880 === "syntax") {
+else if (__m_122398 === "syntax") {
 return ({ ...(s), title: "Sintaxis y funciones", eyebrow: "LENGUAJE", lead: "Define un estado con enum. Usa match para cubrir todos los casos y comprueba el resultado con una prueba.", snippet_title: "syntax.oki · Estados, funciones y pruebas", callout: "Guarda el ejemplo como syntax.oki. Ejecuta orkalio test syntax.oki en la misma carpeta.", highlights: ["Guarda print(\"Hello, world!\") en hola.oki y ejecuta orkalio run hola.oki en la terminal.", "Las sentencias sueltas de un archivo se ejecutan en orden, sin fn main. Puedes escribir let, for, while, if y match junto a tus funciones.", "Las funciones genéricas infieren el tipo de cada llamada. Por ejemplo, fn identidad<T>(x: T) -> T { x } acepta texto o números.", "Caja<T> conserva el tipo de su contenido. Usa T: Number en funciones numéricas. Ejecuta orkalio run examples/cajas.oki.", "Crea un lote con orkalio new routines demo --es. Entra en demo y ejecuta orkalio run. Verás 20.", "Con spawn puedes enviar un mensaje por un canal tipado. Prueba orkalio run examples/canales.oki. Con parallel.select recibes un solo mensaje de varias fuentes.", "parallel.map(ids, tarea) ejecuta hasta ocho tareas a la vez y da treinta segundos al lote. Con parallel.map(ids, 2, 1000, tarea) eliges dos tareas y un segundo. parallel.settle conserva los errores de cada posición.", "Guarda una función asíncrona con let buscar = consultar y usa buscar(1). Con parallel.any, un error devuelto con ? termina solo esa tarea.", "let crea un valor inmutable. Usa let mut si quieres reasignarlo.", "Option representa un valor que puede faltar. Result permite devolver un valor o un error.", "Cuando una función puede fallar, decide si vas a propagar el error con ? o a tratarlo con match.", "Importa otros archivos con una ruta relativa, por ejemplo import \"./src/models\"."] });
 }
-else if (__m_119880 === "models") {
+else if (__m_122398 === "models") {
 return ({ ...(s), title: "Modelos y SQLite", eyebrow: "DATOS", lead: "Product define existencias y precio. Review pertenece a un producto. Inventory.buy descuenta existencias dentro de una transacción.", snippet_title: "models.oki · Inventario y reseñas", callout: "Con @ref(Product, cascade), borrar un producto elimina también sus reseñas. Elige restrict si necesitas impedir ese borrado.", highlights: ["Usa @unique para evitar valores repetidos y @index para consultas frecuentes.", "db.find devuelve Option. Convierte la ausencia en un error explícito con ok_or.", "Para usar PostgreSQL compila con orkalio build --target postgres. Revisa dist/postgres/schema.sql antes de instalarlo.", "db.patch actualiza solo los campos indicados.", "Un error devuelto por la transacción revierte sus cambios."] });
 }
-else if (__m_119880 === "api") {
+else if (__m_122398 === "api") {
 return ({ ...(s), title: "Tu primer endpoint HTTP", eyebrow: "SERVIDOR", lead: "Ejecuta orkalio new endpoint saludo --es y entra con cd saludo. El archivo app.oki ya incluye el ejemplo. Un endpoint combina un método HTTP y una ruta.", snippet_title: "app.oki · GET /hello", snippet_code: "service Saludos {\n  @get \"/hello\"\n  fn saludar() -> String {\n    \"Hello, world!\"\n  }\n}\n\ntest \"devuelve el saludo\" {\n  assert Saludos.saludar() == \"Hello, world!\"\n}", callout: "Ejecuta orkalio test y después orkalio dev. Abre http://localhost:3000/hello o usa curl -i http://localhost:3000/hello en otra terminal.", highlights: ["service Saludos agrupa las funciones del servidor. @get conecta /hello con la función que aparece debajo.", "fn saludar() no necesita argumentos. La flecha indica que devuelve texto. La última expresión es el resultado.", "test llama a la función y assert comprueba el saludo. La petición real debe responder 200 OK con una cadena JSON entre comillas.", "Para ver el contrato visita http://localhost:3000/_orkalio/docs. Para detener el servidor pulsa Ctrl+C.", "@cache 30 reutiliza la respuesta durante 30 segundos. @rate_limit 120 limita la frecuencia de las solicitudes.", "@every programa intervalos. @cron ejecuta tareas según un horario.", "La plantilla worker guarda las tareas en SQLite. Usa queue.retry(id) para reactivar una tarea agotada.", "Declara la autorización que corresponda antes de compartir una ruta de escritura."] });
 }
-else if (__m_119880 === "effects") {
+else if (__m_122398 === "effects") {
 return ({ ...(s), title: "Permisos y efectos", eyebrow: "LÍMITES", lead: "La firma de cada función declara sus efectos en uses. Mantén los datos sensibles en el servidor y llama al servicio desde la vista.", snippet_title: "interop.oki · Permisos de un servicio", callout: "Si falta un permiso, revisa el diagnóstico E0201 antes de ejecutar orkalio fix. Este comando modifica archivos.", highlights: ["Distingue entre lectura y escritura de datos con db.read y db.write.", "Usa net cuando una vista llama a un servicio.", "Las pruebas pueden simular la red y la respuesta de un modelo de IA.", "Los permisos del compilador no reemplazan los controles de acceso de tu aplicación."] });
 }
-else if (__m_119880 === "ui") {
+else if (__m_122398 === "ui") {
 return ({ ...(s), title: "Web y móvil", eyebrow: "INTERFAZ", lead: "Combina una vista de pedidos, estado local y una tarjeta reutilizable. Comprueba qué componentes admite cada pantalla.", snippet_title: "views.oki · Vista de pedidos", callout: "Consulta orkalio help ui Button --es para ver las propiedades de un botón. El editor también ofrece sugerencias.", highlights: ["Para compartir colores y tipografía entre web y móvil, declara un theme y selecciónalo en Page. Ejecuta orkalio dev examples/aurora.oki desde el kit.", "En web puedes importar un archivo CSS local y aplicar class a tus componentes. Mira examples/luna/app.oki y examples/luna/tema.css.", "Crea una web con orkalio new web portal y compílala con orkalio verify desde portal.", "Para móvil usa orkalio new mobile pulso --es. En pulso, ejecuta orkalio verify y entra en dist/mobile.", "En dist/mobile ejecuta npm install, npm run typecheck y npm start con Expo Go para SDK 52. La vibración depende del dispositivo.", "Con orkalio new notas --es, deja orkalio dev activo. Guarda una nota en la web y búscala en el móvil. Para cambiar de servidor define EXPO_PUBLIC_ORKALIO_API_URL antes de iniciar Expo.", "Agrupa trazados Shape en un Scene y envuélvelos en Motion. Prueba el ejemplo de la orca en examples/marea.oki.", "Crea una animación con orkalio new animation luna --es. Canvas recibe el tiempo de cada fotograma. Usa orkalio video --out luna.mp4 y añade --audio pista.mp3 para incluir sonido.", "En examples/ondas.oki prueba Shader(field: u) para mezclar dos colores de izquierda a derecha. Sustituye u por v para cambiar de eje.", "Abre Norte.html para cambiar el cielo y el oleaje. Prueba Landscape en examples/norte/app.oki y exporta tu pantalla con orkalio build --target html --minify.", "Solid permite arrastrar y girar figuras en tres dimensiones. Prueba examples/orbita.oki y consulta orkalio help ui Solid --es.", "FileUpload abre el selector de documentos. Al subir, on_upload recibe la ruta del servidor. Si falla, on_error recibe el mensaje.", "Edita los archivos .oki de origen. La compilación vuelve a generar dist/."] });
 }
-else if (__m_119880 === "agents") {
+else if (__m_122398 === "agents") {
 return ({ ...(s), title: "Agentes de IA y MCP", eyebrow: "AUTOMATIZACIÓN", lead: "Da al agente las reglas del lenguaje y un resumen del proyecto antes de pedirle un cambio.", snippet_title: "Consulta el proyecto desde la terminal", callout: "Tu cliente MCP inicia orkalio mcp por stdio en una carpeta de confianza. Descubre los esquemas con tools/list. La verificación ejecuta pruebas locales.", highlights: ["orkalio_context resume rutas, vistas, archivos y diagnósticos. Indica el archivo en file.", "Usa es: true en orkalio_examples, orkalio_plan y orkalio_new para ver las plantillas de notas y móvil en español.", "orkalio_plan permite revisar el proyecto o el módulo sin escribir.", "orkalio_new y orkalio_generate escriben los cambios. Revisa antes la carpeta de destino.", "En test --json cada prueba conserva sus mensajes en logs. Con verify --json, revisa tests_passed y los destinos de artifacts.", "Usa orkalio check o envía strict como booleano en orkalio_check para comprobar conversiones numéricas, colecciones y parámetros de eventos.", "orkalio_verify analiza, prueba y compila. Si falla una etapa, se detiene."] });
 }
-else if (__m_119880 === "cli") {
+else if (__m_122398 === "cli") {
 return ({ ...(s), title: "Comandos y errores", eyebrow: "REFERENCIA", lead: "Ejecuta los comandos en la carpeta con orkalio.json. Sin manifiesto, la CLI busca app.oki. Puedes elegir otro archivo de forma explícita.", snippet_title: "Verifica tu app y consulta la ayuda", callout: "Usa orkalio help --es y orkalio help new --es. Para herramientas automáticas, elige --json cuando aparezca en la ayuda.", highlights: ["Si el puerto está ocupado, prueba orkalio dev --port 4000.", "orkalio check revisa el código. orkalio test ejecuta las pruebas.", "orkalio build usa el destino del proyecto. El argumento --target tiene prioridad.", "Si falla un comando, empieza por el primer archivo y la primera línea del diagnóstico."] });
 }
-else if (__m_119880 === "releases") {
+else if (__m_122398 === "releases") {
 return ({ ...(s), title: "Historial y versiones", eyebrow: "VERSIONES", lead: "Esta guía corresponde a la edición local de Orkalio. Las notas históricas conservan los nombres de versiones anteriores.", snippet_title: "Identifica el compilador instalado", callout: "Comprueba las opciones con orkalio help. Las cifras de versiones anteriores describen ejemplos concretos.", highlights: ["Para proyectos nuevos usa archivos .oki y orkalio.json. Los proyectos .ae y .toco se pueden abrir sin renombrarlos.", "Ejecuta orkalio bench en tu proyecto para medir tu propia compilación."] });
 }
-else if (__m_119880 === "packages") {
+else if (__m_122398 === "packages") {
 return ({ ...(s), title: "Paquetes y migraciones", eyebrow: "REUTILIZACIÓN", lead: "Crea una biblioteca y agrégala a una aplicación vecina. Revisa sus permisos y genera el esquema SQL de la app.", snippet_title: "Ejecuta en una carpeta vacía", callout: "La biblioteca exporta slugify y clamp desde src/lib.oki. Añade import \"utils\" en app.oki para usar ambas funciones.", highlights: ["El kit incluye scripts/registro.mjs para firmar y descargar versiones exactas con una clave pública de confianza.", "Usa orkalio pkg pack desde la biblioteca para crear un archivo distribuible.", "Revisa orkalio.json y orkalio.lock. Ejecuta orkalio install para restaurar dependencias.", "E0309 indica el uso de una capacidad fuera de los permisos declarados.", "orkalio migrate genera SQL. Revisa el plan antes de aplicarlo a una base de datos."] });
 }
-else if (__m_119880 === "playground") {
+else if (__m_122398 === "playground") {
 return ({ ...(s), title: "Prueba el compilador", eyebrow: "LABORATORIO", lead: "Elige un ejemplo o pega tu propio código. Usa Check para revisarlo y Context para inspeccionar sus símbolos.", snippet_title: "chat.oki · Mensajes y actualizaciones optimistas", callout: "En el portal local usa orkalio dev desde la carpeta de documentación. La versión estática permite leer y copiar los ejemplos.", highlights: ["El editor acepta un archivo a la vez. Guarda un proyecto local si necesitas importar otros módulos.", "Check analiza el ejemplo sin ejecutar la aplicación. OpenAPI produce el contrato de sus servicios.", "No pegues datos privados ni credenciales en los ejemplos.", "Para ejecutar pruebas, guarda el código como demo.oki y ejecuta orkalio test demo.oki."] });
 }
 else if (true) {
@@ -983,6 +983,12 @@ return s;
 }
 else { throw new Error("Non-exhaustive match"); }
 }
+}
+async function run_wasm_demo(kernel, arg) {
+const __mod = await import("./extern/docs/wasm_runner.mjs");
+if (typeof __mod.run_wasm_demo !== "function") throw new Error("extern module './docs/wasm_runner.mjs' does not export function 'run_wasm_demo'");
+const __raw = await __mod.run_wasm_demo(kernel, arg);
+return __ae_extern_value("value", __raw, "extern run_wasm_demo()", __ae_dec_string, __ae_dec_any);
 }
 const DocsApi = {
 async list_sections(...args: any[]) { return __ae_rpc("DocsApi", "list_sections", args, true); },
@@ -1251,6 +1257,8 @@ state.play_mode = "Check";
 state.play_code = playground_preset("Task REST");
 state.play_output = "";
 state.play_running = false;
+state.wasm_kernel = "dotF64";
+state.wasm_output = "";
 stateRef.current = state;
 }
 const state = stateRef.current;
@@ -1337,6 +1345,26 @@ state.ui_cat = tab; __ae_sync();
 async function set_play_mode(tab) {
 state.play_mode = tab; __ae_sync();
 }
+async function set_wasm_kernel(tab) {
+state.wasm_kernel = tab; __ae_sync();
+}
+async function run_wasm_live() {
+let __d_8404;
+if (__ae_eq(state.wasm_kernel, "fib")) {
+__d_8404 = 34;
+} else if (__ae_eq(state.wasm_kernel, "sum_mod")) {
+__d_8404 = 5000000;
+} else {
+__d_8404 = 500000;
+}
+const arg = __d_8404;
+state.wasm_output = (await run_wasm_demo(state.wasm_kernel, arg)); __ae_sync();
+return ui.toast((() => { if (state.spanish) {
+return "WebAssembly ejecutado en el navegador";
+} else {
+return "Executed real Orkalio WASM in browser!";
+} })());
+}
 async function load_preset(name) {
 state.play_code = playground_preset(name); __ae_sync();
 return ui.toast((() => { if (state.spanish) {
@@ -1349,9 +1377,9 @@ async function run_play() {
 state.play_running = true; __ae_sync();
 const mode_lc = String(state.play_mode).toLowerCase();
 {
-const __m_8399 = (await DocsApi.playground(mode_lc, state.play_code));
-if (__m_8399 && __m_8399._tag === "Ok") {
-const res_text = __m_8399.value;
+const __m_8958 = (await DocsApi.playground(mode_lc, state.play_code));
+if (__m_8958 && __m_8958._tag === "Ok") {
+const res_text = __m_8958.value;
 state.play_output = res_text; __ae_sync();
 ui.toast((() => { if (state.spanish) {
 return `Finalizó orkalio ${mode_lc}`;
@@ -1359,8 +1387,8 @@ return `Finalizó orkalio ${mode_lc}`;
 return `orkalio ${mode_lc} finished!`;
 } })());
 }
-else if (__m_8399 && __m_8399._tag === "Err") {
-const err_msg = __m_8399.error;
+else if (__m_8958 && __m_8958._tag === "Err") {
+const err_msg = __m_8958.error;
 if (state.spanish) {
 state.play_output = `Ejecuta orkalio dev en la carpeta del portal y abre la dirección local.
   ${err_msg}`; __ae_sync();
@@ -1554,6 +1582,48 @@ return "Español";
 </View>
 {__ae_eq(snap.active_slug, "playground") ? (
 <>
+<View style={[__ae_styles.card, { backgroundColor: __ae_palette.surface, borderColor: __ae_palette.border, padding: (("default" as string)) === "list" ? 0 : 20 }, (("default" as string)) === "elevated" && __ae_styles.cardElevated, (("default" as string)) === "item" && __ae_styles.cardItem, (("default" as string)) === "list" && __ae_styles.cardList, __ae_tokenStyle({ radius: "lg", tone: "accent" }, __ae_palette, isCompact)]}>
+<View style={[__ae_styles.col, { gap: 14, padding: 0 }]}>
+<View style={[isCompact && (("wrap" as string)) === "stack" ? __ae_styles.col : __ae_styles.row, { gap: __ae_palette.spacing ?? 8, alignItems: (("center" as string) === "start" ? "flex-start" : ("center" as string) === "end" ? "flex-end" : ("center" as string) === "stretch" ? "stretch" : "center"), justifyContent: (("between" as string) === "between" ? "space-between" : ("between" as string) === "end" ? "flex-end" : ("between" as string) === "center" ? "center" : "flex-start"), flexWrap: (("wrap" as string)) === "keep" ? "nowrap" : "wrap" }]}>
+<View style={[__ae_styles.col, { gap: 2, padding: 0 }]}>
+<Text style={[__ae_styles.subheading, { color: __ae_palette.muted }, __ae_palette === OCEAN_THEME && __ae_styles.oceanSubtitle]}>{(() => { if (snap.spanish) {
+return "WebAssembly en vivo (--target wasm · 375 B)";
+} else {
+return "Live Browser WebAssembly (--target wasm · 375 B)";
+} })()}</Text>
+<Text style={[__ae_styles.text, { color: (true) ? __ae_palette.muted : __ae_palette.text }, (false) && __ae_styles.strike]}>{(() => { if (snap.spanish) {
+return "Ejecuta un binario WebAssembly 1.0 compilado directamente por Orkalio en tu navegador (sin servidor) y compáralo con JavaScript.";
+} else {
+return "Execute a real WebAssembly 1.0 binary compiled directly by Orkalio right inside your browser (zero server required) and benchmark it live against JavaScript.";
+} })()}</Text>
+</View>
+<View accessibilityRole="tablist" style={[__ae_styles.tabs, { backgroundColor: __ae_palette.surface2, borderColor: __ae_palette.border }]}>
+{__ae_tabItems(["dotF64", "sum_mod", "fib"]).map((__t: any) => { const __tv = String(__t); const __sel = __tv === String(snap.wasm_kernel); return (<Pressable key={__tv} accessibilityRole="tab" accessibilityState={{ selected: __sel }} onPress={() => (set_wasm_kernel)(__tv)} style={[__ae_styles.tab, __ae_palette === OCEAN_THEME && __ae_styles.oceanTab, __sel && { backgroundColor: __ae_palette.surface }]}><Text style={[__ae_styles.tabText, { color: __sel ? (__ae_palette === OCEAN_THEME ? __ae_palette.accent : __ae_palette.text) : __ae_palette.muted }]}>{__tv}</Text></Pressable>); })}
+</View>
+</View>
+<View style={[isCompact && (("wrap" as string)) === "stack" ? __ae_styles.col : __ae_styles.row, { gap: __ae_palette.spacing ?? 8, alignItems: (("center" as string) === "start" ? "flex-start" : ("center" as string) === "end" ? "flex-end" : ("center" as string) === "stretch" ? "stretch" : "center"), justifyContent: (("between" as string) === "between" ? "space-between" : ("between" as string) === "end" ? "flex-end" : ("between" as string) === "center" ? "center" : "flex-start"), flexWrap: (("wrap" as string)) === "keep" ? "nowrap" : "wrap" }]}>
+<Pressable accessibilityRole="button" accessibilityState={{ selected: Boolean(false), disabled: Boolean(false) }} disabled={Boolean(false)} style={[__ae_styles.btn, __ae_palette === OCEAN_THEME && __ae_styles.oceanPill, ((false) || (("primary" as string)) === "primary") ? { backgroundColor: __ae_palette.accent } : (("primary" as string)) === "secondary" ? { backgroundColor: __ae_palette.surface, borderColor: __ae_palette.borderStrong, borderWidth: 1 } : { backgroundColor: "transparent" }, (false) && __ae_styles.disabled]} onPress={__ae_buttonPress(run_wasm_live)}><Text style={[__ae_styles.btnText, { color: ((false) || (("primary" as string)) === "primary") ? __ae_palette.onAccent : (("primary" as string)) === "danger" ? __ae_palette.danger : __ae_palette.text }]}>{(() => { if (snap.spanish) {
+return `Ejecutar WASM (${snap.wasm_kernel})`;
+} else {
+return `Run Real WASM (${snap.wasm_kernel})`;
+} })()}</Text></Pressable>
+<View style={[__ae_styles.badge, { backgroundColor: (__ae_palette.badges[("success" as string)] || __ae_palette.badges.neutral).bg }]}><Text style={[__ae_styles.badgeText, { color: (__ae_palette.badges[("success" as string)] || __ae_palette.badges.neutral).fg }]}>{"375 bytes .wasm · 0 deps · Browser Native"}</Text></View>
+</View>
+{(() => { const __cbCode = String((() => { if (__ae_is_empty(snap.wasm_output)) {
+if (snap.spanish) {
+return "// Pulsa 'Ejecutar WASM' para correr código Orkalio compilado a WebAssembly 1.0 aquí mismo.";
+} else {
+return "// Click 'Run Real WASM' to execute Orkalio-compiled WebAssembly 1.0 right in your browser.";
+}
+} else {
+return snap.wasm_output;
+} })()); const __cbTitle = String((() => { if (snap.spanish) {
+return "Resultado en vivo (--target wasm vs JS)";
+} else {
+return "Live Browser Benchmark (--target wasm vs JS)";
+} })()) || String("sh"); return (<View style={__ae_styles.codeBlock}><View style={__ae_styles.codeBlockHead}><Text style={__ae_styles.codeBlockTitle}>{__cbTitle}</Text>{Boolean(true) ? (<Pressable onPress={() => ui.copy(__cbCode)} style={__ae_styles.codeBlockCopy}><Text style={__ae_styles.codeBlockCopyText}>Copy</Text></Pressable>) : null}</View><ScrollView horizontal showsHorizontalScrollIndicator={false}><Text selectable style={__ae_styles.codeBlockText}>{__cbCode}</Text></ScrollView></View>); })()}
+</View>
+</View>
 <View style={[__ae_styles.card, { backgroundColor: __ae_palette.surface, borderColor: __ae_palette.border, padding: (("default" as string)) === "list" ? 0 : 20 }, (("default" as string)) === "elevated" && __ae_styles.cardElevated, (("default" as string)) === "item" && __ae_styles.cardItem, (("default" as string)) === "list" && __ae_styles.cardList, __ae_tokenStyle({ radius: "lg" }, __ae_palette, isCompact)]}>
 <View style={[__ae_styles.col, { gap: 14, padding: 0 }]}>
 <View style={[isCompact && (("wrap" as string)) === "stack" ? __ae_styles.col : __ae_styles.row, { gap: __ae_palette.spacing ?? 8, alignItems: (("center" as string) === "start" ? "flex-start" : ("center" as string) === "end" ? "flex-end" : ("center" as string) === "stretch" ? "stretch" : "center"), justifyContent: (("between" as string) === "between" ? "space-between" : ("between" as string) === "end" ? "flex-end" : ("between" as string) === "center" ? "center" : "flex-start"), flexWrap: (("wrap" as string)) === "keep" ? "nowrap" : "wrap" }]}>

@@ -31,7 +31,7 @@ In a project folder, omit `[file.oki]` to use the entry from `orkalio.json`. App
 | `orkalio schema [file.oki]` | `--model name` `--out file` | Export a model or enum as JSON Schema |
 | `orkalio migrate [file.oki]` | `--from old.oki` `--dialect sqlite\|postgres` `--out path` `--json` | Generate SQL or compare two versions |
 | `orkalio sdk [file.oki]` | `--lang ts\|python` `--out path` | Generate a typed client |
-| `orkalio deploy [file.oki]` | `--out deploy` `--name app` `--json` | Generate deployment files locally |
+| `orkalio deploy [file.oki]` | `--out deploy` `--name app` `--native` `--json` | Generate deployment files locally |
 | `orkalio add <package>` | `--path dir` `--git url` `--registry dir` `--version x.y.z` `--rev ref` `--tag tag` `--branch branch` `--permissions a,b` `--dir project` | Add a dependency from a folder, Git or a local registry |
 | `orkalio install [dir]` | — | Restore project dependencies |
 | `orkalio pkg audit [dir]` | `--locked` `--json` | Check dependency permissions and integrity |

@@ -65,7 +65,7 @@ For stricter diagnostics, pass `"strict": true` to `orkalio_check`, `orkalio_tes
 | `orkalio_pkg_audit` | Check dependency permissions, compilation, extern bindings and SHA-256 integrity. Set locked=true to compare installed direct dependencies with orkalio.lock. |
 | `orkalio_migrate` | Generate full SQLite or PostgreSQL DDL, or pass from to plan an additive migration. A blocked plan reports blockers and returns no SQL. Never executes SQL. |
 | `orkalio_bench` | Benchmark Orkalio compiler pipeline latency (analyze + Server/Web/Mobile/Edge emit in microseconds, KLOC/s) and output bundle/AI-context sizes. |
-| `orkalio_deploy` | Generate a complete zero-dependency production deployment bundle (Dockerfile, docker-compose.yml, fly.toml, render.yaml, wrangler.toml, SQLite+PostgreSQL migrations, and minified Server/Web/Mobile/Edge builds). |
+| `orkalio_deploy` | Generate a complete zero-dependency production deployment bundle (Dockerfile, docker-compose.yml, fly.toml, render.yaml, wrangler.toml, SQLite+PostgreSQL migrations, and minified builds). Set native=true for a ~10 MB single-binary Alpine C11 container. |
 | `orkalio_sdk` | Generate a zero-dependency typed TypeScript or Python client SDK directly from the project's models, enums, and services. |
 <!-- /tools -->
 

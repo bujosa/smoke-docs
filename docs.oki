@@ -9,6 +9,8 @@ import "./docs/content"
 import "./docs/api"
 import "./docs/spanish"
 
+extern fn run_wasm_demo(kernel: String, arg: Int) -> String from "./docs/wasm_runner.mjs" uses [ui]
+
 view SectionHighlights(items: List<String>) uses [ui] {
   render {
     Grid(columns: 2, gap: 12) {
@@ -138,6 +140,8 @@ view DocsPortal() uses [ui, net] {
   state play_code: String = playground_preset("Task REST")
   state play_output: String = ""
   state play_running: Bool = false
+  state wasm_kernel: String = "dotF64"
+  state wasm_output: String = ""
 
   derived sections = if spanish { all_sections().map((s) => section_es(s)) } else { all_sections() }
   derived search_hits = search_in(sections, search_query, spanish)
@@ -184,6 +188,16 @@ view DocsPortal() uses [ui, net] {
 
   fn set_play_mode(tab: String) uses [ui] {
     play_mode = tab
+  }
+
+  fn set_wasm_kernel(tab: String) uses [ui] {
+    wasm_kernel = tab
+  }
+
+  fn run_wasm_live() uses [ui] {
+    let arg = if wasm_kernel == "fib" { 34 } else if wasm_kernel == "sum_mod" { 5000000 } else { 500000 }
+    wasm_output = run_wasm_demo(wasm_kernel, arg)
+    ui.toast(if spanish { "WebAssembly ejecutado en el navegador" } else { "Executed real Orkalio WASM in browser!" })
   }
 
   fn load_preset(name: String) uses [ui] {
@@ -313,6 +327,37 @@ view DocsPortal() uses [ui, net] {
           }
 
           if active_slug == "playground" {
+            Card(padding: 20, radius: "lg", tone: "accent") {
+              Column(gap: 14) {
+                Row(justify: "between", align: "center") {
+                  Column(gap: 2) {
+                    Subheading(if spanish { "WebAssembly en vivo (--target wasm · 375 B)" } else { "Live Browser WebAssembly (--target wasm · 375 B)" })
+                    Text(if spanish { "Ejecuta un binario WebAssembly 1.0 compilado directamente por Orkalio en tu navegador (sin servidor) y compáralo con JavaScript." } else { "Execute a real WebAssembly 1.0 binary compiled directly by Orkalio right inside your browser (zero server required) and benchmark it live against JavaScript." }, muted: true)
+                  }
+                  Tabs(
+                    items: ["dotF64", "sum_mod", "fib"],
+                    active: wasm_kernel,
+                    on_change: set_wasm_kernel
+                  )
+                }
+                Row(justify: "between", align: "center") {
+                  Button(
+                    label: if spanish { "Ejecutar WASM ({wasm_kernel})" } else { "Run Real WASM ({wasm_kernel})" },
+                    variant: "primary",
+                    on_click: run_wasm_live
+                  )
+                  Badge("375 bytes .wasm · 0 deps · Browser Native", tone: "success")
+                }
+                CodeBlock(
+                  title: if spanish { "Resultado en vivo (--target wasm vs JS)" } else { "Live Browser Benchmark (--target wasm vs JS)" },
+                  lang: "sh",
+                  code: if wasm_output.is_empty() {
+                    if spanish { "// Pulsa 'Ejecutar WASM' para correr código Orkalio compilado a WebAssembly 1.0 aquí mismo." } else { "// Click 'Run Real WASM' to execute Orkalio-compiled WebAssembly 1.0 right in your browser." }
+                  } else { wasm_output }
+                )
+              }
+            }
+
             Card(padding: 20, radius: "lg") {
               Column(gap: 14) {
                 Row(justify: "between", align: "center") {
