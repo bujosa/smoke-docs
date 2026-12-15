@@ -1,6 +1,6 @@
 # Building Mobile Apps (iOS & Android) with Onza
 
-Onza compiles `.oz` views directly into a ready-to-run **React Native / Expo SDK 52** project (`dist/mobile/App.tsx`, `aether-runtime.js`, `package.json`, `app.json`, `tsconfig.json`) sharing the exact same models, validation rules, themes, and typed RPC/REST services as your backend and web app.
+Onza compiles `.oz` views directly into a ready-to-run **React Native / Expo SDK 52** project (`dist/mobile/App.tsx`, `onza-runtime.js`, `package.json`, `app.json`, `tsconfig.json`) sharing the exact same models, validation rules, themes, and typed RPC/REST services as your backend and web app.
 
 ## 1. Create a Mobile Project
 

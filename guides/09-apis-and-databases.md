@@ -154,23 +154,28 @@ onza sdk app.oz --lang python --out sdk/client.py
 
 ## 5. Single-Binary Native C11 & Docker Deploy
 
-Compile REST/RPC APIs (and full-stack Web + API apps) straight to a `68 KB–250 KB` native C11 binary with a multi-core `kqueue`/`epoll` reactor, lock-free `SQLITE_OPEN_NOMUTEX` WAL readers, 64-shard `@cache`, and optional pooled `libpq` PostgreSQL:
+Compile REST/RPC APIs (and full-stack Web + API apps) straight to a `68 KB–250 KB` native C11 binary with a multi-core `kqueue`/`epoll` reactor, lock-free `SQLITE_OPEN_NOMUTEX` WAL readers, 64-shard `@cache` (`X-Onza-Cache`), native `db.sql`/`db.exec`, native `@worker` + `@every` + `queue.*` background thread, native `net.get`/`net.post` (`dlopen` `libcurl`), native binary & multipart file uploads (`/_onza/upload` + `/_onza/files/:key`, `ONZA_UPLOAD_ACCESS=private`), and optional pooled `libpq` PostgreSQL:
 
 ```sh
 onza build app.oz --target c --minify
-PORT=3000 ONZA_DATA_DIR=./data ./dist/c/main
+PORT=3000 ONZA_DATA_DIR=./.onza-data ./dist/c/main
 
 # Switch the SAME C11 binary to PostgreSQL at runtime:
 ONZA_POSTGRES_URL="postgres://user:pass@localhost/app" ONZA_PG_POOL=16 ./dist/c/main
+
+# Disable background workers / @every timers on web-only replicas:
+ONZA_DISABLE_JOBS=1 ./dist/c/main
 
 # Generate a ~10 MB multi-stage Alpine native container + fly.toml + render.yaml
 onza deploy app.oz --native --out deploy
 ```
 
-### Built-In Observability Endpoints
+### Built-In Observability & Platform Endpoints
 
 Every server (JS, Edge, and Native C11) exposes:
 - `GET /_onza/health` and `GET /_onza/health?deep=1&dns=localhost` (live DB ping + DNS resolution)
 - `GET /_onza/metrics` (JSON request, error, cache, rate-limit, and DB write counters)
+- `GET /_onza/queues` (pending, dead-letter, completed counts, and registered `@worker` topics)
+- `POST /_onza/upload` & `GET /_onza/files/:key` (raw binary & `multipart/form-data` uploads; set `ONZA_UPLOAD_ACCESS=private` for per-user Bearer protection)
 - `GET /_onza/openapi.json` and `GET /_onza/docs` (interactive API explorer)
-- `X-Request-Id` and `Server-Timing` headers on every response, plus structured JSON logs via `ONZA_LOG=json`.
+- `X-Request-Id`, `Server-Timing`, `X-Onza-Cache`, and `X-Onza-Render` headers, plus structured JSON logs via `ONZA_LOG=json`.

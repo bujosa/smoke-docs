@@ -24,6 +24,7 @@ Start with the [Getting Started Guide](guides/01-getting-started.md) (or the [Sp
 | **Build native iOS & Android apps with Expo SDK 52** | [Mobile Apps Guide](guides/08-mobile-apps.md) |
 | **Build REST APIs, multi-DB backends & Native C11 binaries** | [APIs, Databases & Native C11](guides/09-apis-and-databases.md) |
 | **Structure modular apps with `@before`, `@after`, `@middleware` & `@on_error`** | [Modular Architecture & Middleware](guides/10-middleware-and-modules.md) |
+| Read what shipped in Onza v1.7.0 | [v1.7.0 Release Notes](guides/12-v170-release-notes.md) |
 | Read what shipped in Onza v1.6.0 | [v1.6.0 Release Notes](guides/11-v160-release-notes.md) |
 
 ## Run the Local Docs & Playground

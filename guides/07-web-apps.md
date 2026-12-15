@@ -205,7 +205,7 @@ onza video pulse.oz --out clip.mp4              # Render Canvas/Landscape direct
 | Target | Command | Output |
 |---|---|---|
 | **Static Web SPA** | `onza build --target web --minify` | `dist/web/` (`index.html`, pruned `app.js`, `styles.css`, `app.js.map`) |
-| **Full-Stack Node/Bun + True SSR** | `onza build --target all --minify` | `dist/server/server.mjs` + `ssr.mjs` (`X-Aether-Render: server`, in-place hydration) |
+| **Full-Stack Node/Bun + True SSR** | `onza build --target all --minify` | `dist/server/server.mjs` + `ssr.mjs` (`X-Onza-Render: server`, in-place hydration) |
 | **Single-Binary Native C11 Web + API** | `onza build --target c --minify` | `dist/c/main` (pre-gzipped embedded SPA + API + SSE + SQLite WAL, `~3 MB` RSS) |
 | **Edge Worker (Cloudflare / Deno)** | `onza build --target edge --minify` | `dist/edge/worker.mjs` (Web-Standard Fetch, zero `node:*` imports) |
 | **Single-File Offline HTML** | `onza build --target html --minify` | `dist/html/index.html` |

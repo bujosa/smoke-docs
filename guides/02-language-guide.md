@@ -109,7 +109,7 @@ test "lists products and removes their reviews on delete" {
 }
 ```
 
-- Request `GET /api/products?category=Home`. The string parameter comes from the query. `@cache 30` sets the response lifetime in seconds. Check `X-Aether-Cache` for the cache result.
+- Request `GET /api/products?category=Home`. The string parameter comes from the query. `@cache 30` sets the response lifetime in seconds. Check `X-Onza-Cache` for the cache result.
 - `@ref(Product, cascade)` deletes associated reviews when their product is deleted. Choose `restrict` if a review should prevent deletion.
 - `db.find` returns an option. `db.patch` changes selected fields. A transaction groups related writes. Review SQL from `onza migrate` before applying a schema change.
 - For the other HTTP methods, see [the API generator](01-getting-started.md#generate-features). For the client, see [a live view](04-ui-components.md).
@@ -128,3 +128,52 @@ test "lists products and removes their reviews on delete" {
 `concat` appends items or spreads each list argument by one level. Strict mode checks the combined element type. `flat()` removes one level. Use an integer literal for the depth when you want the compiler to infer the exact nesting.
 
 Use a synchronous named function or an immutable alias as a callback. `map` and `filter` supply one element. `reduce` supplies the accumulator and the element. `sorted` supplies two elements to its comparator. Anonymous callbacks may omit trailing parameters.
+
+## 5. Methods with `impl`
+
+Attach static constructors and instance methods directly to any `model` or `enum` with an `impl` block. Methods compile via static dispatch across every backend — including Web, Server, Mobile, Edge, and Native C11 (`--target c`) — with zero prototype overhead on plain records:
+
+```onza
+model Rect {
+  width: Float
+  height: Float
+}
+
+impl Rect {
+  fn square(size: Float) -> Rect {
+    Rect(width: size, height: size)
+  }
+
+  fn area(self) -> Float {
+    self.width * self.height
+  }
+
+  fn scale(self, factor: Float) -> Rect {
+    self.with(width: self.width * factor, height: self.height * factor)
+  }
+}
+
+enum OrderState {
+  Draft
+  Paid(Int)
+}
+
+impl OrderState {
+  fn is_paid(self) -> Bool {
+    match self {
+      OrderState.Draft => false
+      OrderState.Paid(_) => true
+    }
+  }
+}
+
+test "impl methods support static calls, chaining, and enums" {
+  let r = Rect.square(3.0).scale(factor: 2.0)
+  assert r.area() == 36.0
+  assert OrderState.Paid(2500).is_paid()
+}
+```
+
+- `self` as the first parameter declares an instance method (`value.method(...)`); omitting `self` declares a static associated function (`Type.method(...)`).
+- `impl` methods support named arguments, `uses [...]` capability checks, and cross-file imports (including module aliases like `impl m.Order { ... }`).
+- Unknown `impl` targets fail with `E0150`; duplicate methods or reserved overrides (such as `.with` on a model) fail with `E0151`.

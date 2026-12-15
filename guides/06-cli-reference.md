@@ -17,7 +17,8 @@ In a project folder, omit `[file.oz]` to use the entry from `onza.json`. Apps de
 | `onza run [file.oz]` | `--port 3000` | Run a console program or start the app server |
 | `onza dev [file.oz]` | `--port 3000` | Start a local server with live reload |
 | `onza check [file.oz]` | `--json` | Find errors without running the app |
-| `onza test [file.oz]` | `--json` | Run the tests in your code |
+| `onza test [file.oz]` | `--filter pattern` `--watch` `--json` | Run the tests in your code |
+| `onza repl` | — | Start an interactive Onza REPL |
 | `onza build [file.oz]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres\|mysql\|mariadb\|mongo` `--out dist` `--minify` `--json` | Compile your app into dist/ |
 | `onza video [file.oz]` | `--out dist/video.mp4` `--audio track.mp3` `--json` | Render one Canvas or Landscape to MP4 |
 | `onza verify [file.oz]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres\|mysql\|mariadb\|mongo` `--out dist` `--minify` `--json` | Check, test and build a project |
@@ -73,6 +74,7 @@ To measure build time, run `onza bench` inside your project. Record the compiler
 | `E0130`–`E0142` | UI, Routes, Cron, Policies & FKs | `E0130`–`E0137` UI tags/props/layout tokens, `E0138` reserved `/_aether/` route, `E0139` invalid `@cron`/`@every`/`@retries`, `E0140`–`E0141` `@ref` FK validation, `E0142` invalid `@cache`/`@rate_limit` |
 | `E0143`–`E0144` | Workers | Use a non-empty topic and zero parameters or one `String` (`E0143`). Keep a single worker per topic (`E0144`). |
 | `E0145` | Number formatting | Use 0 to 100 digits for `toFixed` or a base from 2 to 36 for `toString`. Validate computed values at runtime. |
+| `E0150`–`E0151` | `impl` blocks | `E0150` unknown model/enum target in `impl`, `E0151` duplicate method or collision with built-in `.with()` / enum variant |
 | `E0201` | Effect system | Undeclared effect (always ships with deterministic autofix) |
 | `E0301`–`E0308` | Realm & async boundaries | `E0301` server effect in client, `E0302` client effect in server, `E0304`–`E0306` async in pure/render/transaction, `E0308` extern realm mismatch |
 | `E0401`–`E0406` | Control flow & propagation | `E0401`–`E0404` `?` / `.ok_or()` rules, `E0406` `break`/`continue` outside loop |
