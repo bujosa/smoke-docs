@@ -40,7 +40,7 @@ The following table comes from the compiler’s component definitions. Each row 
 | `Link` | `to`, `label`, `variant`, `control_id`, `class`, `key` |
 | `Modal` | `open`, `title`, `subtitle`, `on_close`, `class`, `key` |
 | `Motion` | `effect`, `duration`, `delay`, `amount`, `paused`, `class`, `key` |
-| `Page` | `title`, `theme`, `lang`, `class`, `key` |
+| `Page` | `title`, `theme`, `lang`, `width`, `class`, `key` |
 | `Particles` | `kind`, `count`, `seed`, `wind`, `gravity`, `speed`, `size`, `color`, `opacity` |
 | `Price` | `cents`, `size`, `class`, `key` |
 | `ProgressBar` | `value`, `max`, `label`, `class`, `key` |
