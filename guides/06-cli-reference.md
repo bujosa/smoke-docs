@@ -1,66 +1,66 @@
-# 06 · Orkalio commands
+# 06 · Onza commands
 
-Start with `orkalio` for a short introduction or `orkalio help` to list commands by task. Use `orkalio help build` or `orkalio build --help` for one example. Add `--es` to help for Spanish or `--json` for machine-readable output.
+Start with `onza` for a short introduction or `onza help` to list commands by task. Use `onza help build` or `onza build --help` for one example. Add `--es` to help for Spanish or `--json` for machine-readable output.
 
-To find UI properties, run `orkalio help ui` or `orkalio help ui Button`. See the [component catalog](04-ui-components.md).
+To find UI properties, run `onza help ui` or `onza help ui Button`. See the [component catalog](04-ui-components.md).
 
 ## 1. Command reference
 
-This guide tracks the development compiler. Run `orkalio --version` and `orkalio help` to check the commands on your machine. Older versions may need an explicit file such as `orkalio dev app.oki`.
+This guide tracks the development compiler. Run `onza --version` and `onza help` to check the commands on your machine. Older versions may need an explicit file such as `onza dev app.oz`.
 
-In a project folder, omit `[file.oki]` to use the entry from `orkalio.json`. Apps default to `app.oki` and packages default to `src/lib.oki`. Without a manifest, Orkalio looks for `app.oki` in the current folder. An explicit file wins. Brackets mark optional arguments and angle brackets mark values you supply.
+In a project folder, omit `[file.oz]` to use the entry from `onza.json`. Apps default to `app.oz` and packages default to `src/lib.oz`. Without a manifest, Onza looks for `app.oz` in the current folder. An explicit file wins. Brackets mark optional arguments and angle brackets mark values you supply.
 
 <!-- commands -->
 | Command | Options | Purpose |
 |---|---|---|
-| `orkalio new [template] <name>` | `--template name` `--list` `--dry-run` `--es` `--json` | Create an app or package |
-| `orkalio run [file.oki]` | `--port 3000` | Run a console program or start the app server |
-| `orkalio dev [file.oki]` | `--port 3000` | Start a local server with live reload |
-| `orkalio check [file.oki]` | `--json` | Find errors without running the app |
-| `orkalio test [file.oki]` | `--json` | Run the tests in your code |
-| `orkalio build [file.oki]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres\|mysql\|mariadb\|mongo` `--out dist` `--minify` `--json` | Compile your app into dist/ |
-| `orkalio video [file.oki]` | `--out dist/video.mp4` `--audio track.mp3` `--json` | Render one Canvas or Landscape to MP4 |
-| `orkalio verify [file.oki]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres\|mysql\|mariadb\|mongo` `--out dist` `--minify` `--json` | Check, test and build a project |
-| `orkalio doctor` | `--es` `--json` | Check local runtimes |
-| `orkalio generate <model\|service\|view\|crud> <Name>` | `--dry-run` `--json` | Add a model, service, view or CRUD module |
-| `orkalio fmt [file.oki]` | `--write` `-w` `--check` | Preview formatting or write it with -w |
-| `orkalio fix [file.oki]` | `--json` | Apply compiler fixes in place |
-| `orkalio outline [file.oki]` | `--json` | List what the project defines |
-| `orkalio bench [file.oki]` | `--iterations 10` `--json` | Measure compile time and output sizes |
-| `orkalio openapi [file.oki]` | `--out file` | Export the HTTP API as OpenAPI |
-| `orkalio schema [file.oki]` | `--model name` `--out file` | Export a model or enum as JSON Schema |
-| `orkalio migrate [file.oki]` | `--from old.oki` `--dialect sqlite\|postgres\|mysql\|mariadb\|mongo` `--out path` `--json` | Generate SQL/MongoDB schemas or compare two versions |
-| `orkalio sdk [file.oki]` | `--lang ts\|python` `--out path` | Generate a typed client |
-| `orkalio deploy [file.oki]` | `--out deploy` `--name app` `--native` `--json` | Generate deployment files locally |
-| `orkalio add <package>` | `--path dir` `--git url` `--registry dir` `--version x.y.z` `--rev ref` `--tag tag` `--branch branch` `--permissions a,b` `--dir project` | Add a dependency from a folder, Git or a local registry |
-| `orkalio install [dir]` | — | Restore project dependencies |
-| `orkalio pkg audit [dir]` | `--locked` `--json` | Check dependency permissions and integrity |
-| `orkalio pkg publish [dir]` | `--registry dir` | Save a version to a local registry |
-| `orkalio pkg pack [dir]` | `--out file.tar.gz` `--dry-run` `--json` | Create a package archive |
-| `orkalio spec` | `--core` `--fullstack` `--service` `--ui` | Read the language reference |
-| `orkalio context [file.oki]` | `--json` | Summarize the project for an agent |
-| `orkalio lsp` | — | Start the editor server over stdio |
-| `orkalio mcp` | — | Start the MCP server over stdio |
+| `onza new [template] <name>` | `--template name` `--list` `--dry-run` `--es` `--json` | Create an app or package |
+| `onza run [file.oz]` | `--port 3000` | Run a console program or start the app server |
+| `onza dev [file.oz]` | `--port 3000` | Start a local server with live reload |
+| `onza check [file.oz]` | `--json` | Find errors without running the app |
+| `onza test [file.oz]` | `--json` | Run the tests in your code |
+| `onza build [file.oz]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres\|mysql\|mariadb\|mongo` `--out dist` `--minify` `--json` | Compile your app into dist/ |
+| `onza video [file.oz]` | `--out dist/video.mp4` `--audio track.mp3` `--json` | Render one Canvas or Landscape to MP4 |
+| `onza verify [file.oz]` | `--target all\|auto\|web\|server\|mobile\|edge\|console\|native\|c\|zig\|wasm\|bin\|desktop\|html\|postgres\|mysql\|mariadb\|mongo` `--out dist` `--minify` `--json` | Check, test and build a project |
+| `onza doctor` | `--es` `--json` | Check local runtimes |
+| `onza generate <model\|service\|view\|crud> <Name>` | `--dry-run` `--json` | Add a model, service, view or CRUD module |
+| `onza fmt [file.oz]` | `--write` `-w` `--check` | Preview formatting or write it with -w |
+| `onza fix [file.oz]` | `--json` | Apply compiler fixes in place |
+| `onza outline [file.oz]` | `--json` | List what the project defines |
+| `onza bench [file.oz]` | `--iterations 10` `--json` | Measure compile time and output sizes |
+| `onza openapi [file.oz]` | `--out file` | Export the HTTP API as OpenAPI |
+| `onza schema [file.oz]` | `--model name` `--out file` | Export a model or enum as JSON Schema |
+| `onza migrate [file.oz]` | `--from old.oz` `--dialect sqlite\|postgres\|mysql\|mariadb\|mongo` `--out path` `--json` | Generate SQL/MongoDB schemas or compare two versions |
+| `onza sdk [file.oz]` | `--lang ts\|python` `--out path` | Generate a typed client |
+| `onza deploy [file.oz]` | `--out deploy` `--name app` `--native` `--json` | Generate deployment files locally |
+| `onza add <package>` | `--path dir` `--git url` `--registry dir` `--version x.y.z` `--rev ref` `--tag tag` `--branch branch` `--permissions a,b` `--dir project` | Add a dependency from a folder, Git or a local registry |
+| `onza install [dir]` | — | Restore project dependencies |
+| `onza pkg audit [dir]` | `--locked` `--json` | Check dependency permissions and integrity |
+| `onza pkg publish [dir]` | `--registry dir` | Save a version to a local registry |
+| `onza pkg pack [dir]` | `--out file.tar.gz` `--dry-run` `--json` | Create a package archive |
+| `onza spec` | `--core` `--fullstack` `--service` `--ui` | Read the language reference |
+| `onza context [file.oz]` | `--json` | Summarize the project for an agent |
+| `onza lsp` | — | Start the editor server over stdio |
+| `onza mcp` | — | Start the MCP server over stdio |
 <!-- /commands -->
 
-Use `--path`, `--git` or `--registry` with `add`. For a local registry, include an exact `--version` such as `0.1.0`. Choose one of `--rev`, `--tag` or `--branch` for a Git reference. For schemas, `--model` is required. For [project templates](01-getting-started.md#choose-a-different-starting-point), see `orkalio new --list`. Use `orkalio new web demo --dry-run --json` to inspect files before writing.
+Use `--path`, `--git` or `--registry` with `add`. For a local registry, include an exact `--version` such as `0.1.0`. Choose one of `--rev`, `--tag` or `--branch` for a Git reference. For schemas, `--model` is required. For [project templates](01-getting-started.md#choose-a-different-starting-point), see `onza new --list`. Use `onza new web demo --dry-run --json` to inspect files before writing.
 
-`orkalio build` uses the optional `target` in `orkalio.json`. With no target, or with an explicit file, it builds web, server and mobile for apps. The experimental native target compiles a small pure console subset with rustc and a local linker. Standalone console programs generate `dist/console/main.mjs`. For a single local UI page on macOS, use `--target desktop` followed by `bash dist/desktop/build.sh`. `--target` takes priority. Use `orkalio build --target edge` for an Edge worker.
+`onza build` uses the optional `target` in `onza.json`. With no target, or with an explicit file, it builds web, server and mobile for apps. The experimental native target compiles a small pure console subset with rustc and a local linker. Standalone console programs generate `dist/console/main.mjs`. For a single local UI page on macOS, use `--target desktop` followed by `bash dist/desktop/build.sh`. `--target` takes priority. Use `onza build --target edge` for an Edge worker.
 
-For scripts, check the exit status. Zero means success. Treat any nonzero exit as a failure. Use `orkalio check --json` and `orkalio test --json` for structured results. Plain `orkalio test` now prints test names, failure messages and counts. Unknown options stop the command before it writes files.
+For scripts, check the exit status. Zero means success. Treat any nonzero exit as a failure. Use `onza check --json` and `onza test --json` for structured results. Plain `onza test` now prints test names, failure messages and counts. Unknown options stop the command before it writes files.
 
 ## 2. Troubleshooting
 
 | Symptom | Next step |
 |---|---|
-| The command cannot find the entry file | Run it in the directory containing `orkalio.json`. Check `entry` or pass the source file explicitly. |
-| Tests cannot load SQLite | Run `orkalio doctor` and check your Bun or Node.js version. |
-| Another app uses port 3000 | Run `orkalio dev --port 4000` and update the port in your requests. |
-| A project builds for extra platforms | Run `orkalio build` in the project directory without an explicit file or pass `--target web`. |
+| The command cannot find the entry file | Run it in the directory containing `onza.json`. Check `entry` or pass the source file explicitly. |
+| Tests cannot load SQLite | Run `onza doctor` and check your Bun or Node.js version. |
+| Another app uses port 3000 | Run `onza dev --port 4000` and update the port in your requests. |
+| A project builds for extra platforms | Run `onza build` in the project directory without an explicit file or pass `--target web`. |
 | The compiler reports `E0201` | Inspect `uses` and the suggested fixes. [Walk through the example](03-effects-and-boundaries.md#investigate-a-missing-effect). |
-| The agent cannot find a tool | Start `orkalio mcp` and check `tools/list` for the `orkalio_` prefix. |
+| The agent cannot find a tool | Start `onza mcp` and check `tools/list` for the `onza_` prefix. |
 
-To measure build time, run `orkalio bench` inside your project. Record the compiler version, source file, target, hardware and iteration count before comparing measurements.
+To measure build time, run `onza bench` inside your project. Record the compiler version, source file, target, hardware and iteration count before comparing measurements.
 
 ## 3. Diagnostic Error Code Families
 

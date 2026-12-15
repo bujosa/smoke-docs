@@ -3,17 +3,17 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const compiler = process.env.ORKALIO_BIN || "orkalio";
-const content = readFileSync(new URL("../docs/content.oki", import.meta.url), "utf8");
-const tmp = mkdtempSync(join(tmpdir(), "orkalio-examples-"));
+const compiler = process.env.ONZA_BIN || "onza";
+const content = readFileSync(new URL("../docs/content.oz", import.meta.url), "utf8");
+const tmp = mkdtempSync(join(tmpdir(), "onza-examples-"));
 let verified = 0;
 let failed = 0;
 function check(label, code) {
-  const path = join(tmp, "app.oki");
+  const path = join(tmp, "app.oz");
   writeFileSync(path, code + "\n");
   try {
-    execFileSync(compiler, ["check", path], {cwd: tmp, stdio: "pipe"});
-    if (/^test "/m.test(code)) execFileSync(compiler, ["test", path], {cwd: tmp, stdio:"pipe"});
+    execFileSync(compiler, ["check", path], { cwd: tmp, stdio: "pipe" });
+    if (/^test "/m.test(code)) execFileSync(compiler, ["test", path], { cwd: tmp, stdio: "pipe" });
     console.log("OK", label);
     verified++;
   } catch (err) {
@@ -22,22 +22,25 @@ function check(label, code) {
   }
 }
 try {
-  const sections = [...content.matchAll(/snippet_lang: "oki",\s*snippet_code: r(#+)"([\s\S]*?)"\1,/g)];
+  const sections = [...content.matchAll(/snippet_lang: "(?:oz|onza)",\s*snippet_code: r(#+)"([\s\S]*?)"\1,/g)];
   const presets = [...content.slice(content.indexOf("fn playground_preset"), content.indexOf("fn all_benchmarks")).matchAll(/=> r(#+)"([\s\S]*?)"\1(?=\s*\n)/g)];
-  if (sections.length !== (content.match(/snippet_lang: "oki"/g) || []).length || sections.length < 6 || presets.length !== 4) {
+  const totalOzSnippets = (content.match(/snippet_lang: "(?:oz|onza)"/g) || []).length;
+  if (sections.length !== totalOzSnippets || sections.length < 8 || presets.length !== 4) {
     throw Error("Some examples are missing. Check the extraction patterns.");
   }
-  for (const [i, [, ,source]] of sections.entries()) check("section " + (i+1), source);
-  for (const [i, [, ,source]] of presets.entries()) check("preset " + (i+1), source);
+  for (const [i, [, , source]] of sections.entries()) check("section " + (i + 1), source);
+  for (const [i, [, , source]] of presets.entries()) check("preset " + (i + 1), source);
   const guides = new URL("../guides/", import.meta.url);
-  for (const file of readdirSync(guides).filter(name => /^0[0-6]-.*\.md$/.test(name)).sort()) {
+  for (const file of readdirSync(guides).filter(name => /^(?:0[0-9]|10)-.*\.md$/.test(name)).sort()) {
     const text = readFileSync(new URL(file, guides), "utf8");
-    const examples = [...text.matchAll(/^```oki\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
-    if (examples.length !== (text.match(/^```oki\b/gm) || []).length) throw Error("Unclosed example in " + file);
-    for (const [index, [,code]] of examples.entries()) check(file + " #" + (index+1), code);
+    const examples = [...text.matchAll(/^```(?:oz|onza)\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
+    if (examples.length !== (text.match(/^```(?:oz|onza)\b/gm) || []).length) {
+      throw Error("Unclosed example in " + file);
+    }
+    for (const [index, [, code]] of examples.entries()) check(file + " #" + (index + 1), code);
   }
 } finally {
-  rmSync(tmp, {recursive:true,force:true});
+  rmSync(tmp, { recursive: true, force: true });
 }
 console.log(verified, "verified,", failed, "failed");
 if (failed) process.exitCode = 1;

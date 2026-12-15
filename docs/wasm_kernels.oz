@@ -1,4 +1,4 @@
-// Real Orkalio compute kernels compiled directly to WebAssembly 1.0 (`--target wasm`).
+// Real Onza compute kernels compiled directly to WebAssembly 1.0 (`--target wasm`).
 // Zero LLVM, zero Emscripten, zero external crates.
 
 fn fib(n: Int) -> Int {

@@ -1,10 +1,10 @@
 # Web and mobile components
 
-Generate a browser app with `orkalio build --target web` or an Expo project with `orkalio build --target mobile`. Consult the [first app guide](01-getting-started.md) for how to start each project.
+Generate a browser app with `onza build --target web` or an Expo project with `onza build --target mobile`. Consult the [first app guide](01-getting-started.md) for how to start each project.
 
 ## 1. Choose a component
 
-Use `orkalio help ui` to list the built-in components. Run `orkalio help ui Button` to see the exact property names that your compiler accepts. For machine-readable input, use `orkalio help ui Button --json`.
+Use `onza help ui` to list the built-in components. Run `onza help ui Button` to see the exact property names that your compiler accepts. For machine-readable input, use `onza help ui Button --json`.
 
 - Put a screen inside `Page`. Group content with `Column`, `Row`, `Card`, `Grid` or `Split`.
 - Use `Heading("Your notes", control_id: "title")` and call `ui.focus("title")` after a section change. On the web the heading accepts programmatic focus without adding a Tab stop.
@@ -66,21 +66,21 @@ The following table comes from the compiler’s component definitions. Each row 
 
 ## Use private uploads
 
-Set `ORKALIO_UPLOAD_ACCESS=private` on a server with authentication. Both upload and download require the user's Bearer token. A normal link cannot send that header. Download with an authenticated request. The default is `public`. Changing modes keeps the two sets of files separate.
+Set `ONZA_UPLOAD_ACCESS=private` on a server with authentication. Both upload and download require the user's Bearer token. A normal link cannot send that header. Download with an authenticated request. The default is `public`. Changing modes keeps the two sets of files separate.
 
 ## Animate a group
 
 Wrap content in `Motion(effect: "rise", duration: 520) { Heading("Welcome") }`. Use `rise`, `slide`, `pop`, `spring` or `fade` for entrances. Use `drift`, `float`, `sway`, `twinkle`, `spin` or `breathe` for continuous motion. Bind `paused` to a Boolean control. The system preference for reduced motion takes precedence.
 
-Inside `Scene`, wrap one or more `Shape` paths in `Motion` to animate an entire layer. The kit includes a complete example in `examples/marea.oki`.
+Inside `Scene`, wrap one or more `Shape` paths in `Motion` to animate an entire layer. The kit includes a complete example in `examples/marea.oz`.
 
 ## Program a frame
 
-Create an animation with `orkalio new animation moon`. The default target is a self-contained HTML file. A `Canvas` evaluates its layers using fractional `seconds`, normalized `progress` and integer `frame_ms`. Set `duration` in milliseconds and `fps` from 1 to 60. Set `time` in milliseconds to seek or `paused` to pause playback. Use `if` or `for` to draw shapes and effects. Place interactive controls outside the canvas.
+Create an animation with `onza new animation moon`. The default target is a self-contained HTML file. A `Canvas` evaluates its layers using fractional `seconds`, normalized `progress` and integer `frame_ms`. Set `duration` in milliseconds and `fps` from 1 to 60. Set `time` in milliseconds to seek or `paused` to pause playback. Use `if` or `for` to draw shapes and effects. Place interactive controls outside the canvas.
 
-Use `math.sin` and `math.cos` with radians, `physics.fall(y, velocity, gravity, seconds)` for vertical motion and `physics.hit(x, y, radius, x2, y2, radius2)` for circle contact. Use `physics.bounce(384, -640, 640, 384, 1, seconds)` for repeated jumps. The fifth argument controls restitution from 0 to 1. See `examples/pulso.oki`. For a draggable ring use `Solid(kind: "torus", alt: "Ring")` outside the canvas. To render one local Canvas or Landscape as MP4 run `orkalio video --out moon.mp4` with Node, FFmpeg and `@napi-rs/canvas` installed. Add `--audio track.mp3` for local audio encoded as AAC. The clip is trimmed or padded with silence to match the drawing. This executes the project. Use trusted code only.
+Use `math.sin` and `math.cos` with radians, `physics.fall(y, velocity, gravity, seconds)` for vertical motion and `physics.hit(x, y, radius, x2, y2, radius2)` for circle contact. Use `physics.bounce(384, -640, 640, 384, 1, seconds)` for repeated jumps. The fifth argument controls restitution from 0 to 1. See `examples/pulso.oz`. For a draggable ring use `Solid(kind: "torus", alt: "Ring")` outside the canvas. To render one local Canvas or Landscape as MP4 run `onza video --out moon.mp4` with Node, FFmpeg and `@napi-rs/canvas` installed. Add `--audio track.mp3` for local audio encoded as AAC. The clip is trimmed or padded with silence to match the drawing. This executes the project. Use trusted code only.
 
-For a custom gradient, set `Shader(field: 0.5 + 0.5 * math.sin(6 * u + 2 * math.pi() * progress), color: "#100F42", accent: "#66EFCD")`. The horizontal and vertical coordinates `u` and `v` run from 0 to 1 starting at the top left. The formula mixes the two colors. Pick either a formula or a preset. WebGL 2 runs formulas when available. The CPU fallback and video exporter sample formulas at up to 480 × 360, then scale. See `examples/ondas.oki`.
+For a custom gradient, set `Shader(field: 0.5 + 0.5 * math.sin(6 * u + 2 * math.pi() * progress), color: "#100F42", accent: "#66EFCD")`. The horizontal and vertical coordinates `u` and `v` run from 0 to 1 starting at the top left. The formula mixes the two colors. Pick either a formula or a preset. WebGL 2 runs formulas when available. The CPU fallback and video exporter sample formulas at up to 480 × 360, then scale. See `examples/ondas.oz`.
 
 To layer weather over a background, start with `Shader(kind: "aurora")` and add `Particles(kind: "snow", count: 140, seed: 42)` inside the same `Canvas`. Also try `ocean` or `plasma` for the background and `stars`, `rain` or `sparks` for the particles. A seed makes seeking repeatable. Presets blend into the next cycle during its final quarter, up to 1.25 seconds. For a custom `field`, make your own formula periodic.
 
@@ -88,7 +88,7 @@ To layer weather over a background, start with `Shader(kind: "aurora")` and add 
 
 Use `Landscape(sky: "aurora", terrain: "fjord", wind: 42, alt: "Northern lights")` for a 20-second loop. Select `night` or `dawn` to change the light, `islands` or `open` to change the coast. Set `wind` and `intensity` from 0 to 100 and `speed` from 0 to 300 percent. Use `paused` to stop the clock or `time: 8000` to display a specific frame in milliseconds. System reduced motion stops playback.
 
-See `examples/norte/app.oki` in the kit. The browser and macOS use Canvas 2D. Expo loads the same renderer in a local WebView. To share a single UI-only page with its JavaScript and CSS embedded, run `orkalio build --target html --minify` and open `dist/html/index.html`.
+See `examples/norte/app.oz` in the kit. The browser and macOS use Canvas 2D. Expo loads the same renderer in a local WebView. To share a single UI-only page with its JavaScript and CSS embedded, run `onza build --target html --minify` and open `dist/html/index.html`.
 
 ### Upload a document
 
@@ -108,9 +108,9 @@ On mobile, rebuild and install the generated dependencies in `dist/mobile`. The 
 
 ## 3. Stateful Views, `on_live` Real-Time SSE & Routing
 
-Save this example as `board.oki` and run `orkalio dev board.oki`. The empty list is expected on the first visit. The `on_live` handler refreshes the board after task changes.
+Save this example as `board.oz` and run `onza dev board.oz`. The empty list is expected on the first visit. The `on_live` handler refreshes the board after task changes.
 
-```oki
+```oz
 model Task {
   id: String
   title: String

@@ -2,12 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-compiler="${ORKALIO_BIN:-orkalio}"
+compiler="${ONZA_BIN:-onza}"
 node scripts/sync-reference.mjs --check
 "$compiler" check
 "$compiler" test
 node scripts/check-examples.mjs
-"$compiler" build docs/wasm_kernels.oki --target wasm --out dist/wasm-demo
+"$compiler" build docs/wasm_kernels.oz --target wasm --out dist/wasm-demo
 "$compiler" build --target all --minify --out dist
 node --check dist/web/app.js
 node --check dist/server/server.mjs
@@ -20,5 +20,5 @@ fi
 cp llms.txt dist/web/
 # Keep llms.txt links usable when the static web directory is copied on its own.
 mkdir -p dist/web/guides
-cp guides/0[0-6]-*.md dist/web/guides/
+cp guides/0[0-9]-*.md guides/10-*.md dist/web/guides/
 node scripts/offline.mjs

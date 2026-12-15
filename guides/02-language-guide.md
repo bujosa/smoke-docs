@@ -1,12 +1,12 @@
 # Types, modules and services
 
-Save each example as a separate `.oki` file. Pass the filename to `orkalio test`. The last expression in a function is its return value.
+Save each example as a separate `.oz` file. Pass the filename to `onza test`. The last expression in a function is its return value.
 
 ## Values and loops
 
 Use `let` for a value and `let mut` when you need to assign to it later. A range like `0..3` stops before 3. Use `0..=3` to include it.
 
-```oki
+```oz
 fn subtotal(prices: List<Int>) -> Int {
   let mut total = 0
   for price in prices {
@@ -24,7 +24,7 @@ test "adds prices" {
 
 A top-level function can use type parameters. Each type parameter must occur in an input. The compiler infers the types at each call, including inside collections. Service methods, view methods and external functions use concrete signatures.
 
-```oki
+```oz
 fn first_or<T>(items: List<T>, fallback: T) -> T {
   items.first().unwrap_or(fallback)
 }
@@ -41,7 +41,7 @@ Passing `true` as the fallback for a list of integers produces `E0111`.
 
 Use `Option<T>` for a value that can be absent. Use `Result<T, E>` to report why an operation failed. A `match` expression must cover all cases. If you add another order state, the compiler will point out the missing branch.
 
-```oki
+```oz
 enum OrderStatus {
   Pending
   Paid
@@ -69,15 +69,15 @@ test "describes the first order" {
 
 ## Imports
 
-In `app.oki` use `import "./src/models"` to read `src/models.oki`. Resolution starts in the folder of the importing file and prefers the same suffix. In mixed projects you can choose a module explicitly, for example `import "./src/models.ae"`. The compiler reports missing files with `E0041` and cycles with `E0040`.
+In `app.oz` use `import "./src/models"` to read `src/models.oz`. Resolution starts in the folder of the importing file and prefers the same suffix. In mixed projects you can choose a module explicitly, for example `import "./src/models.ae"`. The compiler reports missing files with `E0041` and cycles with `E0040`.
 
-Bare names refer to packages. After `orkalio add utils --path ../utils`, use `import "utils"` for the library or `import { clamp } from "utils/lib"` for one function. Run `orkalio pkg audit` to review its declared capabilities.
+Bare names refer to packages. After `onza add utils --path ../utils`, use `import "utils"` for the library or `import { clamp } from "utils/lib"` for one function. Run `onza pkg audit` to review its declared capabilities.
 
 ## A model, an HTTP endpoint and a database test
 
-Save this file as `catalog.oki`. Run `orkalio test catalog.oki`, then `orkalio openapi catalog.oki` to find the GET route. The test creates records in its own database. Starting a server will not seed it with those records.
+Save this file as `catalog.oz`. Run `onza test catalog.oz`, then `onza openapi catalog.oz` to find the GET route. The test creates records in its own database. Starting a server will not seed it with those records.
 
-```oki
+```oz
 model Product {
   id: String
   @unique slug: String
@@ -111,7 +111,7 @@ test "lists products and removes their reviews on delete" {
 
 - Request `GET /api/products?category=Home`. The string parameter comes from the query. `@cache 30` sets the response lifetime in seconds. Check `X-Aether-Cache` for the cache result.
 - `@ref(Product, cascade)` deletes associated reviews when their product is deleted. Choose `restrict` if a review should prevent deletion.
-- `db.find` returns an option. `db.patch` changes selected fields. A transaction groups related writes. Review SQL from `orkalio migrate` before applying a schema change.
+- `db.find` returns an option. `db.patch` changes selected fields. A transaction groups related writes. Review SQL from `onza migrate` before applying a schema change.
 - For the other HTTP methods, see [the API generator](01-getting-started.md#generate-features). For the client, see [a live view](04-ui-components.md).
 
 ## Common methods

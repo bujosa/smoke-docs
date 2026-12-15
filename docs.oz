@@ -1,4 +1,4 @@
-// Orkalio portal, API and mobile reader. The local compiler bridge uses docs/playground.mjs.
+// Onza portal, API and mobile reader. The local compiler bridge uses docs/playground.mjs.
 // Compiles to:
 //   - Reactive Web SPA (dist/web/ -> static copy at repo root)
 //   - Backend REST API + OpenAPI 3.1 + /_aether/docs (dist/server/server.mjs)
@@ -48,7 +48,7 @@ view MoonLesson(spanish: Bool) uses [ui] {
         if spanish { "Reanudar" } else { "Resume" }
       } else { if spanish { "Pausar" } else { "Pause" } }, on_click: toggle)
       Text(if spanish { "Cada fotograma recibe progress, seconds y frame_ms. Duplica duration para que la luna tarde el doble." } else { "Each frame receives progress, seconds and frame_ms. Double duration to slow the moon to half speed." })
-      CodeBlock(title: "luna.oki", lang: "oki", code: r##"view Moon() {
+      CodeBlock(title: "luna.oz", lang: "oz", code: r##"view Moon() {
   render {
     Canvas(width: 800, height: 320, duration: 6000) {
       Shader(field: v + 0.8 * progress * (1 - progress),
@@ -59,8 +59,8 @@ view MoonLesson(spanish: Bool) uses [ui] {
   }
 }
 route "/" -> Moon"##)
-      CodeBlock(title: "Terminal", lang: "sh", code: if spanish { "orkalio new animation luna --es\ncd luna\norkalio verify" } else { "orkalio new animation moon\ncd moon\norkalio verify" })
-      Text(if spanish { "Abre dist/html/index.html. El ejemplo examples/pulso.oki del kit añade gravedad y colisiones. Para grabar tu proyecto usa orkalio help video --es." } else { "Open dist/html/index.html. The kit example examples/pulso.oki adds gravity and collisions. See orkalio help video for recording." })
+      CodeBlock(title: "Terminal", lang: "sh", code: if spanish { "onza new animation luna --es\ncd luna\nonza verify" } else { "onza new animation moon\ncd moon\nonza verify" })
+      Text(if spanish { "Abre dist/html/index.html. El ejemplo examples/pulso.oz del kit añade gravedad y colisiones. Para grabar tu proyecto usa onza help video --es." } else { "Open dist/html/index.html. The kit example examples/pulso.oz adds gravity and collisions. See onza help video for recording." })
     }
   }
 }
@@ -84,7 +84,7 @@ view NorthernLights(spanish: Bool) uses [ui] {
           if spanish { "Pausar" } else { "Pause" }
         }, on_click: toggle_sky)
       }
-      CodeBlock(title: "Landscape", lang: "oki", code: "Landscape(sky: \"{sky}\", terrain: \"fjord\", wind: 42, paused: {stopped})")
+      CodeBlock(title: "Landscape", lang: "oz", code: "Landscape(sky: \"{sky}\", terrain: \"fjord\", wind: 42, paused: {stopped})")
       Text(if spanish { "Prueba wind: 8 para calmar el mar. Con time: 8000 puedes fijar el fotograma de los ocho segundos." } else { "Try wind: 8 for calmer water. Add time: 8000 to freeze the scene at eight seconds." }, muted: true)
     }
   }
@@ -93,14 +93,14 @@ view NorthernLights(spanish: Bool) uses [ui] {
 view StarterGuide(spanish: Bool) uses [ui] {
   render {
     Column(gap: 12) {
-      Text(if spanish { "Elige un comando y cambia demo por el nombre de tu carpeta. Con un solo nombre, orkalio new demo crea la app completa de notas." } else { "Choose one command and replace demo with your folder name. With a single name, orkalio new demo creates the full notes app." })
+      Text(if spanish { "Elige un comando y cambia demo por el nombre de tu carpeta. Con un solo nombre, onza new demo crea la app completa de notas." } else { "Choose one command and replace demo with your folder name. With a single name, onza new demo creates the full notes app." })
       Table(
         columns: if spanish { ["Proyecto", "Comando", "Primer archivo"] } else { ["Project", "Command", "First file to edit"] },
         rows: starter_commands(spanish).map((c) => [c.summary, c.example, c.cmd])
       )
       Text(if spanish { "Usa --dry-run para ver los archivos antes de crear el proyecto." } else { "Use --dry-run to preview the files before creating a project." })
-      CodeBlock(code: if spanish { "orkalio new --list --es\norkalio new api tienda --dry-run" } else { "orkalio new --list\norkalio new api catalog --dry-run" }, lang: "sh", title: "Terminal")
-      Text(if spanish { "Entra en la carpeta y usa orkalio run para la consola u orkalio dev para la web. Compila con orkalio build. Para bibliotecas usa orkalio pkg pack. La plantilla worker guarda las tareas en un archivo de SQLite." } else { "In the new folder, use orkalio run for console programs or orkalio dev for the web. Compile with orkalio build. Use orkalio pkg pack for libraries. The worker starter keeps jobs in a local SQLite file." }, muted: true)
+      CodeBlock(code: if spanish { "onza new --list --es\nonza new api tienda --dry-run" } else { "onza new --list\nonza new api catalog --dry-run" }, lang: "sh", title: "Terminal")
+      Text(if spanish { "Entra en la carpeta y usa onza run para la consola u onza dev para la web. Compila con onza build. Para bibliotecas usa onza pkg pack. La plantilla worker guarda las tareas en un archivo de SQLite." } else { "In the new folder, use onza run for console programs or onza dev for the web. Compile with onza build. Use onza pkg pack for libraries. The worker starter keeps jobs in a local SQLite file." }, muted: true)
     }
   }
 }
@@ -112,7 +112,7 @@ view BenchmarkPanel(spanish: Bool) uses [ui] {
         Row(justify: "between", align: "center") {
           Column(gap: 2) {
             Subheading(if spanish { "Resultados históricos de apps/shop.ae" } else { "Historical results for apps/shop.ae" })
-            Text(if spanish { "Estas cifras corresponden a versiones anteriores. Usa orkalio bench para medir la compilación de tu proyecto." } else { "These figures describe an earlier build. Run orkalio bench in your own project for current timings." }, muted: true)
+            Text(if spanish { "Estas cifras corresponden a versiones anteriores. Usa onza bench para medir la compilación de tu proyecto." } else { "These figures describe an earlier build. Run onza bench in your own project for current timings." }, muted: true)
           }
           Badge("v0.8.1 + v0.9.1", tone: "success")
         }
@@ -197,7 +197,7 @@ view DocsPortal() uses [ui, net] {
   fn run_wasm_live() uses [ui] {
     let arg = if wasm_kernel == "fib" { 34 } else if wasm_kernel == "sum_mod" { 5000000 } else { 500000 }
     wasm_output = run_wasm_demo(wasm_kernel, arg)
-    ui.toast(if spanish { "WebAssembly ejecutado en el navegador" } else { "Executed real Orkalio WASM in browser!" })
+    ui.toast(if spanish { "WebAssembly ejecutado en el navegador" } else { "Executed real Onza WASM in browser!" })
   }
 
   fn load_preset(name: String) uses [ui] {
@@ -211,10 +211,10 @@ view DocsPortal() uses [ui, net] {
     match DocsApi.playground(mode_lc, play_code) {
       Ok(res_text) => {
         play_output = res_text
-        ui.toast(if spanish { "Finalizó orkalio {mode_lc}" } else { "orkalio {mode_lc} finished!" })
+        ui.toast(if spanish { "Finalizó onza {mode_lc}" } else { "onza {mode_lc} finished!" })
       }
       Err(err_msg) => {
-        play_output = if spanish { "Ejecuta orkalio dev en la carpeta del portal y abre la dirección local.\n{err_msg}" } else { "Run orkalio dev in the portal folder and open its local URL.\n{err_msg}" }
+        play_output = if spanish { "Ejecuta onza dev en la carpeta del portal y abre la dirección local.\n{err_msg}" } else { "Run onza dev in the portal folder and open its local URL.\n{err_msg}" }
         ui.toast(if spanish { "Comprueba el servidor local" } else { "Run local server for live playground" })
       }
     }
@@ -222,17 +222,17 @@ view DocsPortal() uses [ui, net] {
   }
 
   render {
-    Page(title: "Orkalio · Docs & Playground", theme: "docs") {
+    Page(title: "Onza · Docs & Playground", theme: "docs") {
       Split(gap: 28) {
         // Sticky Left Navigation Sidebar
         Card(variant: "sidebar", padding: 18) {
           Column(gap: 14) {
             Row(justify: "between", align: "center") {
               Row(gap: 8, align: "center") {
-                Avatar(name: "O", src: orkalio_icon(), size: "md", tone: "neutral")
+                Avatar(name: "O", src: onza_icon(), size: "md", tone: "neutral")
                 Column(gap: 0) {
-                  Text("Orkalio")
-                  Subheading(if spanish { "Documentación · .oki" } else { "Documentation · .oki" })
+                  Text("Onza")
+                  Subheading(if spanish { "Documentación · .oz" } else { "Documentation · .oz" })
                 }
               }
               Column(hide_on: "desktop") {
@@ -244,7 +244,7 @@ view DocsPortal() uses [ui, net] {
               value: bind search_query,
               kind: "search",
               placeholder: if spanish { "Buscar en la guía" } else { "Search docs" },
-              label: if spanish { "Buscar en la documentación de Orkalio" } else { "Search Orkalio documentation" },
+              label: if spanish { "Buscar en la documentación de Onza" } else { "Search Onza documentation" },
               control_id: "docs-search",
               on_cancel: clear_search
             )
@@ -296,7 +296,7 @@ view DocsPortal() uses [ui, net] {
                 if search_hits.is_empty() {
                   EmptyState(
                     title: if spanish { "Sin resultados" } else { "No matching sections" },
-                    subtitle: if spanish { "Prueba con permisos, openapi, @ref, CodeBlock, orkalio_context, E0301 o SQLite." } else { "Try openapi, @ref, @cache, CodeBlock, orkalio_context, E0301 or SQLite." }
+                    subtitle: if spanish { "Prueba con permisos, openapi, @ref, CodeBlock, onza_context, E0301 o SQLite." } else { "Try openapi, @ref, @cache, CodeBlock, onza_context, E0301 or SQLite." }
                   )
                 } else {
                   Grid(columns: 2, gap: 10) {
@@ -332,7 +332,7 @@ view DocsPortal() uses [ui, net] {
                 Row(justify: "between", align: "center") {
                   Column(gap: 2) {
                     Subheading(if spanish { "WebAssembly en vivo (--target wasm · 375 B)" } else { "Live Browser WebAssembly (--target wasm · 375 B)" })
-                    Text(if spanish { "Ejecuta un binario WebAssembly 1.0 compilado directamente por Orkalio en tu navegador (sin servidor) y compáralo con JavaScript." } else { "Execute a real WebAssembly 1.0 binary compiled directly by Orkalio right inside your browser (zero server required) and benchmark it live against JavaScript." }, muted: true)
+                    Text(if spanish { "Ejecuta un binario WebAssembly 1.0 compilado directamente por Onza en tu navegador (sin servidor) y compáralo con JavaScript." } else { "Execute a real WebAssembly 1.0 binary compiled directly by Onza right inside your browser (zero server required) and benchmark it live against JavaScript." }, muted: true)
                   }
                   Tabs(
                     items: ["dotF64", "sum_mod", "fib"],
@@ -352,7 +352,7 @@ view DocsPortal() uses [ui, net] {
                   title: if spanish { "Resultado en vivo (--target wasm vs JS)" } else { "Live Browser Benchmark (--target wasm vs JS)" },
                   lang: "sh",
                   code: if wasm_output.is_empty() {
-                    if spanish { "// Pulsa 'Ejecutar WASM' para correr código Orkalio compilado a WebAssembly 1.0 aquí mismo." } else { "// Click 'Run Real WASM' to execute Orkalio-compiled WebAssembly 1.0 right in your browser." }
+                    if spanish { "// Pulsa 'Ejecutar WASM' para correr código Onza compilado a WebAssembly 1.0 aquí mismo." } else { "// Click 'Run Real WASM' to execute Onza-compiled WebAssembly 1.0 right in your browser." }
                   } else { wasm_output }
                 )
               }
@@ -382,12 +382,12 @@ view DocsPortal() uses [ui, net] {
                   value: bind play_code,
                   rows: 12,
                   max_length: 16000,
-                  placeholder: if spanish { "Escribe código Orkalio (.oki)…" } else { "Write Orkalio (.oki) code here..." },
-                  label: if spanish { "Editor de Orkalio" } else { "Orkalio playground editor" }
+                  placeholder: if spanish { "Escribe código Onza (.oz)…" } else { "Write Onza (.oz) code here..." },
+                  label: if spanish { "Editor de Onza" } else { "Onza playground editor" }
                 )
                 Row(justify: "between", align: "center") {
                   Button(
-                    label: if spanish { "Ejecutar orkalio {play_mode.to_lower()}" } else { "Run orkalio {play_mode.to_lower()}" },
+                    label: if spanish { "Ejecutar onza {play_mode.to_lower()}" } else { "Run onza {play_mode.to_lower()}" },
                     variant: "primary",
                     disabled: play_running,
                     on_click: run_play
@@ -399,7 +399,7 @@ view DocsPortal() uses [ui, net] {
                   }
                 }
                 CodeBlock(
-                  title: if spanish { "Resultado de orkalio {play_mode.to_lower()}" } else { "Compiler Output (orkalio {play_mode.to_lower()})" },
+                  title: if spanish { "Resultado de onza {play_mode.to_lower()}" } else { "Compiler Output (onza {play_mode.to_lower()})" },
                   lang: "sh",
                   code: if play_output.is_empty() { if spanish { "// Elige un ejemplo y ejecuta el compilador local." } else { "// Choose a sample and run the local compiler." } } else { play_output }
                 )
@@ -408,10 +408,10 @@ view DocsPortal() uses [ui, net] {
           }
 
           if active_slug == "overview" {
-            Accordion(title: if spanish { "¿Cómo instalo Orkalio?" } else { "How do I install Orkalio?" }) {
+            Accordion(title: if spanish { "¿Cómo instalo Onza?" } else { "How do I install Onza?" }) {
               Text(current.callout)
               Text(if spanish { "Desde el código fuente del compilador, con Rust y Cargo instalados, ejecuta estos comandos." } else { "From the compiler source folder, with Rust and Cargo installed, run these commands." })
-              CodeBlock(code: "cargo install --path . --bin orkalio\norkalio doctor", lang: "sh", title: "Terminal")
+              CodeBlock(code: "cargo install --path . --bin onza\nonza doctor", lang: "sh", title: "Terminal")
               Text(if spanish { "Si usas el ZIP, abre la carpeta descomprimida y ejecuta export PATH=\"$PWD/bin:$PATH\" en la terminal." } else { "From the unpacked ZIP folder, run export PATH=\"$PWD/bin:$PATH\" in your terminal." }, muted: true)
             }
           } else {
@@ -426,16 +426,16 @@ view DocsPortal() uses [ui, net] {
           )
 
           if active_slug == "overview" {
-            Accordion(title: if spanish { "Archivos .oki e importaciones" } else { "Files and imports" }) {
-              Text(if spanish { "Abre app.oki en la raíz. El manifiesto orkalio.json indica el archivo de entrada y el destino de compilación. El ejemplo importa los módulos de src sin escribir la extensión." } else { "Open app.oki at the root. The manifest orkalio.json records the entry file and the target. These imports refer to .oki files under src." })
+            Accordion(title: if spanish { "Archivos .oz e importaciones" } else { "Files and imports" }) {
+              Text(if spanish { "Abre app.oz en la raíz. El manifiesto onza.json indica el archivo de entrada y el destino de compilación. El ejemplo importa los módulos de src sin escribir la extensión." } else { "Open app.oz at the root. The manifest onza.json records the entry file and the target. These imports refer to .oz files under src." })
               CodeBlock(code: r#"import "./src/models"
 import "./src/services"
-import "./src/views""#, lang: "oki", title: "app.oki")
+import "./src/views""#, lang: "oz", title: "app.oz")
               Text(if spanish { "Al importar sin extensión, se busca primero la extensión del archivo actual. En proyectos mixtos usa la extensión explícita si dos archivos comparten nombre." } else { "The importing file’s extension is tried first. Use an explicit extension to distinguish modules with the same name." })
             }
             Accordion(title: if spanish { "VS Code y Cursor" } else { "VS Code and Cursor" }) {
-              Text(if spanish { "Instala el VSIX desde el menú Extensiones. Si hace falta, configura orkalio.binaryPath con la ruta absoluta del compilador y recarga la ventana. Abre el proyecto en una carpeta de confianza." } else { "Install the VSIX from Extensions. If needed, set orkalio.binaryPath to the absolute compiler path and reload the editor. Open a trusted project folder." })
-              Text("Orkalio: New Project · Orkalio: Generate Module · Orkalio: Verify Project", muted: true)
+              Text(if spanish { "Instala el VSIX desde el menú Extensiones. Si hace falta, configura onza.binaryPath con la ruta absoluta del compilador y recarga la ventana. Abre el proyecto en una carpeta de confianza." } else { "Install the VSIX from Extensions. If needed, set onza.binaryPath to the absolute compiler path and reload the editor. Open a trusted project folder." })
+              Text("Onza: New Project · Onza: Generate Module · Onza: Verify Project", muted: true)
             }
             Accordion(title: if spanish { "Otras plantillas para API, web, móvil y más" } else { "More starters for API, web, mobile and other projects" }) {
               StarterGuide(spanish: spanish)
@@ -449,7 +449,7 @@ import "./src/views""#, lang: "oki", title: "app.oki")
             Column(gap: 10) {
               Subheading(if spanish { "3. Verifica tu app" } else { "3. Check your app" })
               Text(if spanish { "Detén el servidor con Ctrl+C y ejecuta estos comandos en la misma carpeta." } else { "Stop the server with Ctrl+C and run these commands in the same folder." })
-              CodeBlock(code: "orkalio verify --minify", lang: "sh", title: "Terminal")
+              CodeBlock(code: "onza verify --minify", lang: "sh", title: "Terminal")
               Text(if spanish { "Verás los resultados de las pruebas y los archivos compilados en dist/." } else { "Look for the test results in your terminal and the compiled files in dist/." }, muted: true)
             }
             Row(gap: 10) {
@@ -471,9 +471,9 @@ curl http://localhost:3000/api/products"#)
             Column(gap: 10) {
               Subheading(if spanish { "Procesa tareas en segundo plano" } else { "Run a background worker" })
               Text(if spanish { "Guarda un artículo y procesa su título en segundo plano. Crea la plantilla y deja el servidor en ejecución." } else { "Save an article and process its title in the background. Create the starter and leave the server running." })
-              CodeBlock(title: "Terminal 1", lang: "sh", code: if spanish { "orkalio new worker articulos --es\ncd articulos\norkalio dev" } else { "orkalio new worker articles\ncd articles\norkalio dev" })
+              CodeBlock(title: "Terminal 1", lang: "sh", code: if spanish { "onza new worker articulos --es\ncd articulos\nonza dev" } else { "onza new worker articles\ncd articles\nonza dev" })
               CodeBlock(title: "Terminal 2", lang: "sh", code: r#"curl -X POST http://localhost:3000/api/articles -H 'Content-Type: application/json' -d '{"title":"Hello World"}'
-curl http://localhost:3000/_orkalio/queues"#)
+curl http://localhost:3000/_onza/queues"#)
               Text(if spanish { "Consulta GET /api/articles/:id con el ID devuelto. El slug pasará a hello-world. La cola conserva los trabajos al reiniciar si storage indica sqlite y reutilizas el mismo archivo." } else { "Use the returned ID in GET /api/articles/:id. The slug changes to hello-world. If storage is sqlite, jobs survive restarts with the same database file." })
               Text(if spanish { "Una tarea puede llegar dos veces. Comprueba primero si el artículo ya tiene slug. @retries 2 permite dos intentos en total. Usa queue.retry(id) con el ID de una tarea agotada para reactivarla." } else { "Delivery can repeat. Check for a slug before saving. @retries 2 allows two attempts in total. Use queue.retry(id) with the ID of a dead job to replay it." }, muted: true)
             }
@@ -508,14 +508,14 @@ curl http://localhost:3000/_orkalio/queues"#)
           if active_slug == "agents" {
             Column(gap: 10) {
               Subheading(if spanish { "Crea una API desde tu agente" } else { "Create an API from your agent" })
-              Text(if spanish { "Configura tu cliente para iniciar orkalio mcp por stdio en la carpeta de trabajo. Revisa el plan antes de crear cada archivo. Añade es con valor true a orkalio_plan y orkalio_new para recibir la guía del proyecto en español." } else { "Configure your client to launch orkalio mcp over stdio in your workspace. Inspect each plan before applying it. Set es to true on orkalio_plan and orkalio_new for Spanish starter guides." })
-              Text(if spanish { "El archivo llms.txt de la carpeta del portal contiene la referencia para modelos. En la terminal puedes consultarla con orkalio spec." } else { "Find the agent reference in llms.txt in the portal folder, or run orkalio spec." }, muted: true)
+              Text(if spanish { "Configura tu cliente para iniciar onza mcp por stdio en la carpeta de trabajo. Revisa el plan antes de crear cada archivo. Añade es con valor true a onza_plan y onza_new para recibir la guía del proyecto en español." } else { "Configure your client to launch onza mcp over stdio in your workspace. Inspect each plan before applying it. Set es to true on onza_plan and onza_new for Spanish starter guides." })
+              Text(if spanish { "El archivo llms.txt de la carpeta del portal contiene la referencia para modelos. En la terminal puedes consultarla con onza spec." } else { "Find the agent reference in llms.txt in the portal folder, or run onza spec." }, muted: true)
               CodeBlock(title: "MCP", lang: "json", code: r##"[
-  { "name": "orkalio_plan", "arguments": { "template": "api", "name": "shop" } },
-  { "name": "orkalio_new", "arguments": { "template": "api", "name": "shop" } },
-  { "name": "orkalio_plan", "arguments": { "dir": "shop", "kind": "crud", "name": "Product" } },
-  { "name": "orkalio_generate", "arguments": { "dir": "shop", "kind": "crud", "name": "Product" } },
-  { "name": "orkalio_verify", "arguments": { "dir": "shop", "minify": true } }
+  { "name": "onza_plan", "arguments": { "template": "api", "name": "shop" } },
+  { "name": "onza_new", "arguments": { "template": "api", "name": "shop" } },
+  { "name": "onza_plan", "arguments": { "dir": "shop", "kind": "crud", "name": "Product" } },
+  { "name": "onza_generate", "arguments": { "dir": "shop", "kind": "crud", "name": "Product" } },
+  { "name": "onza_verify", "arguments": { "dir": "shop", "minify": true } }
 ]"##)
               Text(if spanish { "Usa cada objeto como parámetros de una llamada tools/call. Verás cuatro pruebas aprobadas y el servidor en shop/dist/server." } else { "Send each object as the params of one tools/call request. Expect four tests and a server in shop/dist/server." }, muted: true)
             }
@@ -532,10 +532,10 @@ curl http://localhost:3000/_orkalio/queues"#)
 
           if active_slug == "cli" {
             Accordion(title: if spanish { "Agrega productos a una API" } else { "Add products to an API" }) {
-              CodeBlock(title: "Terminal", lang: "sh", code: "orkalio new api shop\ncd shop\norkalio generate crud Product --dry-run\norkalio generate crud Product\norkalio verify --minify")
-              Text(if spanish { "Abre src/product.oki y revisa las rutas públicas antes de compartir el servidor." } else { "Inspect the public routes in src/product.oki before sharing the server." })
+              CodeBlock(title: "Terminal", lang: "sh", code: "onza new api shop\ncd shop\nonza generate crud Product --dry-run\nonza generate crud Product\nonza verify --minify")
+              Text(if spanish { "Abre src/product.oz y revisa las rutas públicas antes de compartir el servidor." } else { "Inspect the public routes in src/product.oz before sharing the server." })
             }
-            Accordion(title: if spanish { "Crear un proyecto con orkalio new" } else { "Start a project with orkalio new" }) {
+            Accordion(title: if spanish { "Crear un proyecto con onza new" } else { "Start a project with onza new" }) {
               StarterGuide(spanish: spanish)
             }
             Card(padding: 18, radius: "lg") {
@@ -596,7 +596,7 @@ curl http://localhost:3000/_orkalio/queues"#)
                 on_click: go_prev
               )
             } else {
-              Subheading(if spanish { "Orkalio · Versión de desarrollo" } else { "Orkalio Docs · Development build" })
+              Subheading(if spanish { "Onza · Versión de desarrollo" } else { "Onza Docs · Development build" })
             }
             if cur_idx + 1 < sections.len() {
               Button(

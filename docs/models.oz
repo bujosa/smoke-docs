@@ -1,4 +1,4 @@
-// Orkalio Official Documentation Portal — Data Models
+// Onza Official Documentation Portal — Data Models
 // Shared by the web and mobile views and the REST API.
 
 model DocSection {
