@@ -17,6 +17,7 @@ Start with the [Getting Started Guide](guides/01-getting-started.md) (or the [Sp
 | Browse UI components and props | [UI Component Catalog](guides/04-ui-components.md) |
 | Connect an AI agent via MCP | [AI Agent Protocol](guides/05-ai-agent-protocol.md) & [`llms.txt`](llms.txt) |
 | Look up CLI flags, targets, or error codes | [CLI & Diagnostics Reference](guides/06-cli-reference.md) |
+| Read what shipped in Orkalio v1.5.0 | [v1.5.0 Release Notes](guides/20-v150-release-notes.md) |
 
 Guides `07`–`19` are the [historical archive](guides/07-roadmap.md) from earlier Aether versions. Run `orkalio help` for current CLI behavior.
 
@@ -46,4 +47,4 @@ node scripts/sync-reference.mjs
 bash scripts/build.sh
 ```
 
-Related repositories: [Orkalio Compiler (`bujosa/orkalio`)](https://github.com/bujosa/orkalio) · [Todo Full-Stack App (`bujosa/orkalio-todo`)](https://github.com/bujosa/orkalio-todo) · [VS Code Extension (`bujosa/orkalio-vscode`)](https://github.com/bujosa/orkalio-vscode).
+Related repositories: [Orkalio Compiler (`bujosa/orkalio`)](https://github.com/bujosa/orkalio) · [OrkaFlix Streaming App (`bujosa/orkalio-flix`)](https://github.com/bujosa/orkalio-flix) · [Todo Full-Stack App (`bujosa/orkalio-todo`)](https://github.com/bujosa/orkalio-todo) · [VS Code Extension (`bujosa/orkalio-vscode`)](https://github.com/bujosa/orkalio-vscode).
