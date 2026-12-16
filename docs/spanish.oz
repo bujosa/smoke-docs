@@ -187,14 +187,36 @@ test "devuelve el saludo" {
       ])
     "native" => s.with(
       title: "Nativo C11, WASM y Multi-DB", eyebrow: "RENDIMIENTO Y DESPLIEGUE",
-      lead: "Compila un mismo archivo .oz a binario nativo C11 (6.9 ms de arranque, 35k–308k req/s), código máquina sin toolchain (--target bin), WebAssembly (--target wasm) o PostgreSQL, MariaDB y MongoDB.",
+      lead: "Compila un mismo archivo .oz a binario nativo C11 (6.9 ms de arranque, 35k–308k req/s), WebSockets RFC 6455, @cron, ai.*, código máquina sin toolchain (--target bin), WebAssembly (--target wasm) o PostgreSQL, MariaDB y MongoDB.",
       snippet_title: "native_api.oz · SQL tipado, @cache, @timestamps y contratos Multi-DB",
       callout: "Compila a un solo binario nativo con onza build app.oz --target c --minify o genera un contenedor Alpine de ~10 MB con onza deploy app.oz --native.",
       highlights: [
-        "Nativo C11 (--target c): kqueue/epoll + SO_REUSEPORT, SQLite WAL sin locks, @cache en 64 shards y 6.9 ms de arranque.",
+        "Nativo C11 (--target c): kqueue/epoll + SO_REUSEPORT, SQLite WAL sin locks, @cache en 64 shards, WebSockets RFC 6455 (on_channel/realtime.*), @cron y ai.*.",
         "Binario directo (--target bin): Mach-O ARM64 / ELF64 / PE32+ sin clang ni rustc (~16 KB).",
         "Multi-base de datos: SQLite WAL, PostgreSQL con pool, MariaDB/MySQL 8+ y MongoDB.",
-        "Observabilidad incluida: /_onza/health?deep=1, /_onza/metrics, X-Request-Id y ONZA_LOG=json."
+        "Observabilidad incluida: /_onza/health?deep=1, /_onza/metrics, /_onza/ws/stats, X-Request-Id y ONZA_LOG=json."
+      ])
+    "traits" => s.with(
+      title: "Traits, impl y polimorfismo", eyebrow: "ABSTRACCIONES SIN COSTE",
+      lead: "Adjunta métodos a modelos y enums con impl, define contratos reutilizables con trait (incluyendo métodos por defecto) y restringe funciones genéricas con <T: TraitA + TraitB> con monomorfización estática en JS y C11 nativo.",
+      snippet_title: "traits.oz · trait con métodos por defecto, impl Trait for Type y bounds múltiples",
+      callout: "Los traits se especializan al compilar sin sobrecoste en ejecución en JS, WASM, Rust, Zig y C11 nativo (consulta guides/13-traits-and-abstractions.md).",
+      highlights: [
+        "Declara firmas requeridas y cuerpos por defecto dentro de trait Nombre \{ ... \}.",
+        "Implementa traits en modelos y enums con impl Trait for Tipo (verificación estática E0152-E0155).",
+        "Restringe funciones genéricas con <T: Trait> o <T: A + B>, incluso entre módulos importados.",
+        "Soporte completo en LSP: hover, esquema, ir a definición, referencias, renombrado y autocompletado."
+      ])
+    "ecosystem" => s.with(
+      title: "Paquetes, registro y comunidad", eyebrow: "ECOSISTEMA AUDITADO",
+      lead: "Sin scripts postinstall, permisos de capacidades verificados al compilar (E0309), registros locales y HTTP/HTTPS con SHA-256, 6 paquetes oficiales onza-* y un registro completo escrito en .oz.",
+      snippet_title: "registry_pkg.oz · Biblioteca pura auditada con pruebas",
+      callout: "Busca paquetes con onza pkg search --registry packages, revisa permisos con onza pkg info onza-money e instala desde HTTP/HTTPS con verificación SHA-256 automática (guides/14-packages-and-registry.md).",
+      highlights: [
+        "6 paquetes oficiales en packages/: onza-validate, onza-money, onza-datetime, onza-http, onza-auth (puros []) y onza-ui ([ui]).",
+        "Los registros HTTP/HTTPS verifican el resumen SHA-256 antes de descomprimir en caché.",
+        "Registro web y API autohospedable (apps/onza-registry/app.oz) compilable a un solo binario C11.",
+        "Listo para comunidad: CONTRIBUTING.md, SECURITY.md, ROADMAP.md, fórmula Homebrew y extensión VS Code v1.8.0."
       ])
     _ => s
   }

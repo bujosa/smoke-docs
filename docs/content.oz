@@ -3,9 +3,9 @@
 import "./models"
 
 fn ai_spec() -> String {
-  r##"# Onza (.oz) v1.5.1 — AI-Agent Quick Reference
+  r##"# Onza (.oz) v1.8.0 — AI-Agent Quick Reference
 
-Compiles modular `.oz` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + True SSR with safe `on_mount` data prefetching & in-place hydration + Source Map v3 `.js.map` + Typed Raw SQL `db.sql`/`db.exec` + `node:*`/`npm:*` `extern` interop + Native AI/LLM `ai.*` & streaming + Local SQLite Job Queues `@worker`/`queue.*` + Email `email.*` + AES-256-GCM `crypto.*` + Turso/LibSQL Cloud Sync + Binary Uploads `/_onza/upload` + RFC 6455 WebSockets + Prometheus `/_onza/metrics` + OpenAPI 3.1 + Cache/RateLimit + Cron + Live SSE + SQLite FKs + Auth), Full-Stack Native C11 (`--target c` with `kqueue`/`epoll`, lock-free `SQLITE_OPEN_NOMUTEX` WAL readers, 64-shard `@cache`, O(1) warm boot, `HEAD` support, `List.sorted`/`take`/`skip`/`reverse`, pooled `libpq` Postgres, enums, middleware, and native SSE `on_live`), Zero-Toolchain Direct Native (`--target bin`), WASM (`--target wasm`), Reactive Web, Mobile (Expo), Edge Workers (`--target edge`), Typed TS/Python SDKs (`onza sdk`), and Deploy Bundles (`onza deploy`).
+Compiles modular `.oz` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + True SSR with safe `on_mount` data prefetching & in-place hydration + Source Map v3 `.js.map` + Typed Raw SQL `db.sql`/`db.exec` + `node:*`/`npm:*` `extern` interop + Native AI/LLM `ai.*` & streaming + Local SQLite Job Queues `@worker`/`queue.*` + Email `email.*` + AES-256-GCM `crypto.*` + Turso/LibSQL Cloud Sync + Binary Uploads `/_onza/upload` + RFC 6455 WebSockets + Prometheus `/_onza/metrics` + OpenAPI 3.1 + Cache/RateLimit + Cron + Live SSE + SQLite FKs + Auth), Full-Stack Native C11 (`--target c` with `kqueue`/`epoll`, lock-free `SQLITE_OPEN_NOMUTEX` WAL readers, 64-shard `@cache`, O(1) warm boot, `HEAD` support, `List.sorted`/`take`/`skip`/`reverse`, pooled `libpq` Postgres, enums, `trait` & `impl` static dispatch, middleware, native SSE `on_live`, RFC 6455 WebSockets `on_channel`/`realtime.*`, 5-field `@cron`, and native `ai.complete`/`ai.extract`/`ai.stream`/`ai.cosine`), Zero-Toolchain Direct Native (`--target bin`), WASM (`--target wasm`), Reactive Web, Mobile (Expo), Edge Workers (`--target edge`), Typed TS/Python SDKs (`onza sdk`), and Deploy Bundles (`onza deploy`).
 
 ## Start here
 Save as `hello.oz` and run `onza run hello.oz`. Run its tests with `onza test hello.oz`.
@@ -97,7 +97,7 @@ print(sender.join())                           // ok(true)
 - First endpoint: `onza new endpoint greeting` creates a tested API. To write one by hand use `service Greetings { @get "/hello" fn hello() -> String { "Hello, world!" } }`. Save as hello.oz, run `onza dev hello.oz` and GET http://localhost:3000/hello. JSON strings include quotes. Path parameters may be `String` or `Int`; a non-numeric value for an `Int` gets a 400.
 - On Node/Bun servers `ONZA_HOST=127.0.0.1` binds to loopback. `ONZA_ORIGINS` accepts a comma-separated list of HTTP(S) origins. Use explicit authorization for private data.
 - Built-in routes answer at `/_onza/...` (as well as `/_aether/...`), and runtime settings use `ONZA_X`. A POST, PUT, PATCH or DELETE to an unknown path gets a 404 whose JSON lists the declared routes.
-- Multi-database backends: `onza build --target postgres`, `--target mysql` (or `mariadb`), and `--target mongo` (or `mongodb`) emit dedicated server bundles (`server.mjs`, `schema.sql`/`schema.mongosh.js`, `package.json`) with connection pooling, ACID transactions, durable queues, and `ONZA_POSTGRES_URL` / `ONZA_MARIADB_URL` / `ONZA_MONGO_URL`. In `--target server`, annotate models with `@db("store")`, `@table("name")`/`@collection("name")`, `@timestamps`, `@soft_delete`, and fields with `@secret`/`@hidden`, `@immutable`/`@readonly`, or `@check(expr)` for zero-setup isolated polyglot stores, automatic timestamping, soft deletion, immutable-field protection, and automatic HTTP/RPC secret redaction. In `--target c`, setting `ONZA_POSTGRES_URL` enables a configurable thread-safe `libpq` connection pool (`ONZA_PG_POOL`, default 8) with auto-reconnect (default SQLite WAL in `.onza-data`), plus native `db.sql`/`db.exec`, `@worker`/`@every`/`queue.*`/`/_onza/queues`, `net.get`/`net.post` (`dlopen` libcurl), binary & multipart file uploads (`/_onza/upload` + `/_onza/files/:key`, supporting `ONZA_UPLOAD_ACCESS=private`), and native SSE `on_live` (`/_onza/events`).
+- Multi-database backends: `onza build --target postgres`, `--target mysql` (or `mariadb`), and `--target mongo` (or `mongodb`) emit dedicated server bundles (`server.mjs`, `schema.sql`/`schema.mongosh.js`, `package.json`) with connection pooling, ACID transactions, durable queues, and `ONZA_POSTGRES_URL` / `ONZA_MARIADB_URL` / `ONZA_MONGO_URL`. In `--target server`, annotate models with `@db("store")`, `@table("name")`/`@collection("name")`, `@timestamps`, `@soft_delete`, and fields with `@secret`/`@hidden`, `@immutable`/`@readonly`, or `@check(expr)` for zero-setup isolated polyglot stores, automatic timestamping, soft deletion, immutable-field protection, and automatic HTTP/RPC secret redaction. In `--target c`, setting `ONZA_POSTGRES_URL` enables a configurable thread-safe `libpq` connection pool (`ONZA_PG_POOL`, default 8) with auto-reconnect (default SQLite WAL in `.onza-data`), plus native `db.sql`/`db.exec`, `@worker`/`@every`/`@cron`/`queue.*`/`/_onza/queues`, RFC 6455 WebSockets (`on_channel`/`realtime.publish`/`realtime.presence`/`/_onza/ws`), `net.get`/`net.post` (`dlopen` libcurl), `ai.complete`/`ai.extract`/`ai.stream`/`ai.cosine`, binary & multipart file uploads (`/_onza/upload` + `/_onza/files/:key`, supporting `ONZA_UPLOAD_ACCESS=private`), and native SSE `on_live` (`/_onza/events`).
 - True SSR, hydration & source maps: `--target server` (`dist/server/ssr.mjs`) and `--target edge` render routes server-side (`X-Onza-Render: server`), prefetching statically safe public/GET `on_mount` service calls into `<script id="__ae_ssr_state">` and hydrating DOM nodes in place (set `ONZA_SSR=0` to disable). Builds emit pure-Rust Source Map v3 files (`dist/web/app.js.map`, `dist/server/server.mjs.map`) mapping generated JS back to `.oz` lines even under `--minify`.
 - Observability & DNS: every HTTP response includes `X-Request-Id` and `Server-Timing`; set `ONZA_LOG=json` for structured JSON request logs (both JS and native C11). Call `net.dns(host)` (`uses [net]`) to resolve DNS addresses as `Result<List<String>, String>`, and query `/_onza/health?deep=1&dns=localhost` for live DB ping + DNS health checks.
 - Experimental `onza build --target native` uses rustc to create dist/native/main (main.exe on Windows) for pure console functions with immutable locals, print, scalar literals and string interpolation. Unsupported syntax fails explicitly. Use console for general programs.
@@ -123,6 +123,8 @@ Place model, api and page together. CRUD assigns id: String and creates TaskApi.
 - `enum E { Unit, Pay(Type) }` — use `.` (`E.Unit`, `E.values()`), NEVER `::`. Unit enums (no payload variants) also provide `E.parse(text: String) -> Option<E>`, `val.to_string() -> String`, and work directly as `@get`/`@delete` path or query parameters (`Option<E>` for optional query params).
 - `model M { id: String; @ref(Parent, cascade) @index @unique f: Type [where expr] [= def] }` — `db.*` requires `id: String` (`E0116`); `@ref(Target[, restrict|cascade|set_null])` enforces SQLite & JSON FKs; `rec.with(f: v)` updates immutably.
 - `impl M { fn make(...) -> M { ... } fn area(self) -> Float { ... } }` — attach static methods (`M.make(...)`) and instance methods (`value.area()`, with `self` as first parameter) to any declared `model` or `enum` (`E0150` unknown type, `E0151` duplicate/collision); supports chaining, named arguments, `uses [...]`, cross-file imports, and all targets including `--target c`.
+- `trait Printable { fn label(self) -> String  fn badge(self) -> String { "[{self.label()}]" } }` and `impl Printable for User { fn label(self) -> String { self.name } }` — declare reusable behavioral contracts with required methods and optional default method bodies, and constrain generic functions with `<T: Printable>` or `<T: Printable + Billable>` (`E0152` unknown trait, `E0153` missing method, `E0154` signature mismatch, `E0155` unsatisfied bound/duplicate impl). Monomorphized statically at compile time with zero dispatch overhead across JS, WASM, Rust, Zig, and C11.
+- Package registries: `onza pkg search [query] [--registry dir|url]`, `onza pkg info <pkg> [--registry dir|url]`, `onza pkg publish <dir> --registry ./registry` (generates `index.json`), `onza add <pkg> --registry https://... --version x.y.z` (verifies SHA-256 digest before unpacking), and `onza pkg audit --locked`.
 - `fn f(a: T) -> R [uses [...]] [requires expr] { ... }` | `extern fn f(...) -> R from "./mod.mjs" | "node:crypto" | "npm:pkg" | "@scope/pkg" uses [...]` (first-class Node/Bun built-ins and npm packages with ESM + CommonJS default fallback; `node:*` requires `server.*` effects)
 - `service S { @get "/api/x/:id" @cache 30 @rate_limit 120 fn get_x(id: String) -> Result<X, String> ...; @post "/webhooks/hook" fn hook(body: String) ...; @every 60 fn tick() ...; @cron "0 9 * * *" fn daily() ... }` -> exposes typed RPC (`POST /_aether/rpc/S/m`), declarative HTTP REST/Webhook routes (`@get|@post|@put|@patch|@delete`), auto OpenAPI 3.1 (`/_aether/openapi.json` + `/_aether/docs`), a JSON body that fills the parameters by name (`{"title": "Tea"}` for `fn add(title: String)`; a lone `body: String` parameter receives the raw body), sliding-window `@rate_limit N` (429), DB-write-invalidated `@cache N` (X-Onza-Cache), and background jobs (`@every`/`@cron`).
 - HTTP filters, middleware & error handler (Server, Edge & native C11): `@before ["/api/*"] fn f() [-> Result<Bool, String>]`, `@after ["/api/*"] fn f([status: Int])`, `@middleware fn guard() [-> Result<Bool, String>]` attached with `@use(guard, mw.other)` on a `service` or individual method, and `@on_error fn fmt(status: Int, message: String [, path: String]) -> ErrorModel`. Return `err("401: msg")` (or any `4xx:`/`5xx:` prefix) to reject with that HTTP status — no manual `next()` chain.
@@ -865,10 +867,96 @@ test "catalog raw SQL and insert" {
 }"#,
       callout: "Build a single native binary with `onza build app.oz --target c --minify` or a ~10 MB Alpine container with `onza deploy app.oz --native --out deploy`. Switch SQLite WAL to pooled PostgreSQL at runtime via `ONZA_POSTGRES_URL` + `ONZA_PG_POOL=16` (see guides/09-apis-and-databases.md).",
       highlights: [
-        "Native C11 (--target c): kqueue/epoll + SO_REUSEPORT, lock-free SQLITE_OPEN_NOMUTEX WAL, 64-shard @cache, 6.9 ms warm boot, db.sql/db.exec, @worker/@every/queue.*, net.get/net.post (libcurl), and /_onza/upload + /_onza/files/:key",
+        "Native C11 (--target c): kqueue/epoll + SO_REUSEPORT, lock-free SQLITE_OPEN_NOMUTEX WAL, 64-shard @cache, 6.9 ms warm boot, db.sql/db.exec, @worker/@every/@cron/queue.*, RFC 6455 WebSockets (on_channel/realtime.*), net.get/net.post, ai.*, and /_onza/upload + /_onza/files/:key",
         "Zero-toolchain machine code (--target bin): pure-Rust ARM64 Mach-O / ELF64 / PE32+ (~16 KB, beats Go on CPU compute)",
         "Polyglot databases: --target server (SQLite WAL + @db), --target postgres, --target mariadb, --target mongo",
-        "Built-in observability: /_onza/health?deep=1&dns=localhost, /_onza/metrics, /_onza/queues, X-Request-Id, Server-Timing, X-Onza-Cache, X-Onza-Render, ONZA_LOG=json"
+        "Built-in observability: /_onza/health?deep=1&dns=localhost, /_onza/metrics, /_onza/queues, /_onza/ws/stats, X-Request-Id, Server-Timing, X-Onza-Cache, X-Onza-Render, ONZA_LOG=json"
+      ]
+    ),
+    DocSection(
+      id: "sec-traits",
+      slug: "traits",
+      num: "16",
+      title: "Traits, impl & Polymorphism",
+      eyebrow: "16 · ZERO-COST ABSTRACTIONS",
+      lead: "Attach methods to models and enums with impl, define reusable behavioral contracts with trait (including default method bodies), and write generic functions constrained by <T: TraitA + TraitB> with compile-time static monomorphization across JS and Native C11.",
+      snippet_title: "traits.oz · trait default methods, impl Trait for Type & multi-trait bounds",
+      snippet_lang: "oz",
+      snippet_code: r#"trait Printable {
+  fn label(self) -> String
+  fn badge(self) -> String {
+    "[{self.label()}]"
+  }
+}
+
+trait Billable {
+  fn cents(self) -> Int
+}
+
+model Plan {
+  name: String
+  cents: Int
+}
+
+impl Printable for Plan {
+  fn label(self) -> String { self.name }
+}
+
+impl Billable for Plan {
+  fn cents(self) -> Int { self.cents }
+}
+
+fn summarize<T: Printable + Billable>(item: T) -> String {
+  "{item.badge()} = {item.cents()}c"
+}
+
+test "traits and multi-bound generics" {
+  let pro = Plan(name: "Pro", cents: 2900)
+  assert(summarize(pro) == "[Pro] = 2900c")
+}"#,
+      callout: "Traits are monomorphized statically at compile time with zero runtime overhead on JS, WASM, Rust, Zig, and Native C11 (see guides/13-traits-and-abstractions.md).",
+      highlights: [
+        "Declare required signatures and optional default method bodies inside trait Name \{ ... \}",
+        "Implement traits for models and enums via impl Trait for Type \{ ... \} (E0152-E0155 static verification)",
+        "Constrain generic functions with <T: Trait> or <T: A + B>, including cross-file imported traits",
+        "Full LSP support: hover signatures, document outline, go-to-definition, references, rename, and dot-completion"
+      ]
+    ),
+    DocSection(
+      id: "sec-ecosystem",
+      slug: "ecosystem",
+      num: "17",
+      title: "Packages, Registry & Community",
+      eyebrow: "17 · CAPABILITY-AUDITED ECOSYSTEM",
+      lead: "Zero postinstall scripts, compile-time capability sandboxing (E0309), SHA-256 verified local and HTTP/HTTPS registries, 6 official onza-* packages, a self-hostable registry built in .oz, and full open-source community tooling.",
+      snippet_title: "registry_pkg.oz · Pure capability-sandboxed library with tests",
+      snippet_lang: "oz",
+      snippet_code: r#"model Money {
+  cents: Int
+  currency: String
+}
+
+impl Money {
+  fn usd(cents: Int) -> Money {
+    Money(cents: cents, currency: "USD")
+  }
+
+  fn apply_discount(self, pct: Int) -> Money {
+    let off = round((self.cents * pct) / 100)
+    Money(cents: self.cents - off, currency: self.currency)
+  }
+}
+
+test "pure money package logic" {
+  let m = Money.usd(2500).apply_discount(20)
+  assert(m.cents == 2000)
+}"#,
+      callout: "Search packages with `onza pkg search --registry packages`, inspect permissions with `onza pkg info onza-money`, install from HTTP/HTTPS with `onza add pkg --registry https://... --version 1.0.0`, and lock-audit in CI with `onza pkg audit --locked` (see guides/14-packages-and-registry.md & guides/17-community-and-v180.md).",
+      highlights: [
+        "6 official audited packages in packages/: onza-validate, onza-money, onza-datetime, onza-http, onza-auth (all pure []), and onza-ui ([ui])",
+        "HTTP/HTTPS registries verify SHA-256 integrity digests before unpacking any archive into cache",
+        "Self-hostable Onza Package Registry (apps/onza-registry/app.oz) compiles to a single native C11 binary",
+        "Community-ready: CONTRIBUTING.md, SECURITY.md, ROADMAP.md, Homebrew formula, and VS Code/Cursor v1.8.0 extension"
       ]
     )
   ]
@@ -1039,8 +1127,10 @@ fn all_cli_commands(spanish: Bool) -> List<CliCommand> {
     CliCommand(id: "migrate", cmd: "onza migrate", example: r##"onza migrate --from old.oz --json"##, summary: if spanish { r##"Genera esquemas SQL/MongoDB o compara dos versiones"## } else { r##"Generate SQL/MongoDB schemas or compare two versions"## }),
     CliCommand(id: "sdk", cmd: "onza sdk", example: r##"onza sdk --lang python --out sdk"##, summary: if spanish { r##"Genera un cliente tipado"## } else { r##"Generate a typed client"## }),
     CliCommand(id: "deploy", cmd: "onza deploy", example: r##"onza deploy --native --out deploy"##, summary: if spanish { r##"Genera archivos de despliegue locales"## } else { r##"Generate deployment files locally"## }),
-    CliCommand(id: "add", cmd: "onza add", example: r##"onza add utils --path ../utils"##, summary: if spanish { r##"Agrega una dependencia desde una carpeta, Git o un registro local"## } else { r##"Add a dependency from a folder, Git or a local registry"## }),
+    CliCommand(id: "add", cmd: "onza add", example: r##"onza add utils --path ../utils"##, summary: if spanish { r##"Agrega una dependencia desde una carpeta, Git o registro (local/HTTP)"## } else { r##"Add a dependency from a folder, Git or registry (local/HTTP)"## }),
     CliCommand(id: "install", cmd: "onza install", example: r##"onza install"##, summary: if spanish { r##"Instala las dependencias del proyecto"## } else { r##"Restore project dependencies"## }),
+    CliCommand(id: "pkg search", cmd: "onza pkg search", example: r##"onza pkg search money"##, summary: if spanish { r##"Busca paquetes en un registro local o HTTP"## } else { r##"Search packages in a local or HTTP registry"## }),
+    CliCommand(id: "pkg info", cmd: "onza pkg info", example: r##"onza pkg info onza-money"##, summary: if spanish { r##"Muestra permisos, versiones e integridad de un paquete"## } else { r##"Show permissions, versions, and integrity for a package"## }),
     CliCommand(id: "pkg audit", cmd: "onza pkg audit", example: r##"onza pkg audit --json"##, summary: if spanish { r##"Revisa permisos e integridad de las dependencias"## } else { r##"Check dependency permissions and integrity"## }),
     CliCommand(id: "pkg publish", cmd: "onza pkg publish", example: r##"onza pkg publish utils --registry ./registry"##, summary: if spanish { r##"Guarda una versión en un registro local"## } else { r##"Save a version to a local registry"## }),
     CliCommand(id: "pkg pack", cmd: "onza pkg pack", example: r##"onza pkg pack --dry-run"##, summary: if spanish { r##"Empaqueta la biblioteca"## } else { r##"Create a package archive"## }),

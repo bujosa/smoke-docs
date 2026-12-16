@@ -56,9 +56,9 @@ service DocsApi {
   }
 }
 
-test "all 15 documentation sections exist with syntax snippets" {
+test "all 17 documentation sections exist with syntax snippets" {
   let secs = all_sections()
-  assert secs.len() == 15
+  assert secs.len() == 17
   assert secs.all((s) => !s.snippet_code.is_empty() && !s.highlights.is_empty())
 }
 
@@ -108,7 +108,7 @@ test "error code filter matches E0301 and E0120 accurately" {
 
 test "Spanish navigation keeps each route and its searchable content" {
   let secs = all_sections().map((s) => section_es(s))
-  assert secs.len() == 15
+  assert secs.len() == 17
   assert secs.all((s) => !s.title.is_empty() && !s.highlights.is_empty() && !s.snippet_code.is_empty())
   assert secs.all((s) => all_sections()[section_index(s.slug)].slug == s.slug)
   assert search_in(secs, " PERMISOS ", true).any((s) => s.slug == "effects")
@@ -117,6 +117,8 @@ test "Spanish navigation keeps each route and its searchable content" {
   assert search_in(secs, "@before", true).any((s) => s.slug == "middleware")
   assert search_in(secs, "Expo", true).any((s) => s.slug == "mobile")
   assert search_in(secs, "PostgreSQL", true).any((s) => s.slug == "native")
+  assert search_in(secs, "trait", true).any((s) => s.slug == "traits")
+  assert search_in(secs, "onza-money", true).any((s) => s.slug == "ecosystem")
   assert all_cli_commands(true).any((c) => c.cmd == "onza new" && c.summary.contains("Crea"))
 }
 

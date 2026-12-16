@@ -20,5 +20,5 @@ fi
 cp llms.txt dist/web/
 # Keep llms.txt links usable when the static web directory is copied on its own.
 mkdir -p dist/web/guides
-cp guides/0[0-9]-*.md guides/10-*.md dist/web/guides/
+cp guides/0[0-9]-*.md guides/1[0-7]-*.md dist/web/guides/
 node scripts/offline.mjs

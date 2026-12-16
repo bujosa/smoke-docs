@@ -33,8 +33,10 @@ In a project folder, omit `[file.oz]` to use the entry from `onza.json`. Apps de
 | `onza migrate [file.oz]` | `--from old.oz` `--dialect sqlite\|postgres\|mysql\|mariadb\|mongo` `--out path` `--json` | Generate SQL/MongoDB schemas or compare two versions |
 | `onza sdk [file.oz]` | `--lang ts\|python` `--out path` | Generate a typed client |
 | `onza deploy [file.oz]` | `--out deploy` `--name app` `--native` `--json` | Generate deployment files locally |
-| `onza add <package>` | `--path dir` `--git url` `--registry dir` `--version x.y.z` `--rev ref` `--tag tag` `--branch branch` `--permissions a,b` `--dir project` | Add a dependency from a folder, Git or a local registry |
+| `onza add <package>` | `--path dir` `--git url` `--registry dir\|url` `--version x.y.z` `--rev ref` `--tag tag` `--branch branch` `--permissions a,b` `--dir project` | Add a dependency from a folder, Git or registry (local/HTTP) |
 | `onza install [dir]` | — | Restore project dependencies |
+| `onza pkg search [query]` | `--registry dir\|url` `--json` | Search packages in a local or HTTP registry |
+| `onza pkg info <package>` | `--registry dir\|url` `--json` | Show permissions, versions, and integrity for a package |
 | `onza pkg audit [dir]` | `--locked` `--json` | Check dependency permissions and integrity |
 | `onza pkg publish [dir]` | `--registry dir` | Save a version to a local registry |
 | `onza pkg pack [dir]` | `--out file.tar.gz` `--dry-run` `--json` | Create a package archive |

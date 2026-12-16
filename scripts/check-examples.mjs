@@ -31,7 +31,7 @@ try {
   for (const [i, [, , source]] of sections.entries()) check("section " + (i + 1), source);
   for (const [i, [, , source]] of presets.entries()) check("preset " + (i + 1), source);
   const guides = new URL("../guides/", import.meta.url);
-  for (const file of readdirSync(guides).filter(name => /^(?:0[0-9]|10)-.*\.md$/.test(name)).sort()) {
+  for (const file of readdirSync(guides).filter(name => /^(?:0[0-9]|1[0-7])-.*\.md$/.test(name)).sort()) {
     const text = readFileSync(new URL(file, guides), "utf8");
     const examples = [...text.matchAll(/^```(?:oz|onza)\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
     if (examples.length !== (text.match(/^```(?:oz|onza)\b/gm) || []).length) {
