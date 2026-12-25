@@ -1,28 +1,28 @@
-# Building Web Apps with Onza
+# Building Web Apps with Smoke
 
-Onza compiles reactive `.oz` views into zero-dependency JavaScript, pruned CSS, server-rendered HTML (**True SSR + in-place hydration**), and pure-Rust **Source Map v3** files — or embeds the entire SPA inside a single **Native C11 binary** (`--target c`).
+Smoke compiles reactive `.smoke` views into zero-dependency JavaScript, pruned CSS, server-rendered HTML (**True SSR + in-place hydration**), and pure-Rust **Source Map v3** files — or embeds the entire SPA inside a single **Native C11 binary** (`--target c`).
 
 ## 1. Create a Web Project
 
 ```sh
-onza new web storefront
+smoke new web storefront
 cd storefront
-onza dev
+smoke dev
 ```
 
 Or create a full-stack app (SQLite database + REST API + reactive Web UI + Expo Mobile) in one command:
 
 ```sh
-onza new simple tasks
+smoke new simple tasks
 cd tasks
-onza dev
+smoke dev
 ```
 
 ## 2. Reactive Views, State, Derived Values & Live Updates
 
 A `view` declares local reactive `state`, memoized `derived` values, lifecycle hooks (`on_mount`, `on_live`), and a declarative `render` tree.
 
-```oz
+```smoke
 model Release {
   id: String
   name: String
@@ -46,7 +46,7 @@ service Releases {
   }
 }
 
-theme JaguarWeb {
+theme EmberWeb {
   primary: "#F59E0B"
   background: "#0B0D12"
   font: "system"
@@ -91,7 +91,7 @@ view ReleaseBoard() uses [ui, net] {
   on_live [Release] { reload() }
 
   render {
-    Page(title: "Onza Releases", width: "lg", theme: "JaguarWeb") {
+    Page(title: "Smoke Releases", width: "lg", theme: "EmberWeb") {
       Column(gap: 16) {
         Row(justify: "between", align: "center") {
           Heading("Releases ({visible.len()})")
@@ -125,13 +125,13 @@ route "/" -> ReleaseBoard
 ### Controlling Page Width & Custom CSS
 
 - Set `Page(width: "full" | "wide" | "lg" | "md" | "sm")` for edge-to-edge dashboards (`"full"`), widescreen layouts (`"wide"`), or centered reading widths (`"md"`). Invalid width strings are rejected at compile time.
-- Attach a local stylesheet with `import "./styles.css"` and pass `class: "hero-card"` on any UI component. `onza dev` hot-reloads CSS without restarting the server.
+- Attach a local stylesheet with `import "./styles.css"` and pass `class: "hero-card"` on any UI component. `smoke dev` hot-reloads CSS without restarting the server.
 
 ## 3. Multi-Page Routing, Optimistic UI & Real-Time Channels
 
 Map URL paths directly to views using `route`, wrap instant UI updates in `optimistic { ... }`, and stream real-time messages via `on_channel`:
 
-```oz
+```smoke
 view HomePage() uses [ui] {
   state likes: Int = 0
 
@@ -143,7 +143,7 @@ view HomePage() uses [ui] {
   render {
     Page(title: "Home", width: "md", theme: "focus") {
       Column(gap: 12) {
-        Heading("Welcome to Onza")
+        Heading("Welcome to Smoke")
         Text("Likes: {likes}")
         Row(gap: 8) {
           Button(label: "Like", variant: "primary", on_click: like)
@@ -158,7 +158,7 @@ view AboutPage() uses [ui] {
   render {
     Page(title: "About", width: "md", theme: "focus") {
       Column(gap: 12) {
-        Heading("About Onza")
+        Heading("About Smoke")
         Text("Zero-dependency full-stack compiler for Web, Mobile, Edge, and Native C11.")
         Link(label: "Back home", to: "/")
       }
@@ -174,13 +174,13 @@ route "/about" -> AboutPage
 
 Use `Canvas`, `Shader`, `Particles`, `Landscape`, and `Motion` for hardware-smooth interactive visuals — and export a standalone zero-server HTML file with `--target html`:
 
-```oz
-view JaguarPulse() uses [ui] {
+```smoke
+view EmberPulse() uses [ui] {
   state paused: Bool = false
   fn toggle() uses [ui] { paused = !paused }
 
   render {
-    Page(title: "Jaguar Pulse", width: "md", theme: "focus") {
+    Page(title: "Ember Pulse", width: "md", theme: "focus") {
       Column(gap: 12) {
         Canvas(width: 800, height: 320, duration: 5000, fps: 30, paused: paused) {
           Shader(kind: "aurora", color: "#0B0D12", accent: "#F59E0B")
@@ -192,22 +192,22 @@ view JaguarPulse() uses [ui] {
   }
 }
 
-route "/" -> JaguarPulse
+route "/" -> EmberPulse
 ```
 
 ```sh
-onza build pulse.oz --target html --minify      # Single self-contained dist/html/index.html
-onza video pulse.oz --out clip.mp4              # Render Canvas/Landscape directly to MP4
+smoke build pulse.smoke --target html --minify      # Single self-contained dist/html/index.html
+smoke video pulse.smoke --out clip.mp4              # Render Canvas/Landscape directly to MP4
 ```
 
 ## 5. True SSR, Hydration, Source Maps & Native C11 Deployment
 
 | Target | Command | Output |
 |---|---|---|
-| **Static Web SPA** | `onza build --target web --minify` | `dist/web/` (`index.html`, pruned `app.js`, `styles.css`, `app.js.map`) |
-| **Full-Stack Node/Bun + True SSR** | `onza build --target all --minify` | `dist/server/server.mjs` + `ssr.mjs` (`X-Onza-Render: server`, in-place hydration) |
-| **Single-Binary Native C11 Web + API** | `onza build --target c --minify` | `dist/c/main` (pre-gzipped embedded SPA + API + SSE + SQLite WAL, `~3 MB` RSS) |
-| **Edge Worker (Cloudflare / Deno)** | `onza build --target edge --minify` | `dist/edge/worker.mjs` (Web-Standard Fetch, zero `node:*` imports) |
-| **Single-File Offline HTML** | `onza build --target html --minify` | `dist/html/index.html` |
+| **Static Web SPA** | `smoke build --target web --minify` | `dist/web/` (`index.html`, pruned `app.js`, `styles.css`, `app.js.map`) |
+| **Full-Stack Node/Bun + True SSR** | `smoke build --target all --minify` | `dist/server/server.mjs` + `ssr.mjs` (`X-Smoke-Render: server`, in-place hydration) |
+| **Single-Binary Native C11 Web + API** | `smoke build --target c --minify` | `dist/c/main` (pre-gzipped embedded SPA + API + SSE + SQLite WAL, `~3 MB` RSS) |
+| **Edge Worker (Cloudflare / Deno)** | `smoke build --target edge --minify` | `dist/edge/worker.mjs` (Web-Standard Fetch, zero `node:*` imports) |
+| **Single-File Offline HTML** | `smoke build --target html --minify` | `dist/html/index.html` |
 
-Set `AETHER_SSR=0` (or `ONZA_SSR=0`) to disable server-side rendering if you want pure client rendering on Node/Bun.
+Set `SMOKE_SSR=0` (or `SMOKE_SSR=0`) to disable server-side rendering if you want pure client rendering on Node/Bun.

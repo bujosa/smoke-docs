@@ -1,14 +1,14 @@
-// Regenerate the Onza reference data used by the portal, its API and the Markdown guides.
+// Regenerate the Smoke reference data used by the portal, its API and the Markdown guides.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const run = (args, input) =>
-  execFileSync(process.env.ONZA_BIN || "onza", args, { input, encoding: "utf8" });
+  execFileSync(process.env.SMOKE_BIN || "smoke", args, { input, encoding: "utf8" });
 const { commands } = JSON.parse(run(["help", "--json"]));
 const es = JSON.parse(run(["help", "--es", "--json"])).commands;
 const translations = new Map(es.map(c => [c.name, c.summary]));
 const starters = commands.find(c => c.name === "new")?.templates;
-if (!starters?.length) throw new Error("Use an Onza compiler with `onza new --list` support.");
+if (!starters?.length) throw new Error("Use a Smoke compiler with `smoke new --list` support.");
 const localized = JSON.parse(run(["new", "--list", "--es", "--json"])).templates;
 const summaries = new Map(localized.map(c => [c.name, c.summary]));
 const { components } = JSON.parse(run(["help", "ui", "--json"]));
@@ -40,19 +40,19 @@ function literal(value) {
 function list(items, format) {
   return "\n  [\n    " + items.map(format).join(",\n    ") + "\n  ]\n";
 }
-const data = "docs/content.oz";
-const icon = readFileSync(new URL("../docs/onza-symbol-dark.svg", import.meta.url), "utf8");
-replace(data, "fn onza_icon() -> String {\n", "\n}\n",
-  "  " + literal("data:image/svg+xml," + encodeURIComponent(icon)));
-if (!tools.some(t => t.name === "onza_verify")) throw new Error("Use the Onza compiler binary.");
+const data = "docs/content.smoke";
+const logo = readFileSync(new URL("../docs/smoke-dark.svg", import.meta.url), "utf8");
+replace(data, "fn smoke_logo() -> String {\n", "\n}\n",
+  "  " + literal("data:image/svg+xml," + encodeURIComponent(logo)));
+if (!tools.some(t => t.name === "smoke_verify")) throw new Error("Use the Smoke compiler binary.");
 // Spec snippets contain standalone closing braces. Stop at the next declaration.
-replace(data, "fn ai_spec() -> String {\n", "\n}\n\nfn onza_icon() -> String {", "  " + literal(spec));
+replace(data, "fn ai_spec() -> String {\n", "\n}\n\nfn smoke_logo() -> String {", "  " + literal(spec));
 replace(data, "fn starter_commands(spanish: Bool) -> List<CliCommand> {", "}\n\nfn all_cli_commands",
   list(starters, c => 'CliCommand(id: ' + literal(c.name) + ', cmd: ' + literal(c.edit) +
     ', example: ' + literal(c.example) + ', summary: if spanish { ' +
     literal(summaries.get(c.name)) + ' } else { ' + literal(c.summary) + ' })'));
 replace(data, "fn all_cli_commands(spanish: Bool) -> List<CliCommand> {", "}\n\nfn all_mcp_tools",
-  list(commands, c => 'CliCommand(id: "' + c.name + '", cmd: "onza ' + c.name +
+  list(commands, c => 'CliCommand(id: "' + c.name + '", cmd: "smoke ' + c.name +
     '", example: ' + literal(c.example) + ', summary: if spanish { ' + literal(translations.get(c.name)) + ' } else { ' + literal(c.summary) + ' })'));
 replace(data, "fn all_mcp_tools() -> List<McpToolEntry> {", "}\n\nfn all_error_codes",
   list(tools, t => 'McpToolEntry(id: "' + t.name + '", name: "' + t.name +
@@ -62,14 +62,14 @@ const code = value => String.fromCharCode(96) + value.replaceAll("|", "\\|") + S
 replace("guides/01-getting-started.md", "<!-- starters -->", "<!-- /starters -->",
   "\n| Starter | Command | First file to edit | Build target |\n|---|---|---|---|\n" +
   starters.map(c => "| " + c.summary + " | " + code(c.example) + " | " + code(c.edit) +
-    " | " + code(c.target || "onza pkg pack") + " |").join("\n") + "\n");
+    " | " + code(c.target || "smoke pkg pack") + " |").join("\n") + "\n");
 replace("guides/04-ui-components.md", "<!-- components -->", "<!-- /components -->",
   "\n| Component | Accepted properties |\n|---|---|\n" +
   components.sort((a, b) => a.name.localeCompare(b.name, "en")).map(c =>
     "| " + code(c.name) + " | " + c.props.map(code).join(", ") + " |").join("\n") + "\n");
 replace("guides/06-cli-reference.md", "<!-- commands -->", "<!-- /commands -->",
   "\n| Command | Options | Purpose |\n|---|---|---|\n" +
-  commands.map(c => "| " + code(("onza " + c.name + " " + c.input).trim()) +
+  commands.map(c => "| " + code(("smoke " + c.name + " " + c.input).trim()) +
     " | " + (c.options.map(code).join(" ") || "—") + " | " + c.summary + " |").join("\n") + "\n");
 replace("guides/05-ai-agent-protocol.md", "<!-- tools -->", "<!-- /tools -->",
   "\n| MCP tool | Purpose |\n|---|---|\n" +

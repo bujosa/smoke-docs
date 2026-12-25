@@ -1,39 +1,61 @@
-# Onza Documentation (`onza-docs`)
+# Smoke documentation
 
-Official documentation portal, interactive playground, verified Markdown guides, and AI-agent `llms.txt` for **Onza (`.oz`) v1.8.0** — written 100% in Onza itself.
+The guides of [Smoke](https://github.com/bujosa/smoke) and their portal, which is written in Smoke. This edition is for version 1.10.0.
 
-## Verified Guides (`guides/`)
+## Guides
 
-| Guide | Topic |
-| --- | --- |
-| [`00-primeros-pasos.md`](guides/00-primeros-pasos.md) | Primeros pasos en español |
-| [`01-getting-started.md`](guides/01-getting-started.md) | First app & starter templates |
-| [`02-language-guide.md`](guides/02-language-guide.md) | Language syntax, models, enums, `impl`, SQLite & REPL |
-| [`03-effects-and-boundaries.md`](guides/03-effects-and-boundaries.md) | Capability effects (`uses [...]`) & client/server boundaries |
-| [`04-ui-components.md`](guides/04-ui-components.md) | Declarative UI primitives & properties |
-| [`05-ai-agent-protocol.md`](guides/05-ai-agent-protocol.md) | Built-in MCP server & AI-agent workflow |
-| [`06-cli-reference.md`](guides/06-cli-reference.md) | Complete CLI commands, flags & diagnostic codes |
-| [`07-web-apps.md`](guides/07-web-apps.md) | Reactive Web SPAs, True SSR, hydration & Canvas animations |
-| [`08-mobile-apps.md`](guides/08-mobile-apps.md) | iOS & Android mobile apps (Expo SDK 52) |
-| [`09-apis-and-databases.md`](guides/09-apis-and-databases.md) | REST APIs, multi-DB backends, raw SQL & Native C11 |
-| [`10-middleware-and-modules.md`](guides/10-middleware-and-modules.md) | Folder barrels & declarative HTTP middleware |
-| [`13-traits-and-abstractions.md`](guides/13-traits-and-abstractions.md) | `trait`, default methods, `impl Trait for Type` & generic bounds |
-| [`14-packages-and-registry.md`](guides/14-packages-and-registry.md) | Capability-audited packages, official `onza-*` kit & HTTP registries |
-| [`15-realtime-workers-and-cron.md`](guides/15-realtime-workers-and-cron.md) | RFC 6455 WebSockets (`on_channel`), `@worker`, `@cron` & Native AI |
-| [`16-production-cookbook.md`](guides/16-production-cookbook.md) | Production recipes (auth, multi-DB, raw SQL, parallel tasks, deploy) |
-| [`17-community-and-v180.md`](guides/17-community-and-v180.md) | Community hub, ecosystem repos & v1.8.0 release notes |
+**Start**
 
-## Build & Verify Locally
+- [Tu primera app, en español](guides/00-primeros-pasos.md)
+- [Your first app](guides/01-getting-started.md)
+- [Build an internal tool with Smokestack](guides/11-smokestack.md)
+- [Moving from Onza](guides/12-moving-from-onza.md)
 
-Every `.oz` snippet in `docs/content.oz` and every code block in `guides/` is compiled and tested automatically during build:
+**Language**
+
+- [Language guide](guides/02-language-guide.md)
+- [Effects and boundaries](guides/03-effects-and-boundaries.md)
+- [Methods and traits](guides/13-traits-and-abstractions.md)
+
+**Server**
+
+- [APIs and databases](guides/09-apis-and-databases.md)
+- [Middleware and folders](guides/10-middleware-and-modules.md)
+- [Live messages, workers and schedules](guides/15-realtime-workers-and-cron.md)
+- [Production cookbook](guides/16-production-cookbook.md)
+
+**Screens**
+
+- [Web apps](guides/07-web-apps.md)
+- [Phone apps](guides/08-mobile-apps.md)
+- [Components](guides/04-ui-components.md)
+
+**Tools**
+
+- [Commands and errors](guides/06-cli-reference.md)
+- [AI agents](guides/05-ai-agent-protocol.md)
+- [Packages and registries](guides/14-packages-and-registry.md)
+- [Releases and community](guides/17-releases-and-community.md)
+
+[`llms.txt`](llms.txt) is the reference for AI models.
+
+## The portal
+
+```sh
+smoke dev
+```
+
+The local portal can run the compiler on the samples of the playground. The published one lets you read and copy them.
+
+## Change something
+
+The lists of commands, components, starters and agent tools come from the compiler. After you edit a guide or update Smoke, run
 
 ```sh
 node scripts/sync-reference.mjs
 bash scripts/build.sh
 ```
 
-Or launch the interactive portal locally with live playground bridge:
+The build compiles every Smoke example in the portal and in the guides, and runs their tests. Set `SMOKE_BIN` to use a compiler that is not in your PATH.
 
-```sh
-onza dev
-```
+The fonts have the [SIL Open Font License](docs/FONTS.md).

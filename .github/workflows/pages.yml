@@ -1,4 +1,4 @@
-name: Deploy Onza Docs to GitHub Pages
+name: Deploy Smoke Docs to GitHub Pages
 
 on:
   push:
@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   deploy:
+    # GitHub Pages needs a public repository on the free plan.
+    if: ${{ !github.event.repository.private }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -23,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: Upload static Onza portal bundle
+      - name: Upload static Smoke portal bundle
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist/web

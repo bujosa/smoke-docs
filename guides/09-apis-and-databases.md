@@ -1,6 +1,6 @@
 # REST APIs, Multi-Database Backends & Native C11
 
-Onza compiles one typed `.oz` backend into:
+Smoke compiles one typed `.smoke` backend into:
 - **Zero-setup SQLite WAL** (`--target server`)
 - **Dedicated pooled PostgreSQL, MariaDB/MySQL, or MongoDB** (`--target postgres | mariadb | mongo`)
 - **Single-binary Native C11 + LLVM** (`--target c`, `6.9 ms` warm boot, lock-free SQLite WAL or pooled `libpq` PostgreSQL)
@@ -17,7 +17,7 @@ Declare database schemas directly on `model` types with compile-time validation:
 - `@check(expr)` (row invariant enforced on insert/update)
 - `@db("store")`, `@table("name")`, `@collection("name")` (polyglot per-model store routing)
 
-```oz
+```smoke
 model User {
   id: String
   @unique email: String
@@ -58,7 +58,7 @@ service Orders {
 }
 
 test "orders insert and lookup" {
-  let u = db.insert("User", User(id: "u1", email: "dev@onza.dev", name: "Ada", password_hash: "hash"))
+  let u = db.insert("User", User(id: "u1", email: "dev@example.com", name: "Ada", password_hash: "hash"))
   let created = Orders.create(u.id, 4900).unwrap()
   assert created.total_cents == 4900
   assert Orders.get_one(created.id).is_some()
@@ -69,7 +69,7 @@ test "orders insert and lookup" {
 
 Drop into parameterized SQL whenever you need custom joins, CTEs, or window functions. The compiler blocks mutating statements inside `db.sql` (`E0305`) and rewrites `?` placeholders to `$1, $2...` on PostgreSQL automatically.
 
-```oz
+```smoke
 model Product {
   id: String
   name: String
@@ -98,11 +98,11 @@ service Inventory {
 
 ## 3. Authentication, Queues & Scheduled Jobs
 
-- Use `@auth` or `@auth("admin")` for built-in HMAC-SHA256 Bearer token verification (`ONZA_AUTH_SECRET`).
-- Use `@worker "topic"` + `@retries 3` + `queue.enqueue("topic", payload)` for durable SQLite/PostgreSQL/MySQL/MongoDB background jobs (`/_onza/queues`).
+- Use `@auth` or `@auth("admin")` for built-in HMAC-SHA256 Bearer token verification (`SMOKE_AUTH_SECRET`).
+- Use `@worker "topic"` + `@retries 3` + `queue.enqueue("topic", payload)` for durable SQLite/PostgreSQL/MySQL/MongoDB background jobs (`/_smoke/queues`).
 - Use `@every 60` or `@cron "0 9 * * *"` for recurring server tasks.
 
-```oz
+```smoke
 model Article {
   id: String
   title: String
@@ -137,45 +137,45 @@ service Articles {
 
 ```sh
 # Dedicated database bundles (server.mjs + schema + package.json)
-onza build app.oz --target server --minify      # Zero-setup SQLite WAL + polyglot @db("store")
-onza build app.oz --target postgres --minify    # Pooled PostgreSQL (ONZA_POSTGRES_URL)
-onza build app.oz --target mariadb --minify     # Pooled MariaDB / MySQL 8+ (ONZA_MARIADB_URL)
-onza build app.oz --target mongo --minify       # MongoDB 6/7/8 + $jsonSchema (ONZA_MONGO_URL)
+smoke build app.smoke --target server --minify      # Zero-setup SQLite WAL + polyglot @db("store")
+smoke build app.smoke --target postgres --minify    # Pooled PostgreSQL (SMOKE_POSTGRES_URL)
+smoke build app.smoke --target mariadb --minify     # Pooled MariaDB / MySQL 8+ (SMOKE_MARIADB_URL)
+smoke build app.smoke --target mongo --minify       # MongoDB 6/7/8 + $jsonSchema (SMOKE_MONGO_URL)
 
 # Generate deterministic SQL/MongoDB schemas and incremental diff migrations
-onza migrate app.oz --dialect postgres --out schema.sql
-onza migrate v2.oz --from v1.oz --dialect sqlite --json
+smoke migrate app.smoke --dialect postgres --out schema.sql
+smoke migrate v2.smoke --from v1.smoke --dialect sqlite --json
 
 # Export OpenAPI 3.1 + typed TypeScript or Python client SDKs
-onza openapi app.oz --out openapi.json
-onza sdk app.oz --lang ts --out sdk/client.ts
-onza sdk app.oz --lang python --out sdk/client.py
+smoke openapi app.smoke --out openapi.json
+smoke sdk app.smoke --lang ts --out sdk/client.ts
+smoke sdk app.smoke --lang python --out sdk/client.py
 ```
 
 ## 5. Single-Binary Native C11 & Docker Deploy
 
-Compile REST/RPC APIs (and full-stack Web + API apps) straight to a `68 KB–250 KB` native C11 binary with a multi-core `kqueue`/`epoll` reactor, lock-free `SQLITE_OPEN_NOMUTEX` WAL readers, 64-shard `@cache` (`X-Onza-Cache`), native `db.sql`/`db.exec`, native `@worker` + `@every` + `queue.*` background thread, native `net.get`/`net.post` (`dlopen` `libcurl`), native binary & multipart file uploads (`/_onza/upload` + `/_onza/files/:key`, `ONZA_UPLOAD_ACCESS=private`), and optional pooled `libpq` PostgreSQL:
+Compile REST/RPC APIs (and full-stack Web + API apps) straight to a `68 KB–250 KB` native C11 binary with a multi-core `kqueue`/`epoll` reactor, lock-free `SQLITE_OPEN_NOMUTEX` WAL readers, 64-shard `@cache` (`X-Smoke-Cache`), native `db.sql`/`db.exec`, native `@worker` + `@every` + `queue.*` background thread, native `net.get`/`net.post` (`dlopen` `libcurl`), native binary & multipart file uploads (`/_smoke/upload` + `/_smoke/files/:key`, `SMOKE_UPLOAD_ACCESS=private`), and optional pooled `libpq` PostgreSQL:
 
 ```sh
-onza build app.oz --target c --minify
-PORT=3000 ONZA_DATA_DIR=./.onza-data ./dist/c/main
+smoke build app.smoke --target c --minify
+PORT=3000 SMOKE_DATA_DIR=./.smoke-data ./dist/c/main
 
 # Switch the SAME C11 binary to PostgreSQL at runtime:
-ONZA_POSTGRES_URL="postgres://user:pass@localhost/app" ONZA_PG_POOL=16 ./dist/c/main
+SMOKE_POSTGRES_URL="postgres://user:pass@localhost/app" SMOKE_PG_POOL=16 ./dist/c/main
 
 # Disable background workers / @every timers on web-only replicas:
-ONZA_DISABLE_JOBS=1 ./dist/c/main
+SMOKE_DISABLE_JOBS=1 ./dist/c/main
 
 # Generate a ~10 MB multi-stage Alpine native container + fly.toml + render.yaml
-onza deploy app.oz --native --out deploy
+smoke deploy app.smoke --native --out deploy
 ```
 
 ### Built-In Observability & Platform Endpoints
 
 Every server (JS, Edge, and Native C11) exposes:
-- `GET /_onza/health` and `GET /_onza/health?deep=1&dns=localhost` (live DB ping + DNS resolution)
-- `GET /_onza/metrics` (JSON request, error, cache, rate-limit, and DB write counters)
-- `GET /_onza/queues` (pending, dead-letter, completed counts, and registered `@worker` topics)
-- `POST /_onza/upload` & `GET /_onza/files/:key` (raw binary & `multipart/form-data` uploads; set `ONZA_UPLOAD_ACCESS=private` for per-user Bearer protection)
-- `GET /_onza/openapi.json` and `GET /_onza/docs` (interactive API explorer)
-- `X-Request-Id`, `Server-Timing`, `X-Onza-Cache`, and `X-Onza-Render` headers, plus structured JSON logs via `ONZA_LOG=json`.
+- `GET /_smoke/health` and `GET /_smoke/health?deep=1&dns=localhost` (live DB ping + DNS resolution)
+- `GET /_smoke/metrics` (JSON request, error, cache, rate-limit, and DB write counters)
+- `GET /_smoke/queues` (pending, dead-letter, completed counts, and registered `@worker` topics)
+- `POST /_smoke/upload` & `GET /_smoke/files/:key` (raw binary & `multipart/form-data` uploads; set `SMOKE_UPLOAD_ACCESS=private` for per-user Bearer protection)
+- `GET /_smoke/openapi.json` and `GET /_smoke/docs` (interactive API explorer)
+- `X-Request-Id`, `Server-Timing`, `X-Smoke-Cache`, and `X-Smoke-Render` headers, plus structured JSON logs via `SMOKE_LOG=json`.

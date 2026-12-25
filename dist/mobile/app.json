@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Onza · Docs & Playground",
-    "slug": "onza-docs-playground",
+    "name": "Smoke documentation",
+    "slug": "smoke-documentation",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",

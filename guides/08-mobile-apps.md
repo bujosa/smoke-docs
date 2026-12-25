@@ -1,15 +1,15 @@
-# Building Mobile Apps (iOS & Android) with Onza
+# Building Mobile Apps (iOS & Android) with Smoke
 
-Onza compiles `.oz` views directly into a ready-to-run **React Native / Expo SDK 52** project (`dist/mobile/App.tsx`, `onza-runtime.js`, `package.json`, `app.json`, `tsconfig.json`) sharing the exact same models, validation rules, themes, and typed RPC/REST services as your backend and web app.
+Smoke compiles `.smoke` views directly into a ready-to-run **React Native / Expo SDK 52** project (`dist/mobile/App.tsx`, `smoke-runtime.js`, `package.json`, `app.json`, `tsconfig.json`) sharing the exact same models, validation rules, themes, and typed RPC/REST services as your backend and web app.
 
 ## 1. Create a Mobile Project
 
-Start from the built-in mobile template (or `onza new fullstack` to share one backend across Web + iOS + Android):
+Start from the built-in mobile template (or `smoke new fullstack` to share one backend across Web + iOS + Android):
 
 ```sh
-onza new mobile tracker
+smoke new mobile tracker
 cd tracker
-onza build --target mobile --minify
+smoke build --target mobile --minify
 ```
 
 Then run it in **Expo Go** (SDK 52), **iOS Simulator**, or **Android Emulator**:
@@ -25,15 +25,15 @@ npm start
 
 ## 2. Connecting Mobile to Your Backend API
 
-During local development, the generated mobile runtime defaults to `http://localhost:3000` on iOS Simulator and `http://10.0.2.2:3000` on Android Emulator. For a physical phone on Wi-Fi or a deployed server, set `EXPO_PUBLIC_ONZA_API_URL` before starting Expo:
+During local development, the generated mobile runtime defaults to `http://localhost:3000` on iOS Simulator and `http://10.0.2.2:3000` on Android Emulator. For a physical phone on Wi-Fi or a deployed server, set `EXPO_PUBLIC_SMOKE_API_URL` before starting Expo:
 
 ```sh
-# Terminal 1 — start your Onza backend (Node/Bun or Native C11)
-onza dev
+# Terminal 1 — start your Smoke backend (Node/Bun or Native C11)
+smoke dev
 
 # Terminal 2 — launch Expo pointed at your machine's LAN IP or production URL
 cd dist/mobile
-EXPO_PUBLIC_ONZA_API_URL="http://192.168.1.50:3000" npm start
+EXPO_PUBLIC_SMOKE_API_URL="http://192.168.1.50:3000" npm start
 ```
 
 Never place secret API keys or database credentials in `EXPO_PUBLIC_*` variables — keep secrets in server-side `service` handlers.
@@ -42,7 +42,7 @@ Never place secret API keys or database credentials in `EXPO_PUBLIC_*` variables
 
 Declare mobile hardware capabilities (`device.haptics`, `device.camera`, `device.gps`, `device.biometrics`, `device.push`) in `uses [...]`. The compiler statically guarantees they can only be called from client/mobile views — never from server services.
 
-```oz
+```smoke
 model Habit {
   id: String
   name: String
@@ -77,7 +77,7 @@ service Habits {
   }
 }
 
-theme JaguarMobile {
+theme EmberMobile {
   primary: "#F59E0B"
   background: "#0B0D12"
   font: "system"
@@ -133,7 +133,7 @@ view HabitTracker() uses [ui, net, device.haptics] {
   on_mount { load() }
 
   render {
-    Page(title: "Habits", theme: "JaguarMobile") {
+    Page(title: "Habits", theme: "EmberMobile") {
       Column(gap: 14) {
         Row(justify: "between", align: "center") {
           Heading("Daily Habits")
@@ -170,9 +170,9 @@ route "/" -> HabitTracker
 
 ## 4. Multi-Screen Navigation, Auth Tokens & File Uploads
 
-- **Navigation**: Declare multiple `route "/..." -> ScreenView` entries and call `ui.navigate("/detail")` or `ui.back()` — Onza automatically wires an in-app navigation stack with safe-area padding on iOS & Android.
+- **Navigation**: Declare multiple `route "/..." -> ScreenView` entries and call `ui.navigate("/detail")` or `ui.back()` — Smoke automatically wires an in-app navigation stack with safe-area padding on iOS & Android.
 - **Persistent Session Tokens**: Store Bearer tokens with `ui.set_token(token)` / `ui.get_token()` / `ui.clear_token()`; every typed service call automatically sends `Authorization: Bearer <token>`.
-- **Uploads**: Drop `FileUpload(label: "Attach photo", on_upload: handle_url)` into any view; Onza automatically includes `expo-document-picker` only when `FileUpload` is used (zero bloat otherwise).
+- **Uploads**: Drop `FileUpload(label: "Attach photo", on_upload: handle_url)` into any view; Smoke automatically includes `expo-document-picker` only when `FileUpload` is used (zero bloat otherwise).
 
 ## 5. Device Capabilities Reference
 
@@ -186,6 +186,6 @@ route "/" -> HabitTracker
 
 ## 6. Shipping to Production
 
-1. Deploy your API once — e.g., as a **10 MB native C11 Alpine container** (`onza deploy app.oz --native --out deploy`).
-2. Build your mobile bundle with `onza build app.oz --target mobile --minify`.
-3. In `dist/mobile`, set `EXPO_PUBLIC_ONZA_API_URL=https://api.yourapp.com`, verify with `npm run typecheck`, and publish with **EAS Build** (`npx eas build --platform all`).
+1. Deploy your API once — e.g., as a **10 MB native C11 Alpine container** (`smoke deploy app.smoke --native --out deploy`).
+2. Build your mobile bundle with `smoke build app.smoke --target mobile --minify`.
+3. In `dist/mobile`, set `EXPO_PUBLIC_SMOKE_API_URL=https://api.yourapp.com`, verify with `npm run typecheck`, and publish with **EAS Build** (`npx eas build --platform all`).

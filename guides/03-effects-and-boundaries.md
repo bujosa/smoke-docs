@@ -11,9 +11,9 @@ Read the `uses` list to see what a function can do. For example, a view can ask 
 
 ## Read a record
 
-Save this as `lookup.oz`. Run `onza test lookup.oz`. The missing record becomes a typed error. The second call succeeds after inserting a row.
+Save this as `lookup.smoke`. Run `smoke test lookup.smoke`. The missing record becomes a typed error. The second call succeeds after inserting a row.
 
-```oz
+```smoke
 model Note {
   id: String
   title: String
@@ -35,7 +35,7 @@ test "looks up one note" {
 
 ## Investigate a missing effect
 
-Remove `uses [db.read]` from `by_id`. Run `onza check lookup.oz --json` and inspect `E0201`. Restore the declaration and run the test again. Review changes if you use `onza fix` because it edits the file.
+Remove `uses [db.read]` from `by_id`. Run `smoke check lookup.smoke --json` and inspect `E0201`. Restore the declaration and run the test again. Review changes if you use `smoke fix` because it edits the file.
 
 Move asynchronous work to an event handler or `on_mount`. Keep `derived` and `render` synchronous. The compiler infers asynchronous calls, so you can call `Notes.by_id(id)` directly in a handler.
 
@@ -43,4 +43,4 @@ Move asynchronous work to an event handler or `on_mount`. Keep `derived` and `re
 
 Use `env.require` in a service for required configuration, and handle failure with `?` or `match`. Keep private configuration out of client code. The read effect above permits access to a database. Decide separately which users may read an individual note before exposing a route.
 
-An `extern fn` declaration specifies a module, function signature and effects. The docs portal uses `run_playground` in `docs/api.oz` with a local JavaScript bridge in `docs/playground.mjs`. Review the external implementation before running it. Compiler checks on Onza declarations cannot inspect the behavior of external code.
+An `extern fn` declaration specifies a module, function signature and effects. The docs portal uses `run_playground` in `docs/api.smoke` with a local JavaScript bridge in `docs/playground.mjs`. Review the external implementation before running it. Compiler checks on Smoke declarations cannot inspect the behavior of external code.

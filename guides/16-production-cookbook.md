@@ -1,6 +1,6 @@
 # Production Cookbook
 
-Copy-paste, compiler-verified recipes for real-world Onza production systems.
+Copy-paste, compiler-verified recipes for real-world Smoke production systems.
 
 ---
 
@@ -8,7 +8,7 @@ Copy-paste, compiler-verified recipes for real-world Onza production systems.
 
 Compose `@before`, `@middleware`, `@use(...)`, and `@on_error` cleanly with zero manual `next()` callbacks:
 
-```oz
+```smoke
 model ApiError {
   status: Int
   message: String
@@ -56,7 +56,7 @@ test "middleware error formatting" {
 
 Isolate models across stores with `@db("store")`, add automatic audit timestamps with `@timestamps`, soft-delete with `@soft_delete`, and auto-redact sensitive fields from HTTP/RPC JSON with `@secret`:
 
-```oz
+```smoke
 @db("billing")
 @timestamps
 @soft_delete
@@ -87,8 +87,8 @@ service Customers {
 }
 
 test "customer registration" {
-  let c = Customers.register("ADA@ONZA.DEV", "us-east").unwrap()
-  assert(c.email == "ada@onza.dev")
+  let c = Customers.register("ADA@EXAMPLE.COM", "us-east").unwrap()
+  assert(c.email == "ada@example.com")
   assert(Customers.list().len() == 1)
 }
 ```
@@ -97,9 +97,9 @@ test "customer registration" {
 
 ## Recipe 3: Parameterized Raw SQL Analytics (`db.sql` & `db.exec`)
 
-Use `db.sql("Model", query, params)` for aggregations, joins, or CTEs — Onza validates the SQL is read-only (`E0305` blocks `INSERT`/`UPDATE`/`DELETE` in `db.sql`) and automatically rewrites `?` placeholders to `$1..$N` on PostgreSQL:
+Use `db.sql("Model", query, params)` for aggregations, joins, or CTEs — Smoke validates the SQL is read-only (`E0305` blocks `INSERT`/`UPDATE`/`DELETE` in `db.sql`) and automatically rewrites `?` placeholders to `$1..$N` on PostgreSQL:
 
-```oz
+```smoke
 model Sale {
   id: String
   category: String
@@ -135,7 +135,7 @@ test "raw sql aggregation" {
 
 Process independent workloads concurrently with bounded parallelism and timeouts:
 
-```oz
+```smoke
 model Invoice {
   id: String
   cents: Int
@@ -167,30 +167,30 @@ test "parallel batch settle" {
 
 1. **Audit packages & run full verification**:
    ```sh
-   onza pkg audit --locked
-   onza verify --minify
+   smoke pkg audit --locked
+   smoke verify --minify
    ```
 2. **Compile a single native C11 binary (~100 KB–250 KB, ~3 MB RSS)**:
    ```sh
-   onza build app.oz --target c --minify --out dist
+   smoke build app.smoke --target c --minify --out dist
    ```
 3. **Or generate a ~10 MB Alpine multi-stage Dockerfile + Fly.io / systemd configs**:
    ```sh
-   onza deploy app.oz --native --out deploy
+   smoke deploy app.smoke --native --out deploy
    ```
 4. **Configure production environment variables**:
    ```sh
-   export ONZA_HOST=0.0.0.0
+   export SMOKE_HOST=0.0.0.0
    export PORT=8080
-   export ONZA_WORKERS=4
-   export ONZA_LOG=json
-   export ONZA_POSTGRES_URL="postgres://user:pass@host:5432/prod"
-   export ONZA_PG_POOL=16
-   export ONZA_UPLOAD_ACCESS=private
+   export SMOKE_WORKERS=4
+   export SMOKE_LOG=json
+   export SMOKE_POSTGRES_URL="postgres://user:pass@host:5432/prod"
+   export SMOKE_PG_POOL=16
+   export SMOKE_UPLOAD_ACCESS=private
    ```
 5. **Wire health & metrics probes**:
-   - Liveness / readiness: `GET /_onza/health?deep=1`
-   - Prometheus metrics: `GET /_onza/metrics`
-   - Background queue health: `GET /_onza/queues`
-   - WebSocket room stats: `GET /_onza/ws/stats`
-   - OpenAPI 3.1 docs: `GET /_onza/docs` & `GET /_onza/openapi.json`
+   - Liveness / readiness: `GET /_smoke/health?deep=1`
+   - Prometheus metrics: `GET /_smoke/metrics`
+   - Background queue health: `GET /_smoke/queues`
+   - WebSocket room stats: `GET /_smoke/ws/stats`
+   - OpenAPI 3.1 docs: `GET /_smoke/docs` & `GET /_smoke/openapi.json`
