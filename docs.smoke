@@ -583,7 +583,7 @@ curl http://localhost:3000/_smoke/queues"#)
                 on_click: go_prev
               )
             } else {
-              Text("Smoke 1.10.1", muted: true)
+              Text("Smoke 1.10.2", muted: true)
             }
             if cur_idx + 1 < sections.len() {
               Button(

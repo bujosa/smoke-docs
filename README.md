@@ -1,6 +1,6 @@
 # Smoke documentation
 
-The guides of [Smoke](https://github.com/bujosa/smoke) and [their portal](https://bujosa.github.io/smoke-docs/), which is written in Smoke. This edition is for version 1.10.1.
+The guides of [Smoke](https://github.com/bujosa/smoke) and [their portal](https://bujosa.github.io/smoke-docs/), which is written in Smoke. This edition is for version 1.10.2.
 
 ## Guides
 

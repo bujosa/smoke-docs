@@ -1,5 +1,11 @@
 # Releases and community
 
+## 1.10.2
+
+- **A name that a built-in module does not have is an error**, with the closest one as a fix. Before, `ui.tost("Saved")` only failed when the program ran.
+- `auth.user` and `auth.admin` are values, so calling them is an error. Use `ui.toast` instead of `ui.alert`, which was never documented.
+- **Edge workers** have `auth.hmac_sha256`, to check the signature of a webhook. An edge build refuses `auth.hash_password` and `auth.verify_password`, which [need a server](09-apis-and-databases.md#3-authentication-queues--scheduled-jobs).
+
 ## 1.10.1
 
 The Linux downloads run on every distribution. The ones in 1.10.0 only started on recent systems such as Ubuntu 24.04. The installer compares each download with its checksum, and the [releases](https://github.com/bujosa/smoke/releases) include a Homebrew formula.
