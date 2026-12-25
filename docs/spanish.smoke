@@ -149,6 +149,7 @@ test "devuelve el saludo" {
       snippet_title: "Identifica el compilador instalado",
       callout: "¿Vienes de Onza? Tus proyectos .oz siguen funcionando. Lee guides/12-moving-from-onza.md antes de renombrar nada.",
       highlights: [
+        "1.10.1: los archivos de Linux funcionan en cualquier distribución y el instalador comprueba cada descarga.",
         "1.10.0: el lenguaje se llama Smoke. Llegan Smokestack, Smokehouse, los registros para equipos, los errores con color y las pruebas fallidas con su línea.",
         "1.10.0 también corrige la firma de las sesiones en los binarios nativos. Vuelve a compilar los que hiciste con --target c.",
         "Ejecuta smoke bench en tu proyecto para medir tu propia compilación."
