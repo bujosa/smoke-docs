@@ -99,6 +99,8 @@ service Inventory {
 ## 3. Authentication, Queues & Scheduled Jobs
 
 - Use `@auth` or `@auth("admin")` for built-in HMAC-SHA256 Bearer token verification (`SMOKE_AUTH_SECRET`).
+- Use `auth.hash_password` and `auth.verify_password` for passwords. They need a server, so a build with `--target edge` refuses them.
+- To check the signature of a webhook, compute it with `auth.hmac_sha256(secret, body)`, which returns hexadecimal, and compare it with `auth.timing_safe_eq`. Both need `uses [secrets]` and work in edge workers too.
 - Use `@worker "topic"` + `@retries 3` + `queue.enqueue("topic", payload)` for durable SQLite/PostgreSQL/MySQL/MongoDB background jobs (`/_smoke/queues`).
 - Use `@every 60` or `@cron "0 9 * * *"` for recurring server tasks.
 

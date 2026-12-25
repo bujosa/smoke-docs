@@ -3,7 +3,7 @@
 import "./models"
 
 fn ai_spec() -> String {
-  r##"# Smoke (.smoke) v1.10.1 — AI-Agent Quick Reference
+  r##"# Smoke (.smoke) v1.10.2 — AI-Agent Quick Reference
 
 Compiles modular `.smoke` files & capability-sandboxed packages into Backend (Node/Bun HTTP REST/Webhooks + True SSR with safe `on_mount` data prefetching & in-place hydration + Source Map v3 `.js.map` + Typed Raw SQL `db.sql`/`db.exec` + `node:*`/`npm:*` `extern` interop + Native AI/LLM `ai.*` & streaming + Local SQLite Job Queues `@worker`/`queue.*` + Email `email.*` + AES-256-GCM `crypto.*` + Turso/LibSQL Cloud Sync + Binary Uploads `/_smoke/upload` + RFC 6455 WebSockets + Prometheus `/_smoke/metrics` + OpenAPI 3.1 + Cache/RateLimit + Cron + Live SSE + SQLite FKs + Auth), Full-Stack Native C11 (`--target c` with `kqueue`/`epoll`, lock-free `SQLITE_OPEN_NOMUTEX` WAL readers, 64-shard `@cache`, O(1) warm boot, `HEAD` support, `List.sorted`/`take`/`skip`/`reverse`, pooled `libpq` Postgres, enums, `trait` & `impl` static dispatch, middleware, native SSE `on_live`, RFC 6455 WebSockets `on_channel`/`realtime.*`, 5-field `@cron`, and native `ai.complete`/`ai.extract`/`ai.stream`/`ai.cosine`), Zero-Toolchain Direct Native (`--target bin`), WASM (`--target wasm`), Reactive Web, Mobile (Expo), Edge Workers (`--target edge`), Typed TS/Python SDKs (`smoke sdk`), and Deploy Bundles (`smoke deploy`).
 
@@ -998,6 +998,7 @@ smoke doctor
 smoke help"#,
       callout: "Coming from Onza? Your .oz projects keep working. Read guides/12-moving-from-onza.md before you rename anything.",
       highlights: [
+        "1.10.2: a name that a built-in module does not have, such as ui.tost, is an error with the closest one as a fix. Edge workers can check the signature of a webhook.",
         "1.10.1: the Linux downloads run on every distribution, and the installer compares each download with its checksum.",
         "1.10.0: the language is called Smoke. Adds Smokestack, Smokehouse, registries for a team, errors with color, failed tests with their line, and accounts and transactions in native binaries.",
         "1.10.0 also fixes how native binaries sign session tokens. Rebuild the ones you made with --target c.",
@@ -1237,6 +1238,7 @@ fn all_error_codes() -> List<ErrorCodeEntry> {
 
 fn all_releases() -> List<ReleaseEntry> {
   [
+    ReleaseEntry(id: "r1a02", version: "v1.10.2", title: "Typos in built-in modules", tone: "success", summary: r"A name that auth, ui, storage, device or another built-in module does not have is an error with the closest one as a fix. Edge workers have auth.hmac_sha256, and an edge build refuses the password functions, which need a server."),
     ReleaseEntry(id: "r1a01", version: "v1.10.1", title: "Linux on every distribution", tone: "success", summary: r"The Linux downloads no longer need a recent C library, the installer compares each download with its checksum, and each release has a Homebrew formula."),
     ReleaseEntry(id: "r1a00", version: "v1.10.0", title: "The language is called Smoke", tone: "success", summary: r"The smoke command, .smoke files and smoke.json, with every Onza project still working. Smokestack for internal tools, Smokehouse and registries for a team, colored errors, failed tests with file and line, Heading levels, and accounts, transactions, model rules and full Float precision in C11 binaries. Fixes session tokens in C11 binaries."),
     ReleaseEntry(id: "r1900", version: "v1.9.0", title: "Type aliases and generic enums", tone: "success", summary: r"type aliases, enum Remote<T>, default parameter values, @prefix on services, read-only db.sql projections, a snake_case standard library, and Map, nested lists and generic models in C11."),
