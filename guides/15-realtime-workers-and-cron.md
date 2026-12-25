@@ -1,6 +1,6 @@
 # Realtime WebSockets, Workers, `@cron` & Native AI
 
-As of **Onza v1.8.0**, real-time bidirectional WebSockets, durable background job queues, 5-field POSIX `@cron` schedules, `@every` intervals, and typed `ai.*` LLM extraction all run natively on **both** Node/Bun (`--target server`) **and** standalone Native C11 (`--target c`)!
+As of **Smoke v1.8.0**, real-time bidirectional WebSockets, durable background job queues, 5-field POSIX `@cron` schedules, `@every` intervals, and typed `ai.*` LLM extraction all run natively on **both** Node/Bun (`--target server`) **and** standalone Native C11 (`--target c`)!
 
 ---
 
@@ -8,7 +8,7 @@ As of **Onza v1.8.0**, real-time bidirectional WebSockets, durable background jo
 
 Subscribe views to named channels with `on_channel`, and publish from any service method with `realtime.publish(channel, payload)` (`uses [net]`):
 
-```oz
+```smoke
 model Alert {
   id: String
   room: String
@@ -52,17 +52,17 @@ test "alerts model creation" {
 ```
 
 Built-in WebSocket endpoints (Node, Bun, and Native C11):
-- `GET /_onza/ws?channel=ops` — RFC 6455 WebSocket upgrade
-- `GET /_onza/ws/stats` — JSON presence counts per channel (`{"channels":{"ops":2},"total":2}`)
-- `POST /_onza/ws/publish` — Publish `{ "channel": "ops", "payload": "..." }` over HTTP
+- `GET /_smoke/ws?channel=ops` — RFC 6455 WebSocket upgrade
+- `GET /_smoke/ws/stats` — JSON presence counts per channel (`{"channels":{"ops":2},"total":2}`)
+- `POST /_smoke/ws/publish` — Publish `{ "channel": "ops", "payload": "..." }` over HTTP
 
 ---
 
 ## 2. Durable `@worker` Queues, `@every` & 5-Field `@cron`
 
-Background workers persist jobs in SQLite WAL or PostgreSQL (`onza:jobs`), retry transient errors automatically (`@retries N`), and move permanently failing jobs to dead letters (inspectable via `GET /_onza/queues`).
+Background workers persist jobs in SQLite WAL or PostgreSQL (`smoke:jobs`), retry transient errors automatically (`@retries N`), and move permanently failing jobs to dead letters (inspectable via `GET /_smoke/queues`).
 
-```oz
+```smoke
 model AuditEvent {
   id: String
   kind: String
@@ -98,22 +98,22 @@ service JobsApi {
 }
 
 test "queue enqueue and drain" {
-  let job_id = JobsApi.enqueue_email("ada@onza.dev")
+  let job_id = JobsApi.enqueue_email("ada@example.com")
   assert(job_id.len() > 0)
   assert(queue.drain() == 1)
   assert(queue.pending("emails") == 0)
 }
 ```
 
-Set `ONZA_DISABLE_JOBS=1` on horizontally scaled API replicas when you want a dedicated worker instance to drain jobs and run `@cron` schedules.
+Set `SMOKE_DISABLE_JOBS=1` on horizontally scaled API replicas when you want a dedicated worker instance to drain jobs and run `@cron` schedules.
 
 ---
 
 ## 3. Native Typed AI (`ai.complete`, `ai.extract`, `ai.stream`, `ai.cosine`)
 
-Extract structured, schema-validated Onza models from any OpenAI-compatible provider (OpenAI, Groq, OpenRouter, or local Ollama via `AI_BASE_URL`):
+Extract structured, schema-validated Smoke models from any OpenAI-compatible provider (OpenAI, Groq, OpenRouter, or local Ollama via `AI_BASE_URL`):
 
-```oz
+```smoke
 model SupportTriage {
   category: String
   priority: Int where priority >= 1 && priority <= 3
@@ -141,4 +141,4 @@ test "offline deterministic ai.extract and ai.cosine" {
 }
 ```
 
-In Native C11 (`--target c`), set `OPENAI_API_KEY` (or `AI_BASE_URL=http://127.0.0.1:11434/v1` for local Ollama, or `ONZA_AI_MOCK_RESPONSE` for offline smoke tests) and Onza calls the provider directly via zero-header `dlopen` `libcurl` and decodes the response into your typed C struct.
+In Native C11 (`--target c`), set `OPENAI_API_KEY` (or `AI_BASE_URL=http://127.0.0.1:11434/v1` for local Ollama, or `SMOKE_AI_MOCK_RESPONSE` for offline smoke tests) and Smoke calls the provider directly via zero-header `dlopen` `libcurl` and decodes the response into your typed C struct.

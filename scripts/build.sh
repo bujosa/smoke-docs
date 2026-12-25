@@ -2,16 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-compiler="${ONZA_BIN:-onza}"
+compiler="${SMOKE_BIN:-smoke}"
 node scripts/sync-reference.mjs --check
 "$compiler" check
 "$compiler" test
 node scripts/check-examples.mjs
-"$compiler" build docs/wasm_kernels.oz --target wasm --out dist/wasm-demo
+"$compiler" build docs/wasm_kernels.smoke --target wasm --out dist/wasm-demo
 "$compiler" build --target all --minify --out dist
 node --check dist/web/app.js
 node --check dist/server/server.mjs
-node --input-type=module --check < dist/mobile/onza-runtime.js
+node --input-type=module --check < dist/mobile/smoke-runtime.js
 cp dist/web/{index.html,app.js,styles.css} .
 if [ -d dist/web/extern ]; then
   rm -rf extern

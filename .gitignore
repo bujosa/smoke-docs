@@ -1,8 +1,10 @@
+.smoke-data/
+.onza-data/
 .aether-data/
+.aether-dev/
 *.db
 *.db-wal
 *.db-shm
 .DS_Store
 /leer.html
-/.aether-dev/
 /dist/web/guides/

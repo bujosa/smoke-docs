@@ -1,0 +1,6 @@
+{
+  "name": "smoke-docs",
+  "version": "1.10.0",
+  "entry": "docs.smoke",
+  "target": "all"
+}

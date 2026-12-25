@@ -1,12 +1,11 @@
-// Onza Official Documentation Portal — Data Models
+// Smoke Official Documentation Portal — Data Models
 // Shared by the web and mobile views and the REST API.
 
 model DocSection {
   id: String
   @unique slug: String
-  num: String
   title: String
-  eyebrow: String
+  group: String
   lead: String
   snippet_title: String
   snippet_lang: String

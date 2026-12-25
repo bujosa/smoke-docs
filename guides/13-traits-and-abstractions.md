@@ -1,6 +1,6 @@
 # Traits, `impl` Methods & Polymorphism
 
-Onza gives you clean, zero-ceremony object behavior and polymorphism without class inheritance hierarchies, prototype chains, or virtual-dispatch overhead.
+Smoke gives you clean, zero-ceremony object behavior and polymorphism without class inheritance hierarchies, prototype chains, or virtual-dispatch overhead.
 
 - **Inherent `impl TypeName`** attaches static constructors and instance methods (`self`) to any `model` or `enum`.
 - **`trait Name`** defines a shared behavioral contract with required method signatures and optional **default method bodies**.
@@ -13,7 +13,7 @@ Onza gives you clean, zero-ceremony object behavior and polymorphism without cla
 
 Use `impl` to colocate domain logic with your data models and enums:
 
-```oz
+```smoke
 enum Status {
   Draft
   Published
@@ -50,9 +50,9 @@ impl Article {
 }
 
 test "inherent impl methods on models and enums" {
-  let a = Article.draft("Hello Onza").publish()
+  let a = Article.draft("Hello Smoke").publish()
   assert(a.status.is_public())
-  assert(a.summary() == "Hello Onza (0 views)")
+  assert(a.summary() == "Hello Smoke (0 views)")
 }
 ```
 
@@ -62,7 +62,7 @@ test "inherent impl methods on models and enums" {
 
 A `trait` declares required methods (no `{ ... }` body) and optional default methods (with `{ ... }`). Default methods can call other methods on `self`:
 
-```oz
+```smoke
 trait Printable {
   fn label(self) -> String
   fn banner(self) -> String {
@@ -107,9 +107,9 @@ test "default trait methods and overrides" {
 
 ## 3. Generic Functions with Single and Multiple Trait Bounds
 
-Constrain generic functions with `<T: Trait>` or `<T: TraitA + TraitB>`. The Onza compiler checks every call site statically (`E0155` if a type does not implement the required trait) and specializes the function at compile time for zero runtime overhead:
+Constrain generic functions with `<T: Trait>` or `<T: TraitA + TraitB>`. The Smoke compiler checks every call site statically (`E0155` if a type does not implement the required trait) and specializes the function at compile time for zero runtime overhead:
 
-```oz
+```smoke
 trait Named {
   fn title(self) -> String
 }

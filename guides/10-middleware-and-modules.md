@@ -1,26 +1,26 @@
 # Modular Architecture & Declarative HTTP Middleware
 
-Onza lets you split large applications into clean folder modules and compose **declarative, zero-`next()`-bug HTTP middleware** that runs identically on **Node/Bun Server, Cloudflare Edge Workers, and Native C11 (`--target c`)** — emitting zero bytes when unused.
+Smoke lets you split large applications into clean folder modules and compose **declarative, zero-`next()`-bug HTTP middleware** that runs identically on **Node/Bun Server, Cloudflare Edge Workers, and Native C11 (`--target c`)** — emitting zero bytes when unused.
 
 ## 1. Recommended Folder Layout (Folder Barrels)
 
-Any directory containing `index.oz`, `mod.oz`, or `lib.oz` can be imported directly by folder path:
+Any directory containing `index.smoke`, `mod.smoke`, or `lib.smoke` can be imported directly by folder path:
 
 ```text
 my-app/
-├── onza.json
-├── app.oz                 # Wires imports + route "/" -> Board + integration tests
+├── smoke.json
+├── app.smoke                 # Wires imports + route "/" -> Board + integration tests
 ├── models/
-│   └── index.oz           # Shared models & enums
+│   └── index.smoke           # Shared models & enums
 ├── middleware/
-│   └── index.oz           # @before, @after, @middleware, @on_error
+│   └── index.smoke           # @before, @after, @middleware, @on_error
 ├── services/
-│   └── index.oz           # REST & RPC services with @use(...)
+│   └── index.smoke           # REST & RPC services with @use(...)
 └── views/
-    └── index.oz           # Reactive Web / Mobile views
+    └── index.smoke           # Reactive Web / Mobile views
 ```
 
-In `app.oz`:
+In `app.smoke`:
 
 ```text
 import "./models"
@@ -31,7 +31,7 @@ import "./views"
 route "/" -> TicketBoard
 ```
 
-See the complete working multi-file reference in [`examples/middleware/`](https://github.com/bujosa/onza/tree/main/examples/middleware).
+See the complete working multi-file reference in [`examples/middleware/`](https://github.com/bujosa/smoke/tree/main/examples/middleware).
 
 ## 2. The Four Middleware Primitives
 
@@ -44,7 +44,7 @@ See the complete working multi-file reference in [`examples/middleware/`](https:
 
 ### Full Working Middleware Example (Tested & Native C11 Ready)
 
-```oz
+```smoke
 model Ticket {
   id: String
   title: String
@@ -62,7 +62,7 @@ model ApiError {
 fn attach_tenant() {
   let tenant = http.header("x-tenant").unwrap_or("public")
   http.set_ctx("tenant", tenant)
-  http.set_response_header("X-Powered-By", "Onza")
+  http.set_response_header("X-Powered-By", "Smoke")
   http.set_response_header("X-Content-Type-Options", "nosniff")
 }
 
@@ -70,7 +70,7 @@ fn attach_tenant() {
 @middleware
 fn require_api_key() -> Result<Bool, String> {
   match http.header("x-api-key") {
-    some(key) => if key == "onza-secret-key" {
+    some(key) => if key == "smoke-secret-key" {
       http.set_ctx("actor", "api-client")
       ok(true)
     } else {
@@ -97,9 +97,9 @@ fn require_admin() -> Result<Bool, String> {
 // 4. Post-filter — tags status header & sets HttpOnly cookie
 @after "/api/*"
 fn tag_response(status: Int) {
-  http.set_response_header("X-Onza-Status", "{status}")
+  http.set_response_header("X-Smoke-Status", "{status}")
   if status == 200 {
-    http.set_cookie("onza_seen", "1", "Path=/; HttpOnly; SameSite=Lax")
+    http.set_cookie("smoke_seen", "1", "Path=/; HttpOnly; SameSite=Lax")
   }
 }
 
@@ -146,12 +146,12 @@ service AdminTools {
 }
 
 test "middleware guards, tenant context, and error envelopes" {
-  http.set_header("x-tenant", "jaguar-labs")
+  http.set_header("x-tenant", "ember-labs")
   attach_tenant()
-  assert http.ctx("tenant") == some("jaguar-labs")
+  assert http.ctx("tenant") == some("ember-labs")
 
   assert require_api_key().is_err()
-  http.set_header("x-api-key", "onza-secret-key")
+  http.set_header("x-api-key", "smoke-secret-key")
   assert require_api_key().is_ok()
 
   assert require_admin().is_err()
@@ -160,7 +160,7 @@ test "middleware guards, tenant context, and error envelopes" {
   assert http.ctx("actor") == some("admin")
 
   let created = Tickets.create("Verify middleware").unwrap()
-  assert created.tenant == "jaguar-labs"
+  assert created.tenant == "ember-labs"
   assert AdminTools.count() == 1
   assert Tickets.remove(created.id).unwrap()
 
@@ -175,14 +175,14 @@ test "middleware guards, tenant context, and error envelopes" {
 - **`http.set_ctx(key, value)` / `http.ctx(key) -> Option<String>`**: Request-scoped arena-backed context shared between `@before`, `@middleware`, handlers, and `@after` (never leaks across concurrent requests).
 - **`http.set_response_header(name, value)`**: Adds a response header (e.g., `Cache-Control`, `X-Powered-By`, CSP headers).
 - **`http.set_cookie(name, value, attrs)`**: Emits a `Set-Cookie` header (e.g., `"Path=/; HttpOnly; Secure; SameSite=Lax"`).
-- **CORS**: Set `ONZA_ORIGINS="https://app.example.com,https://admin.example.com"` to enforce an exact origin allowlist with automatic preflight handling.
+- **CORS**: Set `SMOKE_ORIGINS="https://app.example.com,https://admin.example.com"` to enforce an exact origin allowlist with automatic preflight handling.
 
 ## 4. Testing Middleware & Compiling to Native C11
 
-Because middleware hooks are regular typed Onza functions, you can test them directly inside `test "..."` blocks using `http.set_header(...)` with zero mock frameworks:
+Because middleware hooks are regular typed Smoke functions, you can test them directly inside `test "..."` blocks using `http.set_header(...)` with zero mock frameworks:
 
 ```sh
-onza test app.oz
-onza build app.oz --target c --minify
+smoke test app.smoke
+smoke build app.smoke --target c --minify
 ./dist/c/main
 ```

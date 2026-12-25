@@ -1,0 +1,236 @@
+// Snippets and routes are shared. Translate only the explanations.
+import "./content"
+
+fn section_es(s: DocSection) -> DocSection {
+  match s.slug {
+    "overview" => first_app_es()
+    "store" => s.with(
+      title: "Crea una API", group: "Empezar",
+      lead: "Crea una tienda con SQLite. Añade los productos, comprueba las rutas y consulta la lista desde otra terminal.",
+      snippet_title: "1. Abre una carpeta de trabajo y ejecuta",
+      snippet_code: r#"smoke new api tienda --es
+cd tienda
+smoke generate crud Product --dry-run
+smoke generate crud Product
+smoke verify --minify
+smoke dev"#,
+      callout: "La primera generación con --dry-run muestra el módulo y la importación. La segunda los escribe. Usa un nombre de carpeta nuevo.",
+      highlights: [
+        "2. Verás cuatro pruebas correctas. Revisa src/product.smoke y la importación en app.smoke.",
+        "3. Abre http://localhost:3000/_smoke/docs. Las rutas de ejemplo son públicas. Añade permisos antes de exponer el servicio."
+      ])
+    "smokestack" => s.with(
+      title: "Smokestack", group: "Empezar",
+      lead: "El framework para herramientas internas. Describe los registros con los que trabaja tu equipo y él escribe las cuentas, las páginas, los formularios y la API como código Smoke normal.",
+      snippet_title: "app.smoke",
+      callout: "Empieza con smoke new smokestack taller --es. La primera cuenta que crees es la de administración. Créala antes de compartir la dirección.",
+      highlights: [
+        "Incluye inicio de sesión, equipo con dos roles, listas con búsqueda y filtros, formularios con validación, cambios en vivo y modo oscuro.",
+        "Con lang \"es\" en el bloque app, todos los textos salen en español.",
+        "Las mismas operaciones son una API HTTP con OpenAPI en /_smoke/docs. Una prueba comprueba que todas piden sesión.",
+        "Funciona como servidor JavaScript o como un solo binario nativo con --target c, sobre SQLite o PostgreSQL.",
+        "smoke eject muestra el código que escribe. smoke eject --write lo deja en tu archivo, y desde ese momento es tuyo."
+      ])
+    "syntax" => s.with(
+      title: "Sintaxis y funciones", group: "Lenguaje",
+      lead: "Define un estado con enum. Usa match para cubrir todos los casos y comprueba el resultado con una prueba.",
+      snippet_title: "syntax.smoke",
+      callout: "Guarda el ejemplo como syntax.smoke. Ejecuta smoke test syntax.smoke en la misma carpeta.",
+      highlights: [
+        "Guarda print(\"Hello, world!\") en hola.smoke y ejecuta smoke run hola.smoke en la terminal.",
+        "Las sentencias sueltas de un archivo se ejecutan en orden, sin fn main. Puedes escribir let, for, while, if y match junto a tus funciones.",
+        "Las funciones genéricas infieren el tipo de cada llamada. Por ejemplo, fn identidad<T>(x: T) -> T \{ x \} acepta texto o números.",
+        "Caja<T> conserva el tipo de su contenido. Usa T: Number en funciones numéricas. Ejecuta smoke run examples/cajas.smoke.",
+        "Crea un lote con smoke new routines demo --es. Entra en demo y ejecuta smoke run. Verás 20.",
+        "Con spawn puedes enviar un mensaje por un canal tipado. Prueba smoke run examples/canales.smoke. Con parallel.select recibes un solo mensaje de varias fuentes.",
+        "parallel.map(ids, tarea) ejecuta hasta ocho tareas a la vez y da treinta segundos al lote. Con parallel.map(ids, 2, 1000, tarea) eliges dos tareas y un segundo. parallel.settle conserva los errores de cada posición.",
+        "Guarda una función asíncrona con let buscar = consultar y usa buscar(1). Con parallel.any, un error devuelto con ? termina solo esa tarea.",
+        "let crea un valor inmutable. Usa let mut si quieres reasignarlo.",
+        "Option representa un valor que puede faltar. Result permite devolver un valor o un error.",
+        "Cuando una función puede fallar, decide si vas a propagar el error con ? o a tratarlo con match.",
+        "Importa otros archivos con una ruta relativa, por ejemplo import \"./src/models\"."
+      ])
+    "models" => s.with(
+      title: "Modelos y SQLite", group: "Servidor",
+      lead: "Product define existencias y precio. Review pertenece a un producto. Inventory.buy descuenta existencias dentro de una transacción.",
+      snippet_title: "models.smoke",
+      callout: "Con @ref(Product, cascade), borrar un producto elimina también sus reseñas. Elige restrict si necesitas impedir ese borrado.",
+      highlights: [
+        "Usa @unique para evitar valores repetidos y @index para consultas frecuentes.",
+        "db.find devuelve Option. Convierte la ausencia en un error explícito con ok_or.",
+        "Para usar PostgreSQL compila con smoke build --target postgres. Revisa dist/postgres/schema.sql antes de instalarlo.",
+        "db.patch actualiza solo los campos indicados.",
+        "Un error devuelto por la transacción revierte sus cambios."
+      ])
+    "api" => s.with(
+      title: "Tu primer endpoint HTTP", group: "Servidor",
+      lead: "Ejecuta smoke new endpoint saludo --es y entra con cd saludo. El archivo app.smoke ya incluye el ejemplo. Un endpoint combina un método HTTP y una ruta.",
+      snippet_title: "app.smoke",
+      snippet_code: r#"service Saludos {
+  @get "/hello"
+  fn saludar() -> String {
+    "Hello, world!"
+  }
+}
+
+test "devuelve el saludo" {
+  assert Saludos.saludar() == "Hello, world!"
+}"#,
+      callout: "Ejecuta smoke test y después smoke dev. Abre http://localhost:3000/hello o usa curl -i http://localhost:3000/hello en otra terminal.",
+      highlights: [
+        "service Saludos agrupa las funciones del servidor. @get conecta /hello con la función que aparece debajo.",
+        "fn saludar() no necesita argumentos. La flecha indica que devuelve texto. La última expresión es el resultado.",
+        "test llama a la función y assert comprueba el saludo. La petición real debe responder 200 OK con una cadena JSON entre comillas.",
+        "Para ver el contrato visita http://localhost:3000/_smoke/docs. Para detener el servidor pulsa Ctrl+C.",
+        "@cache 30 reutiliza la respuesta durante 30 segundos. @rate_limit 120 limita la frecuencia de las solicitudes.",
+        "@every programa intervalos. @cron ejecuta tareas según un horario.",
+        "La plantilla worker guarda las tareas en SQLite. Usa queue.retry(id) para reactivar una tarea agotada.",
+        "Declara la autorización que corresponda antes de compartir una ruta de escritura."
+      ])
+    "effects" => s.with(
+      title: "Permisos y efectos", group: "Lenguaje",
+      lead: "La firma de cada función declara sus efectos en uses. Mantén los datos sensibles en el servidor y llama al servicio desde la vista.",
+      snippet_title: "interop.smoke",
+      callout: "Si falta un permiso, revisa el diagnóstico E0201 antes de ejecutar smoke fix. Este comando modifica archivos.",
+      highlights: [
+        "Distingue entre lectura y escritura de datos con db.read y db.write.",
+        "Usa net cuando una vista llama a un servicio.",
+        "Las pruebas pueden simular la red y la respuesta de un modelo de IA.",
+        "Los permisos del compilador no reemplazan los controles de acceso de tu aplicación."
+      ])
+    "ui" => s.with(
+      title: "Páginas web", group: "Pantallas",
+      lead: "Combina una vista de pedidos, estado local y una tarjeta reutilizable. Comprueba qué componentes admite cada pantalla.",
+      snippet_title: "views.smoke",
+      callout: "Consulta smoke help ui Button --es para ver las propiedades de un botón. El editor también ofrece sugerencias.",
+      highlights: [
+        "Para compartir colores y tipografía entre web y móvil, declara un theme y selecciónalo en Page. Ejecuta smoke dev examples/aurora.smoke desde el kit.",
+        "En web puedes importar un archivo CSS local y aplicar class a tus componentes. Mira examples/luna/app.smoke y examples/luna/tema.css.",
+        "Crea una web con smoke new web portal y compílala con smoke verify desde portal.",
+        "Para móvil usa smoke new mobile pulso --es. En pulso, ejecuta smoke verify y entra en dist/mobile.",
+        "En dist/mobile ejecuta npm install, npm run typecheck y npm start con Expo Go para SDK 52. La vibración depende del dispositivo.",
+        "Con smoke new notas --es, deja smoke dev activo. Guarda una nota en la web y búscala en el móvil. Para cambiar de servidor define EXPO_PUBLIC_SMOKE_API_URL antes de iniciar Expo.",
+        "Agrupa trazados Shape en un Scene y envuélvelos en Motion. Prueba el ejemplo de la orca en examples/marea.smoke.",
+        "Crea una animación con smoke new animation luna --es. Canvas recibe el tiempo de cada fotograma. Usa smoke video --out luna.mp4 y añade --audio pista.mp3 para incluir sonido.",
+        "En examples/ondas.smoke prueba Shader(field: u) para mezclar dos colores de izquierda a derecha. Sustituye u por v para cambiar de eje.",
+        "Abre Norte.html para cambiar el cielo y el oleaje. Prueba Landscape en examples/norte/app.smoke y exporta tu pantalla con smoke build --target html --minify.",
+        "Solid permite arrastrar y girar figuras en tres dimensiones. Prueba examples/orbita.smoke y consulta smoke help ui Solid --es.",
+        "FileUpload abre el selector de documentos. Al subir, on_upload recibe la ruta del servidor. Si falla, on_error recibe el mensaje.",
+        "Edita los archivos .smoke de origen. La compilación vuelve a generar dist/."
+      ])
+    "agents" => s.with(
+      title: "Agentes de IA", group: "Herramientas",
+      lead: "Da al agente las reglas del lenguaje y un resumen del proyecto antes de pedirle un cambio.",
+      snippet_title: "Consulta el proyecto desde la terminal",
+      callout: "Tu cliente MCP inicia smoke mcp por stdio en una carpeta de confianza. Descubre los esquemas con tools/list. La verificación ejecuta pruebas locales.",
+      highlights: [
+        "smoke_context resume rutas, vistas, archivos y diagnósticos. Indica el archivo en file.",
+        "Usa es: true en smoke_examples, smoke_plan y smoke_new para ver las plantillas de notas y móvil en español.",
+        "smoke_plan permite revisar el proyecto o el módulo sin escribir.",
+        "smoke_new y smoke_generate escriben los cambios. Revisa antes la carpeta de destino.",
+        "En test --json cada prueba conserva sus mensajes en logs. Con verify --json, revisa tests_passed y los destinos de artifacts.",
+        "Usa smoke check o envía strict como booleano en smoke_check para comprobar conversiones numéricas, colecciones y parámetros de eventos.",
+        "smoke_verify analiza, prueba y compila. Si falla una etapa, se detiene."
+      ])
+    "cli" => s.with(
+      title: "Comandos y errores", group: "Herramientas",
+      lead: "Ejecuta los comandos en la carpeta con smoke.json. Sin manifiesto, la CLI busca app.smoke. Puedes elegir otro archivo de forma explícita.",
+      snippet_title: "Verifica tu app y consulta la ayuda",
+      callout: "Usa smoke help --es y smoke help new --es. Para herramientas automáticas, elige --json cuando aparezca en la ayuda.",
+      highlights: [
+        "Si el puerto está ocupado, prueba smoke dev --port 4000.",
+        "smoke check revisa el código. smoke test ejecuta las pruebas.",
+        "smoke build usa el destino del proyecto. El argumento --target tiene prioridad.",
+        "Si falla un comando, empieza por el primer archivo y la primera línea del diagnóstico."
+      ])
+    "releases" => s.with(
+      title: "Historial y versiones", group: "Herramientas",
+      lead: "Qué cambió en cada versión del lenguaje, el compilador y los servidores.",
+      snippet_title: "Identifica el compilador instalado",
+      callout: "¿Vienes de Onza? Tus proyectos .oz siguen funcionando. Lee guides/12-moving-from-onza.md antes de renombrar nada.",
+      highlights: [
+        "1.10.0: el lenguaje se llama Smoke. Llegan Smokestack, Smokehouse, los registros para equipos, los errores con color y las pruebas fallidas con su línea.",
+        "1.10.0 también corrige la firma de las sesiones en los binarios nativos. Vuelve a compilar los que hiciste con --target c.",
+        "Ejecuta smoke bench en tu proyecto para medir tu propia compilación."
+      ])
+    "packages" => s.with(
+      title: "Paquetes y migraciones", group: "Herramientas",
+      lead: "Crea una biblioteca y agrégala a una aplicación vecina. Revisa sus permisos y genera el esquema SQL de la app.",
+      snippet_title: "Ejecuta en una carpeta vacía",
+      callout: "La biblioteca exporta slugify y clamp desde src/lib.smoke. Añade import \"utils\" en app.smoke para usar ambas funciones.",
+      highlights: [
+        "El kit incluye scripts/registro.mjs para firmar y descargar versiones exactas con una clave pública de confianza.",
+        "Usa smoke pkg pack desde la biblioteca para crear un archivo distribuible.",
+        "Revisa smoke.json y smoke.lock. Ejecuta smoke install para restaurar dependencias.",
+        "E0309 indica el uso de una capacidad fuera de los permisos declarados.",
+        "smoke migrate genera SQL. Revisa el plan antes de aplicarlo a una base de datos."
+      ])
+    "playground" => s.with(
+      title: "Prueba el compilador", group: "Herramientas",
+      lead: "Elige un ejemplo o pega tu propio código. Usa Check para revisarlo y Context para inspeccionar sus símbolos.",
+      snippet_title: "chat.smoke",
+      callout: "En el portal local usa smoke dev desde la carpeta de documentación. La versión estática permite leer y copiar los ejemplos.",
+      highlights: [
+        "El editor acepta un archivo a la vez. Guarda un proyecto local si necesitas importar otros módulos.",
+        "Check analiza el ejemplo sin ejecutar la aplicación. OpenAPI produce el contrato de sus servicios.",
+        "No pegues datos privados ni credenciales en los ejemplos.",
+        "Para ejecutar pruebas, guarda el código como demo.smoke y ejecuta smoke test demo.smoke."
+      ])
+    "middleware" => s.with(
+      title: "Middleware y carpetas", group: "Servidor",
+      lead: "Ejecuta código antes y después de cada petición, y divide un programa grande en carpetas de modelos, servicios y vistas.",
+      snippet_title: "middleware.smoke",
+      callout: "Importa carpetas enteras sin escribir la extensión (import \"./middleware\" as mw). Consulta la guía completa en guides/10-middleware-and-modules.md.",
+      highlights: [
+        "Las carpetas con index.smoke, mod.smoke o lib.smoke se importan directamente por ruta.",
+        "@before, @after, @middleware y @use(...) eliminan errores de next() en cadenas HTTP.",
+        "Contexto por petición con http.set_ctx / http.ctx, encabezados y cookies HttpOnly.",
+        "Funciona igual en Servidor Node/Bun, Edge Workers y binario nativo C11 (--target c)."
+      ])
+    "mobile" => s.with(
+      title: "Apps para el teléfono", group: "Pantallas",
+      lead: "Los mismos modelos, servicios y vistas se convierten en una app de Expo para iOS y Android, con vibración, cámara, ubicación y biometría.",
+      snippet_title: "mobile.smoke",
+      callout: "Ejecuta smoke new mobile tracker y smoke build --target mobile, luego entra en dist/mobile y corre npm install && npm run typecheck && npm start.",
+      highlights: [
+        "Genera un proyecto Expo SDK 52 listo para iOS Simulator, Android Emulator y Expo Go.",
+        "Capacidades móviles verificadas al compilar: device.haptics, camera, gps, biometrics y push.",
+        "Comparte modelos, validaciones y API tipada entre Web, Móvil y Servidor.",
+        "Configura EXPO_PUBLIC_SMOKE_API_URL para probar en teléfonos físicos."
+      ])
+    "native" => s.with(
+      title: "Programas nativos", group: "Servidor",
+      lead: "Convierte un servicio en un solo binario nativo con las páginas dentro. Arranca en milisegundos y no necesita nada más en el servidor.",
+      snippet_title: "native_api.smoke",
+      callout: "Usa smoke build app.smoke --target c --minify, o smoke deploy app.smoke --native para un contenedor pequeño.",
+      highlights: [
+        "Nativo C11 (--target c): kqueue/epoll + SO_REUSEPORT, SQLite WAL sin locks, @cache en 64 shards, WebSockets RFC 6455 (on_channel/realtime.*), @cron y ai.*.",
+        "Binario directo (--target bin): Mach-O ARM64 / ELF64 / PE32+ sin clang ni rustc (~16 KB).",
+        "Multi-base de datos: SQLite WAL, PostgreSQL con pool, MariaDB/MySQL 8+ y MongoDB.",
+        "Observabilidad incluida: /_smoke/health?deep=1, /_smoke/metrics, /_smoke/ws/stats, X-Request-Id y SMOKE_LOG=json."
+      ])
+    "traits" => s.with(
+      title: "Métodos y traits", group: "Lenguaje",
+      lead: "Añade métodos a tus modelos con impl. Describe lo que varios tipos tienen en común con un trait y escribe una sola función para todos.",
+      snippet_title: "traits.smoke",
+      callout: "El compilador escribe una versión para cada tipo, así que no cuesta nada al ejecutar. Más en guides/13-traits-and-abstractions.md.",
+      highlights: [
+        "Declara firmas requeridas y cuerpos por defecto dentro de trait Nombre \{ ... \}.",
+        "Implementa traits en modelos y enums con impl Trait for Tipo (verificación estática E0152-E0155).",
+        "Restringe funciones genéricas con <T: Trait> o <T: A + B>, incluso entre módulos importados.",
+        "Soporte completo en LSP: hover, esquema, ir a definición, referencias, renombrado y autocompletado."
+      ])
+    "ecosystem" => s.with(
+      title: "Registros y comunidad", group: "Herramientas",
+      lead: "Un registro es una carpeta. Ponla en cualquier servidor estático y tu equipo instala paquetes por dirección y versión. Smokehouse es su página.",
+      snippet_title: "registry_pkg.smoke",
+      callout: "smoke add escribe la dirección y la versión en smoke.json, así que el proyecto compila en cualquier computadora. Más en guides/14-packages-and-registry.md.",
+      highlights: [
+        "Publica con smoke pkg publish . --registry ../registro. Escribe un índice, un resumen y un archivo por cada versión.",
+        "smoke install descarga cada versión con sus dependencias y rechaza la que no coincide con smoke.lock.",
+        "Smokehouse (apps/smokehouse) lista los paquetes de un registro, explica qué puede hacer cada uno y da el comando para instalarlo.",
+        "Seis paquetes oficiales: smoke-validate, smoke-money, smoke-datetime, smoke-http y smoke-auth no piden permisos, smoke-ui pide ui."
+      ])
+    _ => s
+  }
+}

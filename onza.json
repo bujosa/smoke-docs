@@ -1,6 +1,0 @@
-{
-  "name": "onza-docs",
-  "version": "1.6.0",
-  "entry": "docs.oz",
-  "target": "all"
-}

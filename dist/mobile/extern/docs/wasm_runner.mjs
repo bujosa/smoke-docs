@@ -1,5 +1,5 @@
-// Browser & Node live WebAssembly runner powered by real Onza `--target wasm` output.
-// Compiled directly from `docs/wasm_kernels.oz` (375 bytes binary .wasm, 0 dependencies).
+// Browser & Node live WebAssembly runner powered by real Smoke `--target wasm` output.
+// Compiled directly from `docs/wasm_kernels.smoke` (375 bytes binary .wasm, 0 dependencies).
 
 const WASM_B64 =
   "AGFzbQEAAAABHgVgAX4BfmABfgF+YAJ/fwF8YAN/f38BfGACf38BfgMGBQABAgMEBQMBABAHRwYGbWVtb3J5AgADZmliAAAHc3VtX21vZAABDF9fYWVfc3VtX2Y2NAACDF9fYWVfZG90X2Y2NAADDF9fYWVfc3VtX2k2NAAECvYBBR8AIABCAVcEQCAADwsgAEIBfRAAIABCAn0QAHwPQgALOwIBfgF+QgAhAUIAIQICQANAIAIgAFNFDQEgASACQgd+fEKHlOvcA4EhASACQgF8IQIMAAsLIAEPQgALLgIBfwF8AkADQCACIAFODQEgAyAAIAJBA3RqKwMAoCEDIAJBAWohAgwACwsgAws6AgF/AXwCQANAIAMgAk4NASAEIAAgA0EDdGorAwAgASADQQN0aisDAKKgIQQgA0EBaiEDDAALCyAECy4CAX8BfgJAA0AgAiABTg0BIAMgACACQQN0aikDAHwhAyACQQFqIQIMAAsLIAML";
@@ -58,7 +58,7 @@ export function run_wasm_demo(kernel, arg) {
     const jMs = nowMs() - t1;
     const ratio = wMs > 0.001 ? (jMs / wMs).toFixed(2) : "∞";
     return [
-      `// Onza --target wasm live execution (${byteLength} bytes .wasm, 0 dependencies)`,
+      `// Smoke --target wasm live execution (${byteLength} bytes .wasm, 0 dependencies)`,
       `kernel:     fib(${k})`,
       `wasm out:   ${wRes}   (${wMs.toFixed(2)} ms)`,
       `js out:     ${jRes}   (${jMs.toFixed(2)} ms)`,
@@ -77,7 +77,7 @@ export function run_wasm_demo(kernel, arg) {
     const jMs = nowMs() - t1;
     const ratio = wMs > 0.001 ? (jMs / wMs).toFixed(2) : "∞";
     return [
-      `// Onza --target wasm live execution (${byteLength} bytes .wasm, 0 dependencies)`,
+      `// Smoke --target wasm live execution (${byteLength} bytes .wasm, 0 dependencies)`,
       `kernel:     sum_mod(${iters.toLocaleString()})`,
       `wasm out:   ${wRes}   (${wMs.toFixed(2)} ms)`,
       `js out:     ${jRes}   (${jMs.toFixed(2)} ms)`,
@@ -109,7 +109,7 @@ export function run_wasm_demo(kernel, arg) {
   const jMs = nowMs() - t1;
   const ratio = wMs > 0.001 ? (jMs / wMs).toFixed(2) : "∞";
   return [
-    `// Onza --target wasm zero-copy linear-memory kernel (${byteLength} bytes .wasm)`,
+    `// Smoke --target wasm zero-copy linear-memory kernel (${byteLength} bytes .wasm)`,
     `kernel:     dotF64(${len.toLocaleString()} Float64 elements)`,
     `wasm out:   ${wRes.toFixed(2)}   (${wMs.toFixed(2)} ms)`,
     `js out:     ${jRes.toFixed(2)}   (${jMs.toFixed(2)} ms)`,
