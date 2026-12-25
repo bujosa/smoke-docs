@@ -234,7 +234,7 @@ view DocsPortal() uses [ui, net] {
         Card(variant: "sidebar", padding: 0, class: "side") {
           Column(gap: 20) {
             Row(justify: "between", align: "center") {
-              Link(to: "https://github.com/bujosa/smoke") { Image(src: smoke_logo(), alt: "Smoke", class: "logo") }
+              Link(to: "https://bujosa.github.io/smoke/") { Image(src: smoke_logo(), alt: "Smoke", class: "logo") }
               Column(hide_on: "desktop") {
                 Button(label: if menu_open { if spanish { "Cerrar" } else { "Close" } } else { if spanish { "Menú" } else { "Menu" } }, variant: "secondary", size: "sm", on_click: () => { menu_open = !menu_open })
               }
@@ -583,7 +583,7 @@ curl http://localhost:3000/_smoke/queues"#)
                 on_click: go_prev
               )
             } else {
-              Text("Smoke 1.10.0", muted: true)
+              Text("Smoke 1.10.1", muted: true)
             }
             if cur_idx + 1 < sections.len() {
               Button(

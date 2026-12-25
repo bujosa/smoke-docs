@@ -1,5 +1,9 @@
 # Releases and community
 
+## 1.10.1
+
+The Linux downloads run on every distribution. The ones in 1.10.0 only started on recent systems such as Ubuntu 24.04. The installer compares each download with its checksum, and the [releases](https://github.com/bujosa/smoke/releases) include a Homebrew formula.
+
 ## 1.10.0
 
 - **The language is called Smoke.** The command is `smoke`, files end in `.smoke` and the manifest is `smoke.json`. [Onza projects keep working](12-moving-from-onza.md).
